@@ -1,0 +1,554 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "certificates",
+  "case": "certificates-lifecycle",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "create_rec_cert_self_pfx",
+      "method": "POST",
+      "path": "/certificates/rec-cert-self-pfx/create",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_operation",
+        "top_keys": [
+          "cancellation_requested",
+          "csr",
+          "id",
+          "issuer",
+          "request_id",
+          "status",
+          "status_details"
+        ],
+        "id_pattern": "https://vault.example/certificates/rec-cert-self-pfx/pending",
+        "status": "inProgress",
+        "issuer": {
+          "name": "Self"
+        },
+        "has_csr": true
+      }
+    },
+    {
+      "step": "create_rec_cert_self_pem",
+      "method": "POST",
+      "path": "/certificates/rec-cert-self-pem/create",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_operation",
+        "top_keys": [
+          "cancellation_requested",
+          "csr",
+          "id",
+          "issuer",
+          "request_id",
+          "status",
+          "status_details"
+        ],
+        "id_pattern": "https://vault.example/certificates/rec-cert-self-pem/pending",
+        "status": "inProgress",
+        "issuer": {
+          "name": "Self"
+        },
+        "has_csr": true
+      }
+    },
+    {
+      "step": "get_cert_operation_completed",
+      "method": "GET",
+      "path": "/certificates/rec-cert-self-pfx/pending",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_operation",
+        "top_keys": [
+          "cancellation_requested",
+          "csr",
+          "id",
+          "issuer",
+          "request_id",
+          "status",
+          "target"
+        ],
+        "status": "completed",
+        "target_pattern": "https://vault.example/certificates/rec-cert-self-pfx"
+      }
+    },
+    {
+      "step": "get_certificate_latest",
+      "method": "GET",
+      "path": "/certificates/rec-cert-self-pfx",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "sid",
+          "x5t"
+        ],
+        "id_pattern": "https://vault.example/certificates/rec-cert-self-pfx/<version>",
+        "kid_pattern": "https://vault.example/keys/rec-cert-self-pfx/<version>",
+        "sid_pattern": "https://vault.example/secrets/rec-cert-self-pfx/<version>",
+        "has_cer": true,
+        "has_x5t": true,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "get_managed_secret_pfx",
+      "method": "GET",
+      "path": "/secrets/rec-cert-self-pfx",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "managed_secret",
+        "managed": true,
+        "contentType": "application/x-pkcs12",
+        "has_value": true
+      }
+    },
+    {
+      "step": "get_managed_secret_pem",
+      "method": "GET",
+      "path": "/secrets/rec-cert-self-pem",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "managed_secret",
+        "managed": true,
+        "contentType": "application/x-pem-file",
+        "has_value": true
+      }
+    },
+    {
+      "step": "get_managed_key",
+      "method": "GET",
+      "path": "/keys/rec-cert-self-pfx",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "managed_key",
+        "managed": true,
+        "kty": "RSA"
+      }
+    },
+    {
+      "step": "delete_managed_secret_rejected",
+      "method": "DELETE",
+      "path": "/secrets/rec-cert-self-pfx",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation \"delete\" is not allowed on this secret, since it is associated with a certificate. Perform the operation on the corresponding certificate. For more information refer to h",
+        "innererror_code": "SecretManagedByKeyVault"
+      }
+    },
+    {
+      "step": "update_certificate",
+      "method": "PATCH",
+      "path": "/certificates/rec-cert-self-pfx/<version>",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "tags": {
+          "tier": "local"
+        }
+      }
+    },
+    {
+      "step": "list_certificates_page_1",
+      "method": "GET",
+      "path": "/certificates?maxresults=1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_list",
+        "item_count": 1,
+        "item_keys": [
+          "attributes",
+          "id",
+          "subject",
+          "x5t"
+        ],
+        "has_next_link": true
+      }
+    },
+    {
+      "step": "list_certificate_versions",
+      "method": "GET",
+      "path": "/certificates/rec-cert-self-pfx/versions",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_list",
+        "item_count": 1
+      }
+    },
+    {
+      "step": "get_certificate_policy",
+      "method": "GET",
+      "path": "/certificates/rec-cert-self-pfx/policy",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_policy",
+        "top_keys": [
+          "attributes",
+          "id",
+          "issuer",
+          "key_props",
+          "lifetime_actions",
+          "secret_props",
+          "x509_props"
+        ],
+        "issuer": {
+          "name": "Self"
+        },
+        "secret_props": {
+          "contentType": "application/x-pkcs12"
+        }
+      }
+    },
+    {
+      "step": "update_certificate_policy",
+      "method": "PATCH",
+      "path": "/certificates/rec-cert-self-pfx/policy",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_policy",
+        "lifetime_actions": [
+          {
+            "trigger": {
+              "days_before_expiry": 30
+            },
+            "action": {
+              "action_type": "EmailContacts"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step": "cancel_cert_operation",
+      "method": "PATCH",
+      "path": "/certificates/rec-cert-unk-cancel/pending",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_operation",
+        "status": "inProgress",
+        "cancellation_requested": true
+      }
+    },
+    {
+      "step": "delete_cert_operation",
+      "method": "DELETE",
+      "path": "/certificates/rec-cert-unk-cancel/pending",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_operation",
+        "top_keys": [
+          "cancellation_requested",
+          "csr",
+          "id",
+          "issuer",
+          "request_id",
+          "status",
+          "status_details"
+        ]
+      }
+    },
+    {
+      "step": "create_cert_unknown_issuer_pending_csr",
+      "method": "POST",
+      "path": "/certificates/rec-cert-unk-merge/create",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_operation",
+        "status": "inProgress",
+        "has_csr": true,
+        "csr_der_bytes_gt_0": true
+      }
+    },
+    {
+      "step": "merge_certificate",
+      "method": "POST",
+      "path": "/certificates/rec-cert-unk-merge/pending/merge",
+      "status": 201,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "sid",
+          "x5t"
+        ],
+        "has_cer": true,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "import_certificate_pfx",
+      "method": "POST",
+      "path": "/certificates/rec-cert-imported/import",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "policy",
+          "sid",
+          "x5t"
+        ],
+        "has_cer": true,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "create_cert_unconfigured_issuer",
+      "method": "POST",
+      "path": "/certificates/rec-cert-unconfigured-issuer/create",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Issuer DigiCert as specified in policy was not found"
+      }
+    }
+  ]
+}

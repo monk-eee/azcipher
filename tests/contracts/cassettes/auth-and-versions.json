@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "shared",
+  "case": "auth-and-versions",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "unauthenticated_challenge",
+      "method": "GET",
+      "path": "/secrets/probe",
+      "api_version": "2025-07-01",
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true,
+        "www-authenticate": "Bearer authorization=\"https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000\", resource=\"https://vault.azure.net\""
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Unauthorized",
+        "has_message": true,
+        "message_sample": "AKV10000: Request is missing a Bearer, PoP, or MTLS_POP token."
+      }
+    },
+    {
+      "step": "missing_api_version",
+      "method": "GET",
+      "path": "/secrets",
+      "api_version": null,
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "api-version must be specified"
+      }
+    },
+    {
+      "step": "unknown_api_version",
+      "method": "GET",
+      "path": "/secrets",
+      "api_version": "2099-01-01",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "The specified version (2099-01-01) is not recognized. Consider using the latest supported version (7.6)."
+      }
+    },
+    {
+      "step": "malformed_api_version",
+      "method": "GET",
+      "path": "/secrets",
+      "api_version": "not-a-version",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "The specified version (not-a-version) is not recognized. Consider using the latest supported version (7.6)."
+      }
+    },
+    {
+      "step": "list_secrets_v_7_4",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "api_version": "7.4",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "value_is_list": true
+      }
+    },
+    {
+      "step": "list_secrets_v_7_5",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "api_version": "7.5",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "value_is_list": true
+      }
+    },
+    {
+      "step": "list_secrets_v_7_6",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "api_version": "7.6",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "value_is_list": true
+      }
+    },
+    {
+      "step": "list_secrets_v_2025_07_01",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "api_version": "2025-07-01",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "value_is_list": true
+      }
+    },
+    {
+      "step": "malformed_json_body",
+      "method": "PUT",
+      "path": "/secrets/bad-json",
+      "api_version": "2025-07-01",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Property  has invalid value\r\n"
+      }
+    }
+  ]
+}

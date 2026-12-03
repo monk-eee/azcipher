@@ -43,9 +43,9 @@ The same setting applies to `KeyClient`, `CryptographyClient`, and `CertificateC
 
 ## Compatibility evidence
 
-The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **0 reviewed Azure cassettes**, **0 matched exchanges**, and **0 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
+The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **8 reviewed Azure cassettes**, **110 recorded baseline exchanges**, **0 matched exchanges**, and **0 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
 
-Every endpoint implemented in `v0.1.0` and later will require a sanitized differential recording replayed offline and a test in the five-language SDK matrix (.NET, Python, JavaScript, Java, Go). See [Azure contracts](docs/compatibility/azure-contracts.md) and [ADR-0005](docs/adr.d/0005-publish-operation-level-conformance.md).
+Every endpoint implemented in `v0.1.0` and later will replay against the sanitized baseline cassettes in [tests/contracts/cassettes/](tests/contracts/cassettes/) and run against the five-language SDK matrix (.NET, Python, JavaScript, Java, Go). See [Azure contracts](docs/compatibility/azure-contracts.md) and [ADR-0005](docs/adr.d/0005-publish-operation-level-conformance.md).
 
 ## Working locally
 

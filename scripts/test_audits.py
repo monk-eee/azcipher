@@ -50,8 +50,9 @@ def copy_repo_subset(dest: Path) -> None:
         src = ROOT / item
         if src.is_file():
             shutil.copy2(src, dest / item)
-    for folder in (".github", "assets", "docs", "scripts", "specs"):
-        shutil.copytree(ROOT / folder, dest / folder)
+    for folder in (".github", "assets", "docs", "scripts", "specs", "tests"):
+        if (ROOT / folder).is_dir():
+            shutil.copytree(ROOT / folder, dest / folder)
 
 
 class LiveRepositoryAuditsTest(unittest.TestCase):
@@ -62,6 +63,8 @@ class LiveRepositoryAuditsTest(unittest.TestCase):
         assert facts is not None
         self.assertEqual(facts.total_operations, 55)
         self.assertEqual(facts.total_implemented, 0)
+        self.assertEqual(facts.total_cassettes, 8)
+        self.assertEqual(facts.recorded_exchanges, 110)
 
     def test_wire_discrepancy_ledger_passes_on_repository(self) -> None:
         entries, errors = audit_ledger.validate(
@@ -111,7 +114,28 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
         manifest["operations"][0]["state"] = "exact"
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         _, errors = audit_docs.audit(self.tmp)
-        self.assertTrue(any("rated exact without live Azure cassette evidence" in e for e in errors))
+        self.assertTrue(any("rated exact without matched live Azure cassette evidence" in e for e in errors))
+
+    def test_detects_unsanitized_cassette_hostname_and_guid(self) -> None:
+        cassette = self.tmp / "tests" / "contracts" / "cassettes" / "secrets-lifecycle.json"
+        cassette.write_text(
+            cassette.read_text(encoding="utf-8").replace(
+                "vault.example",
+                "leaked-vault.vault.azure.net",
+            ),
+            encoding="utf-8",
+        )
+        auth_cassette = self.tmp / "tests" / "contracts" / "cassettes" / "auth-and-versions.json"
+        auth_cassette.write_text(
+            auth_cassette.read_text(encoding="utf-8").replace(
+                "00000000-0000-0000-0000-000000000000",
+                "12345678-1234-1234-1234-123456789abc",
+            ),
+            encoding="utf-8",
+        )
+        _, errors = audit_docs.audit(self.tmp)
+        self.assertTrue(any("unsanitized *.vault.azure.net hostname" in e for e in errors))
+        self.assertTrue(any("unsanitized non-placeholder GUID" in e for e in errors))
 
     def test_detects_unnegated_parity_overclaim(self) -> None:
         onboarding = self.tmp / "ONBOARDING.md"

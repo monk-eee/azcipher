@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "certificates",
+  "case": "certificates-soft-delete-and-backup",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "backup_certificate",
+      "method": "POST",
+      "path": "/certificates/rec-cert-self-pfx/backup",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "backup",
+        "top_keys": [
+          "value"
+        ],
+        "has_value": true
+      }
+    },
+    {
+      "step": "delete_certificate",
+      "method": "DELETE",
+      "path": "/certificates/rec-cert-self-pfx",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_cert",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "deletedDate",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "recoveryId",
+          "scheduledPurgeDate",
+          "sid",
+          "tags",
+          "x5t"
+        ],
+        "recovery_id_pattern": "https://vault.example/deletedcertificates/rec-cert-self-pfx"
+      }
+    },
+    {
+      "step": "get_deleted_certificate",
+      "method": "GET",
+      "path": "/deletedcertificates/rec-cert-self-pfx",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_cert",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "deletedDate",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "recoveryId",
+          "scheduledPurgeDate",
+          "sid",
+          "tags",
+          "x5t"
+        ]
+      }
+    },
+    {
+      "step": "list_deleted_certificates",
+      "method": "GET",
+      "path": "/deletedcertificates?maxresults=5",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_cert_list",
+        "item_count_gte_1": true,
+        "item_keys": [
+          "attributes",
+          "deletedDate",
+          "id",
+          "recoveryId",
+          "scheduledPurgeDate",
+          "tags",
+          "x5t"
+        ]
+      }
+    },
+    {
+      "step": "recover_deleted_certificate",
+      "method": "POST",
+      "path": "/deletedcertificates/rec-cert-self-pfx/recover",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "sid",
+          "tags",
+          "x5t"
+        ]
+      }
+    },
+    {
+      "step": "purge_deleted_certificate",
+      "method": "DELETE",
+      "path": "/deletedcertificates/rec-cert-self-pfx",
+      "status": 204,
+      "headers": {
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "empty",
+        "empty": true
+      }
+    },
+    {
+      "step": "restore_certificate",
+      "method": "POST",
+      "path": "/certificates/restore",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "policy",
+          "sid",
+          "tags",
+          "x5t"
+        ]
+      }
+    }
+  ]
+}

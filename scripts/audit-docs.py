@@ -290,6 +290,8 @@ class Facts:
     planned: dict[str, int]
     wire_discrepancies: int
     ledger_entries: int | None
+    cassette_files: int = 0
+    recorded_exchanges: int = 0
 
     @property
     def total_operations(self) -> int:
@@ -301,7 +303,7 @@ class Facts:
 
     @property
     def total_cassettes(self) -> int:
-        return sum(self.cassettes.values())
+        return self.cassette_files
 
     @property
     def total_matched(self) -> int:
@@ -374,14 +376,73 @@ def load_facts(root: Path) -> tuple[Facts | None, list[str]]:
     )
 
 
+REAL_VAULT_HOST_RE = re.compile(r"[a-z0-9-]+\.vault\.azure\.net", re.I)
+NON_ZERO_GUID_RE = re.compile(
+    r"(?!00000000-0000-0000-0000-000000000000)"
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+PRIVATE_KEY_RE = re.compile(r"BEGIN [A-Z ]*PRIVATE KEY")
+
+
+def check_cassettes(root: Path, facts: Facts) -> tuple[int, int, list[str]]:
+    folder = root / "tests" / "contracts" / "cassettes"
+    if not folder.is_dir():
+        return 0, 0, []
+    errors: list[str] = []
+    files = sorted(folder.glob("*.json"))
+    per_domain_files: dict[str, int] = {d: 0 for d in DOMAINS}
+    per_domain_exchanges: dict[str, int] = {d: 0 for d in DOMAINS}
+    total_exchanges = 0
+    for path in files:
+        label = path.relative_to(root).as_posix()
+        text = read_text(path)
+        if REAL_VAULT_HOST_RE.search(text):
+            errors.append(f"{label}: contains unsanitized *.vault.azure.net hostname")
+        if NON_ZERO_GUID_RE.search(text):
+            errors.append(f"{label}: contains unsanitized non-placeholder GUID")
+        if PRIVATE_KEY_RE.search(text):
+            errors.append(f"{label}: contains raw private key PEM material")
+        try:
+            data = json.loads(text)
+            if data.get("schema_version") != 1:
+                errors.append(f"{label}: schema_version must be 1")
+            if data.get("source") != "azure":
+                errors.append(f"{label}: source must be 'azure'")
+            domain = data.get("domain")
+            exchanges = data.get("exchanges")
+            if domain not in (*DOMAINS, "shared"):
+                errors.append(f"{label}: invalid domain '{domain}'")
+            if not isinstance(exchanges, list) or not exchanges:
+                errors.append(f"{label}: exchanges must be a non-empty list")
+                continue
+            total_exchanges += len(exchanges)
+            if domain in per_domain_files:
+                per_domain_files[domain] += 1
+                per_domain_exchanges[domain] += len(exchanges)
+        except (OSError, ValueError, TypeError) as exc:
+            errors.append(f"{label}: unreadable cassette ({exc})")
+    for domain in DOMAINS:
+        if facts.cassettes[domain] != per_domain_files[domain]:
+            errors.append(
+                f"specs/conformance/{domain}.json: cassettes={facts.cassettes[domain]} "
+                f"but tests/contracts/cassettes has {per_domain_files[domain]}"
+            )
+        if facts.planned[domain] != per_domain_exchanges[domain]:
+            errors.append(
+                f"specs/conformance/{domain}.json: target_exchanges={facts.planned[domain]} "
+                f"but tests/contracts/cassettes has {per_domain_exchanges[domain]}"
+            )
+    return len(files), total_exchanges, errors
+
+
 def check_manifest_states(facts: Facts) -> list[str]:
     errors: list[str] = []
     for domain, states in facts.states.items():
         exact_count = states.get("exact", 0)
-        if exact_count and facts.cassettes[domain] == 0:
+        if exact_count and (facts.cassettes[domain] == 0 or facts.matched[domain] == 0):
             errors.append(
                 f"specs/conformance/{domain}.json: {exact_count} operation(s) rated exact "
-                "without live Azure cassette evidence"
+                "without matched live Azure cassette evidence"
             )
     return errors
 
@@ -412,12 +473,14 @@ def claims(facts: Facts) -> list[Claim]:
         facts.total_implemented,
         facts.total_operations,
         facts.total_cassettes,
+        facts.recorded_exchanges,
         facts.total_matched,
         facts.wire_discrepancies,
     )
     pattern = (
         r"\*\*(\d+) of (\d+) recognized operations implemented\*\*, "
         r"\*\*(\d+) reviewed Azure cassettes\*\*, "
+        r"\*\*(\d+) recorded baseline exchanges\*\*, "
         r"\*\*(\d+) matched exchanges\*\*, and "
         r"\*\*(\d+) pinned wire discrepancies\*\*"
     )
@@ -475,6 +538,20 @@ def audit(root: Path) -> tuple[Facts | None, list[str]]:
     facts, fact_errors = load_facts(root)
     errors += fact_errors
     if facts is not None:
+        cassette_files, recorded_exchanges, cassette_errors = check_cassettes(root, facts)
+        errors += cassette_errors
+        facts = Facts(
+            operations=facts.operations,
+            implemented=facts.implemented,
+            states=facts.states,
+            cassettes=facts.cassettes,
+            matched=facts.matched,
+            planned=facts.planned,
+            wire_discrepancies=facts.wire_discrepancies,
+            ledger_entries=facts.ledger_entries,
+            cassette_files=cassette_files,
+            recorded_exchanges=recorded_exchanges,
+        )
         errors += check_manifest_states(facts)
         errors += check_ledger(facts)
         errors += check_claims(root, facts)
@@ -495,8 +572,8 @@ def main(argv: list[str] | None = None) -> int:
     assert facts is not None
     print(
         f"audit-docs: OK ({facts.total_implemented}/{facts.total_operations} operations implemented, "
-        f"{facts.total_cassettes} cassettes, {facts.total_matched} matched exchanges, "
-        f"{facts.wire_discrepancies} wire discrepancies)"
+        f"{facts.total_cassettes} cassettes, {facts.recorded_exchanges} recorded exchanges, "
+        f"{facts.total_matched} matched exchanges, {facts.wire_discrepancies} wire discrepancies)"
     )
     return 0
 

@@ -1,0 +1,809 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "keys",
+  "case": "keys-lifecycle",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "create_rec_rsa_2048",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-rsa-2048/<version>",
+        "version_hex_len": 32,
+        "kty": "RSA",
+        "crv": null,
+        "key_ops": [
+          "encrypt",
+          "decrypt",
+          "sign",
+          "verify",
+          "wrapKey",
+          "unwrapKey"
+        ],
+        "n_bytes": 256,
+        "x_bytes": null,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "create_rec_rsa_3072",
+      "method": "POST",
+      "path": "/keys/rec-rsa-3072/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-rsa-3072/<version>",
+        "version_hex_len": 32,
+        "kty": "RSA",
+        "crv": null,
+        "key_ops": [
+          "encrypt",
+          "decrypt",
+          "sign",
+          "verify",
+          "wrapKey",
+          "unwrapKey"
+        ],
+        "n_bytes": 384,
+        "x_bytes": null,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "create_rec_rsahsm_2048",
+      "method": "POST",
+      "path": "/keys/rec-rsahsm-2048/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-rsahsm-2048/<version>",
+        "version_hex_len": 32,
+        "kty": "RSA-HSM",
+        "crv": null,
+        "key_ops": [
+          "encrypt",
+          "decrypt",
+          "sign",
+          "verify",
+          "wrapKey",
+          "unwrapKey"
+        ],
+        "n_bytes": 256,
+        "x_bytes": null,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "create_rec_ec_p256",
+      "method": "POST",
+      "path": "/keys/rec-ec-p256/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-ec-p256/<version>",
+        "version_hex_len": 32,
+        "kty": "EC",
+        "crv": "P-256",
+        "key_ops": [
+          "sign",
+          "verify"
+        ],
+        "n_bytes": null,
+        "x_bytes": 32,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "create_rec_ec_p384",
+      "method": "POST",
+      "path": "/keys/rec-ec-p384/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-ec-p384/<version>",
+        "version_hex_len": 32,
+        "kty": "EC",
+        "crv": "P-384",
+        "key_ops": [
+          "sign",
+          "verify"
+        ],
+        "n_bytes": null,
+        "x_bytes": 48,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "create_rec_ec_p521",
+      "method": "POST",
+      "path": "/keys/rec-ec-p521/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-ec-p521/<version>",
+        "version_hex_len": 32,
+        "kty": "EC",
+        "crv": "P-521",
+        "key_ops": [
+          "sign",
+          "verify"
+        ],
+        "n_bytes": null,
+        "x_bytes": 66,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "create_rec_ec_p256k",
+      "method": "POST",
+      "path": "/keys/rec-ec-p256k/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-ec-p256k/<version>",
+        "version_hex_len": 32,
+        "kty": "EC",
+        "crv": "P-256K",
+        "key_ops": [
+          "sign",
+          "verify"
+        ],
+        "n_bytes": null,
+        "x_bytes": 32,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "create_rec_echsm_p256",
+      "method": "POST",
+      "path": "/keys/rec-echsm-p256/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kid_pattern": "https://vault.example/keys/rec-echsm-p256/<version>",
+        "version_hex_len": 32,
+        "kty": "EC-HSM",
+        "crv": "P-256",
+        "key_ops": [
+          "sign",
+          "verify"
+        ],
+        "n_bytes": null,
+        "x_bytes": 32,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "import_ec_key",
+      "method": "PUT",
+      "path": "/keys/rec-ec-imported",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kty": "EC",
+        "crv": "P-256",
+        "has_d_in_response": false,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "get_key_latest",
+      "method": "GET",
+      "path": "/keys/rec-rsa-2048",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kty": "RSA",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "get_key_version",
+      "method": "GET",
+      "path": "/keys/rec-rsa-2048/<version>",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kty": "RSA",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "update_key_ops_and_tags",
+      "method": "PATCH",
+      "path": "/keys/rec-rsa-3072/<version>",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "key_ops": [
+          "verify"
+        ],
+        "tags": {
+          "role": "verify-only"
+        },
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "list_keys_page_1",
+      "method": "GET",
+      "path": "/keys?maxresults=2",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "item_count": 2,
+        "item_keys": [
+          "attributes",
+          "kid"
+        ],
+        "has_next_link": true
+      }
+    },
+    {
+      "step": "rotate_key",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/rotate",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "version_changed": true,
+        "kty": "RSA",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "list_key_versions_page_1",
+      "method": "GET",
+      "path": "/keys/rec-rsa-2048/versions?maxresults=1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_list",
+        "item_count": 1,
+        "has_next_link": true
+      }
+    },
+    {
+      "step": "get_default_rotation_policy",
+      "method": "GET",
+      "path": "/keys/rec-rsa-2048/rotationpolicy",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "rotation_policy",
+        "top_keys": [
+          "attributes",
+          "id",
+          "lifetimeActions"
+        ],
+        "lifetimeActions": [
+          {
+            "trigger": {
+              "timeAfterCreate": "P90D"
+            },
+            "action": {
+              "type": "Rotate"
+            }
+          },
+          {
+            "trigger": {
+              "timeBeforeExpiry": "P30D"
+            },
+            "action": {
+              "type": "Notify"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step": "update_rotation_policy",
+      "method": "PUT",
+      "path": "/keys/rec-rsa-2048/rotationpolicy",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "rotation_policy",
+        "top_keys": [
+          "attributes",
+          "id",
+          "lifetimeActions"
+        ],
+        "id_pattern": "https://vault.example/keys/rec-rsa-2048/rotationpolicy",
+        "lifetimeActions": [
+          {
+            "trigger": {
+              "timeAfterCreate": "P90D"
+            },
+            "action": {
+              "type": "Rotate"
+            }
+          },
+          {
+            "trigger": {
+              "timeBeforeExpiry": "P30D"
+            },
+            "action": {
+              "type": "Notify"
+            }
+          }
+        ],
+        "expiryTime": "P180D"
+      }
+    },
+    {
+      "step": "release_non_exportable_key",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/release",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Target environment attestation statement cannot be verified.",
+        "innererror_code": "AccessDenied"
+      }
+    },
+    {
+      "step": "get_missing_key",
+      "method": "GET",
+      "path": "/keys/does-not-exist-999",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "KeyNotFound",
+        "has_message": true,
+        "message_sample": "A key with (name/id) does-not-exist-999 was not found in this key vault. If you recently deleted this key you may be able to recover it using the correct recovery command. For help"
+      }
+    }
+  ]
+}

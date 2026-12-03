@@ -2,9 +2,9 @@
   "service": "keys",
   "api_version": "2025-07-01",
   "live_azure_evidence": {
-    "cassettes": 0,
+    "cassettes": 3,
     "matched_exchanges": 0,
-    "target_exchanges": 0,
+    "target_exchanges": 55,
     "wire_discrepancies": 0
   },
   "operations": [
@@ -150,7 +150,7 @@
       "name": "Get Random Bytes",
       "state": "unsupported",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.2.0 (POST /rng, count 1-128)."
+      "notes": "Live Premium Key Vault recording (keys-crypto-ops.json) confirmed POST /rng returns 404 text/html on Key Vault vaults (Managed HSM only)."
     }
   ]
 }

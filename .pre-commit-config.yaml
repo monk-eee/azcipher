@@ -8,11 +8,11 @@ repos:
         pass_filenames: false
         files: ^(\.github/governor\.(json|md)|docs/compatibility/wire-discrepancies\.json|scripts/(audit-wire-discrepancies|test_audits)\.py)$
       - id: public-docs
-        name: Audit public docs, ADRs, and conformance manifests
+        name: Audit public docs, ADRs, conformance manifests, and cassettes
         entry: python scripts/audit-docs.py
         language: python
         pass_filenames: false
-        files: ^(.*\.md|specs/(versions|conformance/.*)\.json|docs/compatibility/wire-discrepancies\.json|scripts/(audit-docs|test_audits)\.py)$
+        files: ^(.*\.md|specs/(versions|conformance/.*)\.json|tests/contracts/cassettes/.*\.json|docs/compatibility/wire-discrepancies\.json|scripts/(audit-docs|test_audits)\.py)$
       - id: source-size
         name: Audit source file sizes (1000-1999 watch band, >=2000 hard fail)
         entry: python scripts/audit-file-size.py

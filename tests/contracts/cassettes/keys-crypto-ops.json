@@ -1,0 +1,590 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "keys",
+  "case": "keys-crypto-ops",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "sign_verify_rs256",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "RS256",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 256,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_rs384",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "RS384",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 256,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_rs512",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "RS512",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 256,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_ps256",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "PS256",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 256,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_ps384",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "PS384",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 256,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_ps512",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "PS512",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 256,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_es256",
+      "method": "POST",
+      "path": "/keys/rec-ec-p256/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "ES256",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 64,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "verify_tampered_es256",
+      "method": "POST",
+      "path": "/keys/rec-ec-p256/<version>/verify",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "verify",
+        "value": false
+      }
+    },
+    {
+      "step": "sign_verify_es384",
+      "method": "POST",
+      "path": "/keys/rec-ec-p384/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "ES384",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 96,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_es512",
+      "method": "POST",
+      "path": "/keys/rec-ec-p521/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "ES512",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 132,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "sign_verify_es256k",
+      "method": "POST",
+      "path": "/keys/rec-ec-p256k/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "ES256K",
+        "sign_keys": [
+          "kid",
+          "value"
+        ],
+        "signature_bytes": 64,
+        "verify_keys": [
+          "value"
+        ],
+        "verified": true
+      }
+    },
+    {
+      "step": "encrypt_decrypt_rsa_oaep",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/encrypt+decrypt",
+      "status": 200,
+      "decrypt_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "encrypt_decrypt",
+        "alg": "RSA-OAEP",
+        "ciphertext_bytes": 256,
+        "roundtrip_matches": true
+      }
+    },
+    {
+      "step": "wrap_unwrap_rsa_oaep",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/wrapkey+unwrapkey",
+      "status": 200,
+      "unwrap_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "wrap_unwrap",
+        "alg": "RSA-OAEP",
+        "wrapped_bytes": 256,
+        "roundtrip_matches": true
+      }
+    },
+    {
+      "step": "encrypt_decrypt_rsa_oaep_256",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/encrypt+decrypt",
+      "status": 200,
+      "decrypt_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "encrypt_decrypt",
+        "alg": "RSA-OAEP-256",
+        "ciphertext_bytes": 256,
+        "roundtrip_matches": true
+      }
+    },
+    {
+      "step": "wrap_unwrap_rsa_oaep_256",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/wrapkey+unwrapkey",
+      "status": 200,
+      "unwrap_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "wrap_unwrap",
+        "alg": "RSA-OAEP-256",
+        "wrapped_bytes": 256,
+        "roundtrip_matches": true
+      }
+    },
+    {
+      "step": "encrypt_decrypt_rsa1_5",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/encrypt+decrypt",
+      "status": 200,
+      "decrypt_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "encrypt_decrypt",
+        "alg": "RSA1_5",
+        "ciphertext_bytes": 256,
+        "roundtrip_matches": true
+      }
+    },
+    {
+      "step": "wrap_unwrap_rsa1_5",
+      "method": "POST",
+      "path": "/keys/rec-rsa-2048/<version>/wrapkey+unwrapkey",
+      "status": 200,
+      "unwrap_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "wrap_unwrap",
+        "alg": "RSA1_5",
+        "wrapped_bytes": 256,
+        "roundtrip_matches": true
+      }
+    },
+    {
+      "step": "sign_disallowed_by_key_ops",
+      "method": "POST",
+      "path": "/keys/rec-rsa-3072/<version>/sign",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation sign is not permitted on this key.",
+        "innererror_code": "KeyOperationForbidden"
+      }
+    },
+    {
+      "step": "verify_disabled_key",
+      "method": "POST",
+      "path": "/keys/rec-rsa-3072/<version>/verify",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation verify is not allowed on a disabled key.",
+        "innererror_code": "KeyDisabled"
+      }
+    },
+    {
+      "step": "rng_count_1",
+      "method": "POST",
+      "path": "/rng",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html",
+        "has_request_id": false,
+        "has_service_version": false,
+        "has_region": false
+      },
+      "body": {
+        "kind": "non_json_error",
+        "content_type": "text/html",
+        "title": "404 - File or directory not found.",
+        "length": 1245
+      }
+    },
+    {
+      "step": "rng_count_32",
+      "method": "POST",
+      "path": "/rng",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html",
+        "has_request_id": false,
+        "has_service_version": false,
+        "has_region": false
+      },
+      "body": {
+        "kind": "non_json_error",
+        "content_type": "text/html",
+        "title": "404 - File or directory not found.",
+        "length": 1245
+      }
+    },
+    {
+      "step": "rng_count_128",
+      "method": "POST",
+      "path": "/rng",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html",
+        "has_request_id": false,
+        "has_service_version": false,
+        "has_region": false
+      },
+      "body": {
+        "kind": "non_json_error",
+        "content_type": "text/html",
+        "title": "404 - File or directory not found.",
+        "length": 1245
+      }
+    },
+    {
+      "step": "rng_count_0",
+      "method": "POST",
+      "path": "/rng",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html",
+        "has_request_id": false,
+        "has_service_version": false,
+        "has_region": false
+      },
+      "body": {
+        "kind": "non_json_error",
+        "content_type": "text/html",
+        "title": "404 - File or directory not found.",
+        "length": 1245
+      }
+    },
+    {
+      "step": "rng_count_129",
+      "method": "POST",
+      "path": "/rng",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html",
+        "has_request_id": false,
+        "has_service_version": false,
+        "has_region": false
+      },
+      "body": {
+        "kind": "non_json_error",
+        "content_type": "text/html",
+        "title": "404 - File or directory not found.",
+        "length": 1245
+      }
+    }
+  ]
+}

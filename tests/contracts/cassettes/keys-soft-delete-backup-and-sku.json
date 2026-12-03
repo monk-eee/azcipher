@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "keys",
+  "case": "keys-soft-delete-backup-and-sku",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "backup_key",
+      "method": "POST",
+      "path": "/keys/rec-ec-p256/backup",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "backup",
+        "top_keys": [
+          "value"
+        ],
+        "has_value": true
+      }
+    },
+    {
+      "step": "delete_key",
+      "method": "DELETE",
+      "path": "/keys/rec-ec-p256",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_key",
+        "top_keys": [
+          "attributes",
+          "deletedDate",
+          "key",
+          "recoveryId",
+          "scheduledPurgeDate"
+        ],
+        "recovery_id_pattern": "https://vault.example/deletedkeys/rec-ec-p256",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "get_deleted_key",
+      "method": "GET",
+      "path": "/deletedkeys/rec-ec-p256",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_key",
+        "top_keys": [
+          "attributes",
+          "deletedDate",
+          "key",
+          "recoveryId",
+          "scheduledPurgeDate"
+        ],
+        "recovery_id_pattern": "https://vault.example/deletedkeys/rec-ec-p256"
+      }
+    },
+    {
+      "step": "create_key_conflict_while_deleted",
+      "method": "POST",
+      "path": "/keys/rec-ec-p256/create",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Conflict",
+        "has_message": true,
+        "message_sample": "Key rec-ec-p256 is currently in a deleted but recoverable state, and its name cannot be reused; in this state, the key can only be recovered or purged.",
+        "innererror_code": "ObjectIsDeletedButRecoverable"
+      }
+    },
+    {
+      "step": "list_deleted_keys",
+      "method": "GET",
+      "path": "/deletedkeys?maxresults=5",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_key_list",
+        "item_count_gte_1": true,
+        "item_keys": [
+          "attributes",
+          "deletedDate",
+          "kid",
+          "recoveryId",
+          "scheduledPurgeDate"
+        ]
+      }
+    },
+    {
+      "step": "recover_deleted_key",
+      "method": "POST",
+      "path": "/deletedkeys/rec-ec-p256/recover",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ]
+      }
+    },
+    {
+      "step": "purge_deleted_key",
+      "method": "DELETE",
+      "path": "/deletedkeys/rec-ec-p256",
+      "status": 204,
+      "headers": {
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "empty",
+        "empty": true
+      }
+    },
+    {
+      "step": "restore_key",
+      "method": "POST",
+      "path": "/keys/restore",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "kty": "EC",
+        "crv": "P-256"
+      }
+    },
+    {
+      "step": "standard_sku_reject_rsa_hsm",
+      "method": "POST",
+      "path": "/keys/std-reject-rsa-hsm/create",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Hardware key operation not allowed on standard vault",
+        "innererror_code": "HardwareKeysNotSupported"
+      }
+    },
+    {
+      "step": "standard_sku_reject_ec_hsm",
+      "method": "POST",
+      "path": "/keys/std-reject-ec-hsm/create",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Hardware key operation not allowed on standard vault",
+        "innererror_code": "HardwareKeysNotSupported"
+      }
+    },
+    {
+      "step": "reject_unsupported_kty_oct",
+      "method": "POST",
+      "path": "/keys/unsupported-oct/create",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Software oct key type is not supported. Use oct-HSM.",
+        "innererror_code": "KeyTypeNotSupported"
+      }
+    },
+    {
+      "step": "reject_unsupported_kty_okp",
+      "method": "POST",
+      "path": "/keys/unsupported-okp/create",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Property  has invalid value\r\n"
+      }
+    }
+  ]
+}
