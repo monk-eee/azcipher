@@ -1,0 +1,26 @@
+{
+  "base": "main",
+  "hotspot_lines": 1000,
+  "extra_checks": [
+    {
+      "name": "wire-discrepancies-ledger",
+      "command": ["python", "scripts/audit-wire-discrepancies.py"]
+    },
+    {
+      "name": "public-docs",
+      "command": ["python", "scripts/audit-docs.py"]
+    },
+    {
+      "name": "source-size",
+      "command": ["python", "scripts/audit-file-size.py"]
+    }
+  ],
+  "tallies": [
+    {
+      "name": "wire-discrepancies (docs vs SDK vs live Azure)",
+      "path": "docs/compatibility/wire-discrepancies.json",
+      "items_key": "entries",
+      "category_key": "category"
+    }
+  ]
+}

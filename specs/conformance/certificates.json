@@ -1,0 +1,126 @@
+{
+  "service": "certificates",
+  "api_version": "2025-07-01",
+  "live_azure_evidence": {
+    "cassettes": 0,
+    "matched_exchanges": 0,
+    "target_exchanges": 0,
+    "wire_discrepancies": 0
+  },
+  "operations": [
+    {
+      "name": "Create Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/create). Self issuer completes synchronously; Unknown issuer creates pending CSR; others rejected."
+    },
+    {
+      "name": "Get Certificate Operation",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/pending)."
+    },
+    {
+      "name": "Update Certificate Operation",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (PATCH /certificates/{certificate-name}/pending). Supports cancellation."
+    },
+    {
+      "name": "Delete Certificate Operation",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (DELETE /certificates/{certificate-name}/pending)."
+    },
+    {
+      "name": "Import Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/import). Creates managed backing key and secret."
+    },
+    {
+      "name": "Merge Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/pending/merge). Completes pending Unknown-issuer CSR."
+    },
+    {
+      "name": "Get Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/{certificate-version?})."
+    },
+    {
+      "name": "Update Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (PATCH /certificates/{certificate-name}/{certificate-version})."
+    },
+    {
+      "name": "Get Certificates",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (GET /certificates). Paged nextLink."
+    },
+    {
+      "name": "Get Certificate Versions",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/versions)."
+    },
+    {
+      "name": "Get Certificate Policy",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/policy)."
+    },
+    {
+      "name": "Update Certificate Policy",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (PATCH /certificates/{certificate-name}/policy)."
+    },
+    {
+      "name": "Delete Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (DELETE /certificates/{certificate-name}). Moves certificate and managed backing objects to deleted_objects."
+    },
+    {
+      "name": "Get Deleted Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (GET /deletedcertificates/{certificate-name})."
+    },
+    {
+      "name": "Get Deleted Certificates",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (GET /deletedcertificates)."
+    },
+    {
+      "name": "Recover Deleted Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (POST /deletedcertificates/{certificate-name}/recover)."
+    },
+    {
+      "name": "Purge Deleted Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (DELETE /deletedcertificates/{certificate-name})."
+    },
+    {
+      "name": "Backup Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/backup)."
+    },
+    {
+      "name": "Restore Certificate",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.3.0 (POST /certificates/restore)."
+    }
+  ]
+}

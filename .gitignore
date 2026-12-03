@@ -1,0 +1,16 @@
+/target/
+/data/
+/dist/
+/release-bin/
+/coverage.lcov
+/.venv/
+__pycache__/
+*.pyc
+/.env
+/azcipher.local.toml
+tests/dotnet_sdk/bin/
+tests/dotnet_sdk/obj/
+tests/js_sdk/node_modules/
+tests/java_sdk/target/
+tests/go_sdk/probe
+**/__fuzz__/

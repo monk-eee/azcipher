@@ -1,0 +1,14 @@
+# Supply-chain policy aligned with Azuifer and Azuniverse.
+# See docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md
+# before adding any advisory ignore (such as RUSTSEC-2023-0071 if aws-lc-rs
+# cross-compilation proves unworkable).
+
+[licenses]
+allow = ["Apache-2.0", "BSD-3-Clause", "ISC", "MIT", "Unicode-3.0", "Zlib"]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,12 @@
+# Grouped dependency maintenance aligned with Azuifer and Azuniverse.
+# Add weekly grouped Cargo minor/patch updates when the Cargo workspace lands,
+# and monthly Docker / SDK test dependency groups when Dockerfile and SDK suites land.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]

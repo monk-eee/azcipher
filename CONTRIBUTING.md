@@ -1,0 +1,44 @@
+# Contributing to Azcipher
+
+Start with the [onboarding guide](ONBOARDING.md) and [product specification](docs/specs/azcipher.md). Discuss material changes to protocol behavior, cryptography, storage, security, or distribution in a public GitHub issue before implementing them. For security reports, use the [private reporting path](SECURITY.md) instead. Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Design and review
+
+- Check the [ADR index](docs/adr.d/README.md) for existing rationale. If no record covers a new architectural, security, cryptographic, or protocol choice, draft a bounded proposal using the [ADR template](docs/adr.d/template.md) with falsifiable verification criteria before writing code. No new ADR is needed for an editorial fix.
+- Open a focused pull request against `main` using the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Explain the problem, what changed, how you verified it, and any behavior left unverified.
+- Use conventional commit subjects and `git commit --signoff` for contributions you can certify under the [Developer Certificate of Origin](https://developercertificate.org/). Submit only work you have the right to publish under the repository's dual license ([MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE)).
+
+## Validation
+
+Run these stdlib-only checks from the repository root using an isolated Python 3.10+ environment (an active virtualenv or `uv run`):
+
+```sh
+python scripts/audit-docs.py
+python scripts/audit-wire-discrepancies.py
+python scripts/audit-file-size.py
+python -m unittest discover -s scripts -p "test_*.py"
+```
+
+When comparing a feature branch against `main`, pass `--base origin/main` (or set `AUDIT_BASE`) to `scripts/audit-file-size.py` so growth in already-large files is checked as well.
+
+Local pre-commit hooks are configured in [.pre-commit-config.yaml](.pre-commit-config.yaml) and can be run via `pre-commit run --all-files` in a virtualenv (never install Python packages globally).
+
+Once the Cargo workspace lands, every PR must also pass the Rust merge gate on the [pinned toolchain](rust-toolchain.toml) (`1.100.0`):
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
+cargo deny --all-features --locked check
+```
+
+## Conformance manifests and recordings
+
+- Update the matching manifest in [specs/conformance/](specs/conformance/) (`secrets.json`, `keys.json`, `certificates.json`) whenever supported operations or evidence change.
+- Never mark an operation `exact` without sanitized live Azure Key Vault differential recordings reviewed and replayed offline; see [Azure contracts](docs/compatibility/azure-contracts.md).
+- Record concrete disagreements between Microsoft Learn documentation, official Azure SDKs, and live Azure Key Vault responses in [docs/compatibility/wire-discrepancies.json](docs/compatibility/wire-discrepancies.json). Put documented matches and unsubstantiated leads in `observations`, not `entries`.
+- Never commit real secret values, private keys, PFX passphrases, bearer tokens, subscription IDs, or private vault hostnames.
+
+## Governor rules
+
+Repository-specific governance rules live in [.github/governor.json](.github/governor.json) and [.github/governor.md](.github/governor.md). They extend the externally installed `multi-agent-governor` skill without duplicating its core four-gate engine. Inspect every extension result alongside branch/worktree hygiene and CI status rather than relying on a single summary exit code.

@@ -1,0 +1,27 @@
+repos:
+  - repo: local
+    hooks:
+      - id: wire-discrepancies
+        name: Validate wire discrepancy evidence
+        entry: python scripts/audit-wire-discrepancies.py
+        language: python
+        pass_filenames: false
+        files: ^(\.github/governor\.(json|md)|docs/compatibility/wire-discrepancies\.json|scripts/(audit-wire-discrepancies|test_audits)\.py)$
+      - id: public-docs
+        name: Audit public docs, ADRs, and conformance manifests
+        entry: python scripts/audit-docs.py
+        language: python
+        pass_filenames: false
+        files: ^(.*\.md|specs/(versions|conformance/.*)\.json|docs/compatibility/wire-discrepancies\.json|scripts/(audit-docs|test_audits)\.py)$
+      - id: source-size
+        name: Audit source file sizes (1000-1999 watch band, >=2000 hard fail)
+        entry: python scripts/audit-file-size.py
+        language: python
+        pass_filenames: false
+        files: ^(.*\.(rs|py)|scripts/(audit-file-size|test_audits)\.py)$
+      - id: audit-tests
+        name: Run stdlib audit script tests
+        entry: python -m unittest discover -s scripts -p "test_*.py"
+        language: python
+        pass_filenames: false
+        files: ^scripts/.*\.py$

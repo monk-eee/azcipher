@@ -1,0 +1,156 @@
+{
+  "service": "keys",
+  "api_version": "2025-07-01",
+  "live_azure_evidence": {
+    "cassettes": 0,
+    "matched_exchanges": 0,
+    "target_exchanges": 0,
+    "wire_discrepancies": 0
+  },
+  "operations": [
+    {
+      "name": "Create Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/create). RSA, RSA-HSM, EC, EC-HSM with --sku enforcement."
+    },
+    {
+      "name": "Import Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (PUT /keys/{key-name})."
+    },
+    {
+      "name": "Get Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (GET /keys/{key-name}/{key-version?})."
+    },
+    {
+      "name": "Update Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (PATCH /keys/{key-name}/{key-version})."
+    },
+    {
+      "name": "Get Keys",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (GET /keys). Paged nextLink."
+    },
+    {
+      "name": "Get Key Versions",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (GET /keys/{key-name}/versions). Paged nextLink."
+    },
+    {
+      "name": "Rotate Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/rotate)."
+    },
+    {
+      "name": "Get Key Rotation Policy",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (GET /keys/{key-name}/rotationpolicy)."
+    },
+    {
+      "name": "Update Key Rotation Policy",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (PUT /keys/{key-name}/rotationpolicy). Stored; rotation driven by shared test clock."
+    },
+    {
+      "name": "Release Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Recognized non-goal in v0.x (POST /keys/{key-name}/{key-version}/release). Returns recorded unsupported error."
+    },
+    {
+      "name": "Delete Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (DELETE /keys/{key-name}). Moves all versions to deleted_objects."
+    },
+    {
+      "name": "Get Deleted Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (GET /deletedkeys/{key-name})."
+    },
+    {
+      "name": "Get Deleted Keys",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (GET /deletedkeys)."
+    },
+    {
+      "name": "Recover Deleted Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /deletedkeys/{key-name}/recover)."
+    },
+    {
+      "name": "Purge Deleted Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (DELETE /deletedkeys/{key-name})."
+    },
+    {
+      "name": "Backup Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/backup)."
+    },
+    {
+      "name": "Restore Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/restore)."
+    },
+    {
+      "name": "Sign",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/{key-version}/sign). RS256/384/512, PS256/384/512, ES256/384/512, ES256K."
+    },
+    {
+      "name": "Verify",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/{key-version}/verify)."
+    },
+    {
+      "name": "Encrypt",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/{key-version}/encrypt). RSA-OAEP, RSA-OAEP-256, RSA1_5."
+    },
+    {
+      "name": "Decrypt",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/{key-version}/decrypt)."
+    },
+    {
+      "name": "Wrap Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/{key-version}/wrapkey). RSA-OAEP, RSA-OAEP-256, RSA1_5."
+    },
+    {
+      "name": "Unwrap Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /keys/{key-name}/{key-version}/unwrapkey)."
+    },
+    {
+      "name": "Get Random Bytes",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Planned for v0.2.0 (POST /rng, count 1-128)."
+    }
+  ]
+}

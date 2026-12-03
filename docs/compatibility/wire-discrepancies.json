@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "description": "Discrepancies and undocumented details in cited Microsoft Learn pages, official Azure Key Vault SDK revisions, and scoped live Azure Key Vault recordings. This ledger does not certify Azcipher parity.",
+  "categories": [
+    "live_vs_docs",
+    "sdk_vs_docs",
+    "live_vs_sdk",
+    "docs_inconsistency",
+    "undocumented_live"
+  ],
+  "entries": [],
+  "observations": []
+}
