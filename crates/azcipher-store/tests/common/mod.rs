@@ -9,29 +9,30 @@ use azcipher_store::{
     CertificateMaterial, IssuedFamily, MemoryVaultStore, NewVersion, Payload, PendingOperation,
     RetentionDays, StoreResult, UnixMillis,
 };
+use azcipher_store::{Faults, SqliteVaultStore, VaultStore};
 use azcipher_wire::{
     Attributes, Base64Url, CertificateOperationStatus, CertificatePolicy, IssuerParameters,
     JsonWebKey, KeyCurve, KeyType, KeyVaultError, ObjectName, ObjectVersion, Secret, VaultName,
 };
+use azuniverse_store::{DiskLayout, Location, StoreOptions, anyspawn::Spawner};
 use std::future::Future;
-use std::pin::pin;
-use std::task::{Context, Poll, Waker};
+use std::path::Path;
+use std::sync::LazyLock;
 use std::time::{Duration, UNIX_EPOCH};
 use tick::{ClockControl, SimpleClock};
 
 pub const DAY_MS: i64 = 86_400_000;
 pub const T0: i64 = 1_767_225_600_123;
 
-/// Store futures complete without waiting, so a no-op waker drives them on any thread.
+static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .build()
+        .unwrap()
+});
+
 pub fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(output) => output,
-        Poll::Pending => panic!("store futures never wait"),
-    }
+    RUNTIME.block_on(future)
 }
 
 /// Unwraps the persistence layer and the domain layer.
@@ -68,9 +69,71 @@ impl TestClock {
     }
 }
 
-pub fn store() -> MemoryVaultStore {
-    MemoryVaultStore::new(RetentionDays::DEFAULT)
+pub trait Contract: VaultStore {
+    fn faults(&self) -> &Faults;
 }
+impl Contract for MemoryVaultStore {
+    fn faults(&self) -> &Faults {
+        self.faults()
+    }
+}
+impl Contract for SqliteVaultStore {
+    fn faults(&self) -> &Faults {
+        self.faults()
+    }
+}
+
+pub fn sqlite(dir: Option<&Path>, retention: RetentionDays) -> SqliteVaultStore {
+    let location = dir.map_or(Location::Memory, |path| {
+        Location::Disk(DiskLayout {
+            directory: path.to_owned(),
+            database: "vault.db".into(),
+            lock: "vault.lock".into(),
+        })
+    });
+    block_on(SqliteVaultStore::open_with(
+        location,
+        StoreOptions {
+            readers: std::num::NonZeroUsize::new(2),
+            ..Default::default()
+        },
+        Spawner::new_tokio(None),
+        retention,
+    ))
+    .unwrap()
+}
+
+macro_rules! contract {
+    ($case:ident) => {
+        contract!($case, azcipher_store::RetentionDays::DEFAULT);
+    };
+    ($case:ident, $retention:expr) => {
+        mod $case {
+            #[test]
+            fn memory() {
+                super::$case(|| azcipher_store::MemoryVaultStore::new($retention));
+            }
+            #[test]
+            fn sqlite_memory() {
+                super::$case(|| super::common::sqlite(None, $retention));
+            }
+            #[test]
+            fn wal() {
+                let dir = tempfile::tempdir().unwrap();
+                let count = std::sync::atomic::AtomicUsize::new(0);
+                super::$case(|| {
+                    let id = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    super::common::sqlite(Some(&dir.path().join(id.to_string())), $retention)
+                });
+            }
+        }
+    };
+}
+#[allow(
+    unused_imports,
+    reason = "only contract test targets instantiate the matrix"
+)]
+pub(crate) use contract;
 
 pub fn vault() -> VaultName {
     "team-a".parse().unwrap()

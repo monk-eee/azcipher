@@ -10,9 +10,7 @@
 mod common;
 
 use aws_lc_rs::digest::{SHA256, digest};
-use azcipher_store::{
-    MAX_BACKUP_BYTES, MemoryVaultStore, PageRequest, Payload, Policy, VaultStore,
-};
+use azcipher_store::{MAX_BACKUP_BYTES, PageRequest, Payload, Policy};
 use azcipher_wire::{
     BackupBlob, Base64Url, ErrorCode, KeyRotationPolicy, KeyVaultError, ObjectKind, Secret,
     VaultHost,
@@ -59,8 +57,8 @@ fn assert_malformed(error: KeyVaultError) {
 }
 
 /// A two-version secret backed up from one store, for restoring elsewhere.
-fn secret_backup() -> (BackupBlob, TestClock) {
-    let (source, clock, v, n) = (store(), TestClock::at(T0), vault(), name("backed"));
+fn secret_backup<S: Contract>(make: impl Fn() -> S) -> (BackupBlob, TestClock) {
+    let (source, clock, v, n) = (make(), TestClock::at(T0), vault(), name("backed"));
     ok(block_on(source.append(
         &v,
         SECRET,
@@ -81,9 +79,9 @@ fn secret_backup() -> (BackupBlob, TestClock) {
     )
 }
 
-#[test]
-fn the_blob_has_the_exact_v1_framing() {
-    let (backup, _) = secret_backup();
+contract!(the_blob_has_the_exact_v1_framing);
+fn the_blob_has_the_exact_v1_framing<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (backup, _) = secret_backup(&make);
     let bytes = raw(&backup);
     assert_eq!(&bytes[..6], b"AZCB\x01\x01");
     let length = u32::from_be_bytes(bytes[6..10].try_into().unwrap()) as usize;
@@ -101,10 +99,12 @@ fn the_blob_has_the_exact_v1_framing() {
     );
 }
 
-#[test]
-fn secret_round_trip_keeps_versions_order_and_value_but_the_response_omits_it() {
-    let (backup, clock) = secret_backup();
-    let (target, v, n) = (store(), vault(), name("backed"));
+contract!(secret_round_trip_keeps_versions_order_and_value_but_the_response_omits_it);
+fn secret_round_trip_keeps_versions_order_and_value_but_the_response_omits_it<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (backup, clock) = secret_backup(&make);
+    let (target, v, n) = (make(), vault(), name("backed"));
     let restored = ok(block_on(target.restore(&v, SECRET, &backup, clock.now())));
     assert_eq!(restored.record.version, version(1));
 
@@ -136,9 +136,11 @@ fn secret_round_trip_keeps_versions_order_and_value_but_the_response_omits_it() 
     assert_eq!(values, ["older", "newer"]);
 }
 
-#[test]
-fn backup_delete_purge_restore_returns_the_same_key_history_and_policy() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("rsa"));
+contract!(backup_delete_purge_restore_returns_the_same_key_history_and_policy);
+fn backup_delete_purge_restore_returns_the_same_key_history_and_policy<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("rsa"));
     ok(block_on(store.append(
         &v,
         KEY,
@@ -205,9 +207,11 @@ fn backup_delete_purge_restore_returns_the_same_key_history_and_policy() {
     assert!(restored.key_bundle(&host).unwrap().key.d.is_none());
 }
 
-#[test]
-fn certificate_round_trip_restores_the_whole_family_and_operation() {
-    let (source, clock, v, n) = (store(), TestClock::at(T0), vault(), name("cert"));
+contract!(certificate_round_trip_restores_the_whole_family_and_operation);
+fn certificate_round_trip_restores_the_whole_family_and_operation<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (source, clock, v, n) = (make(), TestClock::at(T0), vault(), name("cert"));
     ok(block_on(source.commit_certificate(
         &v,
         &n,
@@ -231,7 +235,7 @@ fn certificate_round_trip_restores_the_whole_family_and_operation() {
     let backup = ok(block_on(source.backup(&v, CERT, &n, clock.now())));
     assert_eq!(raw(&backup)[5], 3);
 
-    let target = store();
+    let target = make();
     let restored = ok(block_on(target.restore(&v, CERT, &backup, clock.now())));
     let host = VaultHost::parse("127.0.0.1:10020").unwrap();
     let bundle = restored.certificate_bundle(&host).unwrap();
@@ -277,9 +281,9 @@ fn certificate_round_trip_restores_the_whole_family_and_operation() {
     );
 }
 
-#[test]
-fn damaged_bytes_are_malformed_and_change_nothing() {
-    let (backup, clock) = secret_backup();
+contract!(damaged_bytes_are_malformed_and_change_nothing);
+fn damaged_bytes_are_malformed_and_change_nothing<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (backup, clock) = secret_backup(&make);
     let bytes = raw(&backup);
     let mut cases: Vec<Vec<u8>> = Vec::new();
     for index in [
@@ -302,7 +306,7 @@ fn damaged_bytes_are_malformed_and_change_nothing() {
     cases.push(b"AZCB".to_vec());
     cases.push(vec![0; MAX_BACKUP_BYTES + 1]);
 
-    let target = store();
+    let target = make();
     for case in cases {
         assert_malformed(domain_err(block_on(target.restore(
             &vault(),
@@ -323,10 +327,10 @@ fn damaged_bytes_are_malformed_and_change_nothing() {
     );
 }
 
-#[test]
-fn a_blob_restored_into_the_wrong_domain_is_malformed() {
-    let (secret, clock) = secret_backup();
-    let (source, v) = (store(), vault());
+contract!(a_blob_restored_into_the_wrong_domain_is_malformed);
+fn a_blob_restored_into_the_wrong_domain_is_malformed<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (secret, clock) = secret_backup(&make);
+    let (source, v) = (make(), vault());
     ok(block_on(source.append(
         &v,
         KEY,
@@ -344,7 +348,7 @@ fn a_blob_restored_into_the_wrong_domain_is_malformed() {
     let key = ok(block_on(source.backup(&v, KEY, &name("k"), clock.now())));
     let cert = ok(block_on(source.backup(&v, CERT, &name("c"), clock.now())));
 
-    let target = store();
+    let target = make();
     for (kind, backup) in [
         (SECRET, &key),
         (KEY, &secret),
@@ -368,11 +372,13 @@ fn a_blob_restored_into_the_wrong_domain_is_malformed() {
     ))));
 }
 
-#[test]
-fn correctly_checksummed_but_invalid_structures_are_malformed() {
-    let (secret, clock) = secret_backup();
+contract!(correctly_checksummed_but_invalid_structures_are_malformed);
+fn correctly_checksummed_but_invalid_structures_are_malformed<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (secret, clock) = secret_backup(&make);
     let secret_json = payload(&raw(&secret));
-    let source = store();
+    let source = make();
     ok(block_on(source.commit_certificate(
         &vault(),
         &name("c"),
@@ -425,7 +431,7 @@ fn correctly_checksummed_but_invalid_structures_are_malformed() {
             j.as_object_mut().unwrap().remove("family");
         }),
     ];
-    let target = store();
+    let target = make();
     let cases = secret_cases
         .iter()
         .map(|j| (SECRET, 1, j))
@@ -463,10 +469,12 @@ fn correctly_checksummed_but_invalid_structures_are_malformed() {
     )));
 }
 
-#[test]
-fn restore_into_an_active_or_deleted_name_conflicts_without_change() {
-    let (backup, clock) = secret_backup();
-    let (target, v, n) = (store(), vault(), name("backed"));
+contract!(restore_into_an_active_or_deleted_name_conflicts_without_change);
+fn restore_into_an_active_or_deleted_name_conflicts_without_change<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (backup, clock) = secret_backup(&make);
+    let (target, v, n) = (make(), vault(), name("backed"));
     ok(block_on(target.append(
         &v,
         SECRET,
@@ -507,9 +515,9 @@ fn restore_into_an_active_or_deleted_name_conflicts_without_change() {
     );
 }
 
-#[test]
-fn certificate_restore_checks_every_family_name() {
-    let (source, clock, v, n) = (store(), TestClock::at(T0), vault(), name("fam"));
+contract!(certificate_restore_checks_every_family_name);
+fn certificate_restore_checks_every_family_name<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (source, clock, v, n) = (make(), TestClock::at(T0), vault(), name("fam"));
     ok(block_on(source.commit_certificate(
         &v,
         &n,
@@ -520,7 +528,7 @@ fn certificate_restore_checks_every_family_name() {
     let backup = ok(block_on(source.backup(&v, CERT, &n, clock.now())));
 
     // A standalone key holding one member name blocks the whole restore.
-    let target = store();
+    let target = make();
     ok(block_on(target.append(
         &v,
         KEY,
@@ -553,8 +561,8 @@ fn certificate_restore_checks_every_family_name() {
     ok(block_on(source.recover(&v, CERT, &n, clock.now())));
 
     // A secret restore under a deleted family's name conflicts as well.
-    let (secret, _) = secret_backup();
-    let shared = store();
+    let (secret, _) = secret_backup(&make);
+    let shared = make();
     ok(block_on(shared.commit_certificate(
         &v,
         &name("backed"),
@@ -574,10 +582,10 @@ fn certificate_restore_checks_every_family_name() {
     );
 }
 
-#[test]
-fn racing_restores_of_one_blob_have_exactly_one_winner() {
-    let (backup, clock) = secret_backup();
-    let target = MemoryVaultStore::default();
+contract!(racing_restores_of_one_blob_have_exactly_one_winner);
+fn racing_restores_of_one_blob_have_exactly_one_winner<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (backup, clock) = secret_backup(&make);
+    let target = make();
     let now = clock.now();
     let outcomes: Vec<_> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..8)

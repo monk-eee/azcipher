@@ -45,13 +45,13 @@ pub(crate) struct Ctx {
 }
 
 /// `(kind, lowercased name)`: Key Vault object names are case-insensitive.
-pub(crate) type Slot = (u8, String);
+pub(crate) type Slot = (&'static str, String);
 
-const fn tag(kind: ObjectKind) -> u8 {
+pub(crate) const fn tag(kind: ObjectKind) -> &'static str {
     match kind {
-        ObjectKind::Secret => 0,
-        ObjectKind::Key => 1,
-        ObjectKind::Certificate => 2,
+        ObjectKind::Secret => "secret",
+        ObjectKind::Key => "key",
+        ObjectKind::Certificate => "certificate",
     }
 }
 
@@ -60,7 +60,7 @@ pub(crate) fn slot(kind: ObjectKind, name: &ObjectName) -> Slot {
 }
 
 /// A certificate's managed key and secret histories.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub(crate) struct Family {
     pub key: History,
     pub secret: History,

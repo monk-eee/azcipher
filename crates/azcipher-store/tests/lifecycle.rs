@@ -9,7 +9,7 @@
 
 mod common;
 
-use azcipher_store::{PageRequest, Policy, StoreErrorKind, VaultStore, VersionPatch};
+use azcipher_store::{PageRequest, Policy, StoreErrorKind, VersionPatch};
 use azcipher_wire::{
     Attributes, ErrorCode, InnerErrorCode, KeyOperation, KeyRotationPolicy, ObjectKind,
     RecoveryLevel,
@@ -19,9 +19,11 @@ use common::*;
 const SECRET: ObjectKind = ObjectKind::Secret;
 const KEY: ObjectKind = ObjectKind::Key;
 
-#[test]
-fn same_millisecond_versions_keep_insertion_order_and_the_latest_pointer() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("tied"));
+contract!(same_millisecond_versions_keep_insertion_order_and_the_latest_pointer);
+fn same_millisecond_versions_keep_insertion_order_and_the_latest_pointer<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("tied"));
     // Version 9 sorts after version 1 lexically; insertion order must still win.
     ok(block_on(store.append(
         &v,
@@ -88,9 +90,11 @@ fn same_millisecond_versions_keep_insertion_order_and_the_latest_pointer() {
     assert_eq!(duplicate.code(), ErrorCode::Conflict);
 }
 
-#[test]
-fn names_are_case_insensitive_and_missing_objects_are_not_found() {
-    let (store, clock, v) = (store(), TestClock::at(T0), vault());
+contract!(names_are_case_insensitive_and_missing_objects_are_not_found);
+fn names_are_case_insensitive_and_missing_objects_are_not_found<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v) = (make(), TestClock::at(T0), vault());
     ok(block_on(store.append(
         &v,
         SECRET,
@@ -133,9 +137,9 @@ fn names_are_case_insensitive_and_missing_objects_are_not_found() {
     assert_eq!(other_kind.code(), ErrorCode::KeyNotFound);
 }
 
-#[test]
-fn update_patches_in_place_without_a_new_version() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("patched"));
+contract!(update_patches_in_place_without_a_new_version);
+fn update_patches_in_place_without_a_new_version<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("patched"));
     ok(block_on(store.append(
         &v,
         KEY,
@@ -188,9 +192,11 @@ fn update_patches_in_place_without_a_new_version() {
     assert_eq!(bad.unwrap_err().kind(), StoreErrorKind::InvalidCommand);
 }
 
-#[test]
-fn delete_moves_every_version_and_recover_restores_the_same_history() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("hist"));
+contract!(delete_moves_every_version_and_recover_restores_the_same_history);
+fn delete_moves_every_version_and_recover_restores_the_same_history<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("hist"));
     ok(block_on(store.append(
         &v,
         SECRET,
@@ -277,9 +283,11 @@ fn delete_moves_every_version_and_recover_restores_the_same_history() {
     );
 }
 
-#[test]
-fn purge_releases_the_name_and_missing_tombstones_are_not_found() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("gone"));
+contract!(purge_releases_the_name_and_missing_tombstones_are_not_found);
+fn purge_releases_the_name_and_missing_tombstones_are_not_found<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("gone"));
     ok(block_on(store.append(
         &v,
         KEY,
@@ -306,9 +314,11 @@ fn purge_releases_the_name_and_missing_tombstones_are_not_found() {
     assert_eq!(fresh.record.version, version(2));
 }
 
-#[test]
-fn a_tombstone_is_visible_one_millisecond_before_its_deadline_and_absent_at_it() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("deadline"));
+contract!(a_tombstone_is_visible_one_millisecond_before_its_deadline_and_absent_at_it);
+fn a_tombstone_is_visible_one_millisecond_before_its_deadline_and_absent_at_it<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("deadline"));
     ok(block_on(store.append(
         &v,
         SECRET,
@@ -367,9 +377,9 @@ fn a_tombstone_is_visible_one_millisecond_before_its_deadline_and_absent_at_it()
     )));
 }
 
-#[test]
-fn the_sweep_alone_honours_the_deadline_and_its_bound() {
-    let (store, clock, v) = (store(), TestClock::at(T0), vault());
+contract!(the_sweep_alone_honours_the_deadline_and_its_bound);
+fn the_sweep_alone_honours_the_deadline_and_its_bound<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v) = (make(), TestClock::at(T0), vault());
     for raw in ["a", "b", "c"] {
         ok(block_on(store.append(
             &v,
@@ -395,9 +405,56 @@ fn the_sweep_alone_honours_the_deadline_and_its_bound() {
     );
 }
 
-#[test]
-fn stale_sweeps_never_erase_recovered_or_recreated_histories() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("race"));
+contract!(sweeps_racing_name_reuse_never_remove_the_winner);
+fn sweeps_racing_name_reuse_never_remove_the_winner<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (db, v, n, now) = (make(), vault(), name("race"), TestClock::at(T0).now());
+    for action in ["restore", "create", "recover"] {
+        ok(block_on(db.append(
+            &v,
+            SECRET,
+            &n,
+            secret_version(1, "old"),
+            now,
+        )));
+        let backup = ok(block_on(db.backup(&v, SECRET, &n, now)));
+        let due = ok(block_on(db.delete(&v, SECRET, &n, now))).scheduled_purge;
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|threads| {
+            let sweep = threads.spawn(|| {
+                barrier.wait();
+                block_on(db.sweep_expired(due, 1)).unwrap()
+            });
+            barrier.wait();
+            let acquired = match action {
+                "create" => block_on(db.append(&v, SECRET, &n, secret_version(2, "new"), due)),
+                "restore" => block_on(db.restore(&v, SECRET, &backup, due)),
+                _ => block_on(db.recover(&v, SECRET, &n, now)),
+            }
+            .unwrap();
+            let purged = sweep.join().unwrap().purged;
+            let result = block_on(db.get(&v, SECRET, &n, None, due)).unwrap();
+            if action == "recover" && purged == 1 {
+                assert_eq!(acquired.unwrap_err().status(), 404);
+                assert_eq!(result.unwrap_err().status(), 404);
+            } else {
+                let winner = acquired.unwrap();
+                assert_eq!(
+                    winner.record.version,
+                    version(if action == "create" { 2 } else { 1 })
+                );
+                assert_eq!(result.unwrap().record, winner.record);
+                ok(block_on(db.delete(&v, SECRET, &n, due)));
+                ok(block_on(db.purge(&v, SECRET, &n, due)));
+            }
+        });
+    }
+}
+
+contract!(stale_sweeps_never_erase_recovered_or_recreated_histories);
+fn stale_sweeps_never_erase_recovered_or_recreated_histories<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("race"));
     ok(block_on(store.append(
         &v,
         SECRET,
@@ -439,9 +496,11 @@ fn stale_sweeps_never_erase_recovered_or_recreated_histories() {
     );
 }
 
-#[test]
-fn object_is_being_deleted_is_only_an_injected_transient_fault() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("flaky"));
+contract!(object_is_being_deleted_is_only_an_injected_transient_fault);
+fn object_is_being_deleted_is_only_an_injected_transient_fault<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("flaky"));
     ok(block_on(store.append(
         &v,
         SECRET,
@@ -485,9 +544,11 @@ fn object_is_being_deleted_is_only_an_injected_transient_fault() {
     ok(block_on(store.recover(&v, SECRET, &n, clock.now())));
 }
 
-#[test]
-fn an_injected_commit_failure_is_a_store_error_and_changes_nothing() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("atomic"));
+contract!(an_injected_commit_failure_is_a_store_error_and_changes_nothing);
+fn an_injected_commit_failure_is_a_store_error_and_changes_nothing<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("atomic"));
     ok(block_on(store.append(
         &v,
         SECRET,
@@ -510,9 +571,11 @@ fn an_injected_commit_failure_is_a_store_error_and_changes_nothing() {
     )));
 }
 
-#[test]
-fn concurrent_creates_of_one_name_all_commit_in_some_order() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("contended"));
+contract!(concurrent_creates_of_one_name_all_commit_in_some_order);
+fn concurrent_creates_of_one_name_all_commit_in_some_order<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("contended"));
     let now = clock.now();
     std::thread::scope(|scope| {
         for seed in 1..=8u8 {
@@ -543,9 +606,11 @@ fn concurrent_creates_of_one_name_all_commit_in_some_order() {
     );
 }
 
-#[test]
-fn lists_page_deterministically_and_reject_foreign_tokens() {
-    let (store, clock, v) = (store(), TestClock::at(T0), vault());
+contract!(lists_page_deterministically_and_reject_foreign_tokens);
+fn lists_page_deterministically_and_reject_foreign_tokens<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v) = (make(), TestClock::at(T0), vault());
     for raw in ["c", "A", "b"] {
         ok(block_on(store.append(
             &v,
@@ -597,10 +662,12 @@ fn lists_page_deterministically_and_reject_foreign_tokens() {
     assert_eq!(deleted.message(), "Invalid skip token");
 }
 
-#[test]
-fn vaults_are_isolated_and_retention_is_configurable() {
-    let store =
-        azcipher_store::MemoryVaultStore::new(azcipher_store::RetentionDays::new(7).unwrap());
+contract!(
+    vaults_are_isolated_and_retention_is_configurable,
+    azcipher_store::RetentionDays::new(7).unwrap()
+);
+fn vaults_are_isolated_and_retention_is_configurable<S: Contract>(make: impl Fn() -> S + Sync) {
+    let store = make();
     let clock = TestClock::at(T0);
     let other: azcipher_wire::VaultName = "team-b".parse().unwrap();
     let n = name("shared");
@@ -639,9 +706,9 @@ fn vaults_are_isolated_and_retention_is_configurable() {
     );
 }
 
-#[test]
-fn rotation_policies_are_stored_per_key_name() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("rotating"));
+contract!(rotation_policies_are_stored_per_key_name);
+fn rotation_policies_are_stored_per_key_name<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("rotating"));
     ok(block_on(store.append(
         &v,
         KEY,

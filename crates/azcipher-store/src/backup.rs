@@ -66,7 +66,7 @@ struct BackupV1 {
 /// A decoded and fully validated blob, ready for one restore write.
 pub(crate) struct Restorable {
     kind: ObjectKind,
-    history: History,
+    pub(crate) history: History,
     family: Option<Family>,
     pending: Option<PendingOperation>,
 }

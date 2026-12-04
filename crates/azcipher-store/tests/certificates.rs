@@ -25,9 +25,108 @@ fn host() -> VaultHost {
     VaultHost::parse("127.0.0.1:10020").unwrap()
 }
 
+#[test]
+fn wal_reopen_preserves_private_family_order_tombstones_and_failed_commits() {
+    use azcipher_store::{RetentionDays, UnixMillis};
+    use azuniverse_store::rusqlite::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let open = || sqlite(Some(dir.path()), RetentionDays::DEFAULT);
+    let (v, n, gone) = (vault(), name("web"), name("deleted"));
+    let now = UnixMillis::new(-123);
+    let db = open();
+    for seed in [9, 2] {
+        ok(block_on(db.commit_certificate(
+            &v,
+            &n,
+            family(seed),
+            None,
+            now,
+        )));
+    }
+    let snapshot = ok(block_on(db.backup(&v, CERT, &n, now)));
+    ok(block_on(db.commit_certificate(
+        &v,
+        &gone,
+        family(4),
+        None,
+        now,
+    )));
+    let tomb = ok(block_on(db.delete(&v, CERT, &gone, now)));
+    db.faults().fail_next_commit();
+    assert_eq!(
+        block_on(db.commit_certificate(&v, &n, family(3), None, now))
+            .unwrap_err()
+            .kind(),
+        StoreErrorKind::CommitFailed
+    );
+    block_on(db.close()).unwrap();
+
+    // Let all family writes succeed but fail SQLite's COMMIT, not just the command closure.
+    let raw = Connection::open(dir.path().join("vault.db")).unwrap();
+    assert_eq!(
+        raw.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "wal"
+    );
+    raw.execute_batch(
+        "CREATE TABLE parent(id INTEGER PRIMARY KEY);
+        CREATE TABLE child(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);
+        CREATE TRIGGER reject_commit AFTER INSERT ON vault_objects
+        BEGIN INSERT INTO child VALUES(1); END;",
+    )
+    .unwrap();
+    drop(raw);
+    let db = open();
+    assert!(block_on(db.commit_certificate(&v, &n, family(5), None, now)).is_err());
+    block_on(db.close()).unwrap();
+
+    let db = open();
+    assert_eq!(ok(block_on(db.backup(&v, CERT, &n, now))), snapshot);
+    for kind in [CERT, KEY, SECRET] {
+        let versions = ok(block_on(db.list_versions(
+            &v,
+            kind,
+            &n,
+            &PageRequest::default(),
+            now,
+        )));
+        assert_eq!(
+            versions
+                .items
+                .into_iter()
+                .map(|view| view.record.version)
+                .collect::<Vec<_>>(),
+            [version(9), version(2)]
+        );
+        assert_eq!(
+            ok(block_on(db.get(&v, kind, &n, None, now))).record.version,
+            version(2)
+        );
+    }
+    let view = ok(block_on(db.get(&v, KEY, &n, None, now)));
+    assert_eq!(view.record.created, now);
+    assert!(matches!(view.record.payload, Payload::Key(k) if k.d == family(2).key.d));
+    assert_eq!(
+        ok(block_on(db.get_policy(&v, CERT, &n, now))),
+        Some(azcipher_store::Policy::Certificate(Box::new(
+            family(2).policy
+        )))
+    );
+    let deleted = ok(block_on(db.get_deleted(&v, CERT, &gone, now)));
+    assert_eq!(
+        (deleted.deleted, deleted.scheduled_purge),
+        (now, tomb.scheduled_purge)
+    );
+    assert_eq!(
+        domain_err(block_on(db.get(&v, SECRET, &gone, None, now))).status(),
+        404
+    );
+    block_on(db.close()).unwrap();
+}
+
 /// Every member's current version, or `None` where absent.
 fn family_versions(
-    store: &azcipher_store::MemoryVaultStore,
+    store: &impl VaultStore,
     n: &azcipher_wire::ObjectName,
     now: azcipher_store::UnixMillis,
 ) -> [Option<azcipher_wire::ObjectVersion>; 3] {
@@ -39,9 +138,11 @@ fn family_versions(
     })
 }
 
-#[test]
-fn a_committed_family_shares_name_and_version_and_links_its_members() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("web"));
+contract!(a_committed_family_shares_name_and_version_and_links_its_members);
+fn a_committed_family_shares_name_and_version_and_links_its_members<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("web"));
     let view = ok(block_on(store.commit_certificate(
         &v,
         &n,
@@ -108,9 +209,11 @@ fn a_committed_family_shares_name_and_version_and_links_its_members() {
     );
 }
 
-#[test]
-fn direct_writes_to_managed_members_are_forbidden_and_change_nothing() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("guarded"));
+contract!(direct_writes_to_managed_members_are_forbidden_and_change_nothing);
+fn direct_writes_to_managed_members_are_forbidden_and_change_nothing<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("guarded"));
     ok(block_on(store.commit_certificate(
         &v,
         &n,
@@ -221,9 +324,11 @@ fn direct_writes_to_managed_members_are_forbidden_and_change_nothing() {
     );
 }
 
-#[test]
-fn certificate_updates_carry_enabled_state_to_the_backing_versions() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("toggle"));
+contract!(certificate_updates_carry_enabled_state_to_the_backing_versions);
+fn certificate_updates_carry_enabled_state_to_the_backing_versions<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("toggle"));
     ok(block_on(store.commit_certificate(
         &v,
         &n,
@@ -252,9 +357,9 @@ fn certificate_updates_carry_enabled_state_to_the_backing_versions() {
     }
 }
 
-#[test]
-fn a_certificate_never_adopts_an_unrelated_key_or_secret() {
-    let (store, clock, v) = (store(), TestClock::at(T0), vault());
+contract!(a_certificate_never_adopts_an_unrelated_key_or_secret);
+fn a_certificate_never_adopts_an_unrelated_key_or_secret<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v) = (make(), TestClock::at(T0), vault());
     ok(block_on(store.append(
         &v,
         KEY,
@@ -305,9 +410,11 @@ fn a_certificate_never_adopts_an_unrelated_key_or_secret() {
     );
 }
 
-#[test]
-fn a_failed_family_commit_leaves_all_three_members_unchanged() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("atomic"));
+contract!(a_failed_family_commit_leaves_all_three_members_unchanged);
+fn a_failed_family_commit_leaves_all_three_members_unchanged<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("atomic"));
     ok(block_on(store.commit_certificate(
         &v,
         &n,
@@ -324,9 +431,9 @@ fn a_failed_family_commit_leaves_all_three_members_unchanged() {
     );
 }
 
-#[test]
-fn concurrent_snapshots_never_see_a_partial_family() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("observed"));
+contract!(concurrent_snapshots_never_see_a_partial_family);
+fn concurrent_snapshots_never_see_a_partial_family<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("observed"));
     let now = clock.now();
     ok(block_on(store.commit_certificate(
         &v,
@@ -351,7 +458,7 @@ fn concurrent_snapshots_never_see_a_partial_family() {
         // a version-aligned family however the writer interleaves.
         while !writer.is_finished() {
             let blob = ok(block_on(store.backup(&v, CERT, &n, now)));
-            let target = azcipher_store::MemoryVaultStore::default();
+            let target = make();
             let restored = ok(block_on(target.restore(&v, CERT, &blob, now)));
             let current = Some(restored.record.version);
             assert_eq!(
@@ -362,9 +469,11 @@ fn concurrent_snapshots_never_see_a_partial_family() {
     });
 }
 
-#[test]
-fn delete_recover_and_purge_move_the_whole_family_but_not_contacts_or_issuers() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("family"));
+contract!(delete_recover_and_purge_move_the_whole_family_but_not_contacts_or_issuers);
+fn delete_recover_and_purge_move_the_whole_family_but_not_contacts_or_issuers<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("family"));
     let contacts = Contacts {
         id: None,
         contacts: vec![Contact {
@@ -472,9 +581,9 @@ fn completed(seed: u8, now: azcipher_store::UnixMillis) -> azcipher_store::Pendi
     operation
 }
 
-#[test]
-fn merge_publishes_only_the_live_uncancelled_request() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("csr"));
+contract!(merge_publishes_only_the_live_uncancelled_request);
+fn merge_publishes_only_the_live_uncancelled_request<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("csr"));
     ok(block_on(store.commit_certificate(
         &v,
         &n,
@@ -547,9 +656,9 @@ fn merge_publishes_only_the_live_uncancelled_request() {
     );
 }
 
-#[test]
-fn cancellation_and_deletion_prevent_publication() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("cancel"));
+contract!(cancellation_and_deletion_prevent_publication);
+fn cancellation_and_deletion_prevent_publication<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("cancel"));
     ok(block_on(store.put_pending(
         &v,
         &n,
@@ -591,9 +700,9 @@ fn cancellation_and_deletion_prevent_publication() {
     );
 }
 
-#[test]
-fn a_new_request_over_a_deleted_certificate_is_rejected() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("tomb"));
+contract!(a_new_request_over_a_deleted_certificate_is_rejected);
+fn a_new_request_over_a_deleted_certificate_is_rejected<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("tomb"));
     ok(block_on(store.commit_certificate(
         &v,
         &n,
@@ -614,9 +723,9 @@ fn a_new_request_over_a_deleted_certificate_is_rejected() {
     );
 }
 
-#[test]
-fn contacts_and_issuers_follow_their_recorded_lifecycles() {
-    let (store, clock, v) = (store(), TestClock::at(T0), vault());
+contract!(contacts_and_issuers_follow_their_recorded_lifecycles);
+fn contacts_and_issuers_follow_their_recorded_lifecycles<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v) = (make(), TestClock::at(T0), vault());
     assert_eq!(
         domain_err(block_on(store.get_contacts(&v, clock.now()))).code(),
         ErrorCode::ContactsNotFound
@@ -665,9 +774,9 @@ fn contacts_and_issuers_follow_their_recorded_lifecycles() {
     );
 }
 
-#[test]
-fn managed_secret_payload_is_the_bundle_value() {
-    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("payload"));
+contract!(managed_secret_payload_is_the_bundle_value);
+fn managed_secret_payload_is_the_bundle_value<S: Contract>(make: impl Fn() -> S + Sync) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("payload"));
     ok(block_on(store.commit_certificate(
         &v,
         &n,
