@@ -44,7 +44,7 @@ fn exchanges() -> Vec<Exchange> {
         .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
         .collect();
     files.sort();
-    assert_eq!(files.len(), 13, "expected the 13 recorded cassettes");
+    assert_eq!(files.len(), 17, "expected the 17 recorded cassettes");
     let mut all = Vec::new();
     for path in files {
         let cassette: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
@@ -194,6 +194,34 @@ fn constructed_errors_reproduce_the_recorded_responses() {
         (
             "list_keys_maxresults_0",
             "0".parse::<MaxResults>().unwrap_err(),
+        ),
+        (
+            "list_keys_maxresults_26",
+            "26".parse::<MaxResults>().unwrap_err(),
+        ),
+        (
+            "list_keys_maxresults_alpha",
+            "abc".parse::<MaxResults>().unwrap_err(),
+        ),
+        (
+            "list_keys_invalid_skiptoken",
+            "!".parse::<ContinuationToken>().unwrap_err(),
+        ),
+        (
+            "list_certificates_maxresults_0",
+            "0".parse::<MaxResults>().unwrap_err(),
+        ),
+        (
+            "list_certificates_maxresults_26",
+            "26".parse::<MaxResults>().unwrap_err(),
+        ),
+        (
+            "list_certificates_maxresults_alpha",
+            "abc".parse::<MaxResults>().unwrap_err(),
+        ),
+        (
+            "list_certificates_invalid_skiptoken",
+            "!".parse::<ContinuationToken>().unwrap_err(),
         ),
         (
             "list_secrets_invalid_skiptoken",
@@ -352,6 +380,7 @@ fn body_dto(kind: &str, top_keys: &BTreeSet<String>) -> RoundTrip {
         "cert_operation" => round_trip::<CertificateOperation>,
         "contacts" => round_trip::<Contacts>,
         "issuer" => round_trip::<IssuerBundle>,
+        "sign_result" => round_trip::<KeyOperationResult>,
         "error" if top_keys.contains("csr") => round_trip::<CertificateOperation>,
         "error" if top_keys.contains("nextLink") => round_trip::<Page<DeletedSecretItem>>,
         "error" => round_trip::<ErrorResponse>,

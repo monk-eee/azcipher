@@ -1,0 +1,408 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "shared",
+  "case": "rbac-roles-matrix",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "secrets_officer_set_secret_allowed",
+      "method": "PUT",
+      "path": "/secrets/rbac-so-sec",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "secret_bundle",
+        "top_keys": [
+          "attributes",
+          "id",
+          "value"
+        ]
+      }
+    },
+    {
+      "step": "secrets_officer_delete_secret_allowed",
+      "method": "DELETE",
+      "path": "/secrets/rbac-so-sec",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_secret",
+        "top_keys": [
+          "attributes",
+          "deletedDate",
+          "id",
+          "recoveryId",
+          "scheduledPurgeDate"
+        ]
+      }
+    },
+    {
+      "step": "secrets_officer_purge_secret_allowed",
+      "method": "DELETE",
+      "path": "/deletedsecrets/rbac-so-sec",
+      "status": 204,
+      "headers": {
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "no_content"
+      }
+    },
+    {
+      "step": "secrets_officer_list_keys_denied",
+      "method": "GET",
+      "path": "/keys?maxresults=1",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "crypto_officer_create_key_allowed",
+      "method": "POST",
+      "path": "/keys/rbac-co-key/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ]
+      }
+    },
+    {
+      "step": "crypto_officer_sign_allowed",
+      "method": "POST",
+      "path": "/keys/rbac-co-key/<version>/sign",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_result",
+        "top_keys": [
+          "kid",
+          "value"
+        ]
+      }
+    },
+    {
+      "step": "crypto_officer_delete_key_allowed",
+      "method": "DELETE",
+      "path": "/keys/rbac-co-key",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_key",
+        "top_keys": [
+          "attributes",
+          "deletedDate",
+          "key",
+          "recoveryId",
+          "scheduledPurgeDate"
+        ]
+      }
+    },
+    {
+      "step": "crypto_officer_purge_key_allowed",
+      "method": "DELETE",
+      "path": "/deletedkeys/rbac-co-key",
+      "status": 204,
+      "headers": {
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "no_content"
+      }
+    },
+    {
+      "step": "crypto_officer_list_secrets_denied",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "certificates_officer_create_cert_allowed",
+      "method": "POST",
+      "path": "/certificates/rbac-cf-cert/create",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_operation",
+        "top_keys": [
+          "cancellation_requested",
+          "csr",
+          "id",
+          "issuer",
+          "request_id",
+          "status",
+          "status_details"
+        ]
+      }
+    },
+    {
+      "step": "certificates_officer_delete_cert_allowed",
+      "method": "DELETE",
+      "path": "/certificates/rbac-cf-cert",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "deleted_cert",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "deletedDate",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "recoveryId",
+          "scheduledPurgeDate",
+          "sid",
+          "x5t"
+        ]
+      }
+    },
+    {
+      "step": "certificates_officer_purge_cert_allowed",
+      "method": "DELETE",
+      "path": "/deletedcertificates/rbac-cf-cert",
+      "status": 204,
+      "headers": {
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "no_content"
+      }
+    },
+    {
+      "step": "certificates_officer_list_secrets_denied",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "crypto_user_list_keys_allowed",
+      "method": "GET",
+      "path": "/keys?maxresults=1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "value_is_list": true
+      }
+    },
+    {
+      "step": "crypto_user_create_key_denied",
+      "method": "POST",
+      "path": "/keys/cu-denied/create",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "crypto_user_delete_key_denied",
+      "method": "DELETE",
+      "path": "/keys/cu-denied",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "crypto_user_list_secrets_denied",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    }
+  ]
+}

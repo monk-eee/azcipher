@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "keys",
+  "case": "keys-rsa-import-and-paging",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "import_rsa_2048_jwk",
+      "method": "PUT",
+      "path": "/keys/w3-rsa-import",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "key_keys": [
+          "e",
+          "key_ops",
+          "kid",
+          "kty",
+          "n"
+        ],
+        "kty": "RSA",
+        "n_bytes": 256,
+        "private_fields_present": [],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "imported_rsa_sign_verify_rs256",
+      "method": "POST",
+      "path": "/keys/w3-rsa-import/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "RS256",
+        "signature_bytes": 256,
+        "verified": true
+      }
+    },
+    {
+      "step": "w3_list_keys_page_1",
+      "method": "GET",
+      "path": "/keys?maxresults=1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "item_count": 1,
+        "has_next_link": true,
+        "next_link_pattern": "https://vault.example:443/keys?api-version=2025-07-01&$skiptoken=<token>&maxresults=1"
+      }
+    },
+    {
+      "step": "w3_list_keys_page_2",
+      "method": "GET",
+      "path": "/keys?maxresults=1&$skiptoken=<token>",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "item_count": 1,
+        "has_next_link": true
+      }
+    },
+    {
+      "step": "list_keys_maxresults_26",
+      "method": "GET",
+      "path": "/keys?maxresults=26",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "invalid maxresults"
+      }
+    },
+    {
+      "step": "list_keys_maxresults_alpha",
+      "method": "GET",
+      "path": "/keys?maxresults=abc",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "invalid maxresults"
+      }
+    },
+    {
+      "step": "list_keys_invalid_skiptoken",
+      "method": "GET",
+      "path": "/keys?$skiptoken=not-a-valid-token",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Invalid skip token"
+      }
+    },
+    {
+      "step": "restore_key_conflict_active",
+      "method": "POST",
+      "path": "/keys/restore",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Conflict",
+        "has_message": true,
+        "message_sample": "There was a conflict restoring the key 'https://vault.example/keys/w3-rsa-import/<version>'. This can happen if either: a second key with the same name was created after the first "
+      }
+    }
+  ]
+}
