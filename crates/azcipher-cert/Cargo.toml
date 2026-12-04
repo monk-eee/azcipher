@@ -13,11 +13,11 @@ azcipher-crypto.workspace = true
 azcipher-wire.workspace = true
 p12-keystore.workspace = true
 pem.workspace = true
-rcgen.workspace = true
+rcgen = { workspace = true, features = ["aws_lc_rs"] } # P-521 algorithm identifier
 x509-parser.workspace = true
 
 [dev-dependencies]
-rcgen = { workspace = true, features = ["aws_lc_rs"] }
+rcgen = { workspace = true, features = ["aws_lc_rs", "x509-parser"] }
 
 [lints]
 workspace = true
