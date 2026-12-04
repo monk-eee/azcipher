@@ -1,6 +1,8 @@
 use crate::CertificateFormat;
-use azcipher_crypto::{CryptoError, VaultKey, VaultSku};
-use azcipher_wire::{CertificatePolicy, KeyCreateParameters, KeyCurve, KeyType, KeyVaultError};
+use azcipher_crypto::{CryptoError, VaultKey, VaultSku, authorize, default_key_ops};
+use azcipher_wire::{
+    CertificatePolicy, KeyCreateParameters, KeyCurve, KeyOperation, KeyType, KeyVaultError,
+};
 use rcgen::{
     CertificateParams, DistinguishedName, DnType, DnValue, ExtendedKeyUsagePurpose,
     KeyUsagePurpose, SanType,
@@ -39,6 +41,9 @@ impl PreparedPolicy {
         let props = policy.key_props.clone().unwrap_or_default();
         let kty = props.kty.unwrap_or(KeyType::Rsa);
         sku.admit(kty)?;
+        if let Some(attrs) = &policy.attributes {
+            authorize(attrs, &default_key_ops(kty), KeyOperation::Sign, now)?;
+        }
         if props.crv == Some(KeyCurve::P256K) {
             return Err(bad("The certificate signer does not support P-256K.").into());
         }

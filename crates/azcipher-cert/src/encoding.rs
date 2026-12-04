@@ -213,3 +213,21 @@ pub(crate) fn pem_blocks(bytes: &[u8], limit: usize) -> Result<Vec<pem::Pem>, Ke
     }
     Ok(blocks)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::require_mac;
+
+    #[test]
+    fn pfx_preflight_checks_mac_work_before_calling_the_codec() {
+        // Only the envelope is inspected here. Authenticating and decoding the
+        // contents of these sequences is the responsibility of p12-keystore.
+        let mut envelope = [
+            0x30, 0x10, 2, 1, 3, 0x30, 0, 0x30, 9, 0x30, 0, 4, 0, 2, 3, 0x0f, 0x42, 0x40,
+        ];
+        assert_eq!(require_mac(&envelope), Some(())); // 1,000,000
+        envelope[17] += 1;
+        assert_eq!(require_mac(&envelope), None);
+        assert_eq!(require_mac(&[0x30, 5, 2, 1, 3, 0x30, 0]), None);
+    }
+}

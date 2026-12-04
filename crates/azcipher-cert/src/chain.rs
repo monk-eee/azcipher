@@ -1,7 +1,6 @@
 use azcipher_crypto::VaultKey;
 use azcipher_wire::{Base64, KeyCurve, KeyVaultError};
 use x509_parser::prelude::*;
-use x509_parser::public_key::PublicKey;
 
 pub(crate) const MAX_BYTES: usize = 1024 * 1024;
 pub(crate) const MAX_CERTS: usize = 16;
@@ -89,26 +88,17 @@ impl CertificateChain {
     pub(crate) fn check_key(&self, key: &VaultKey) -> Result<(), KeyVaultError> {
         let leaf = self.leaf()?;
         let spki = leaf.public_key();
-        let jwk = key.public_jwk("", vec![]);
-        let matches = match spki.parsed().map_err(|_| invalid_chain())? {
-            PublicKey::RSA(rsa) if key.key_type().is_rsa() => {
-                rsa.modulus.strip_prefix(&[0]).unwrap_or(rsa.modulus)
-                    == jwk.n.as_ref().ok_or_else(invalid_chain)?.as_bytes()
-                    && rsa.exponent == jwk.e.as_ref().ok_or_else(invalid_chain)?.as_bytes()
+        let matches = match key.curve() {
+            None => spki.algorithm.algorithm == x509_parser::oid_registry::OID_PKCS1_RSAENCRYPTION,
+            Some(expected) => {
+                spki.algorithm.algorithm == x509_parser::oid_registry::OID_KEY_TYPE_EC_PUBLIC_KEY
+                    && curve(spki)? == expected
             }
-            PublicKey::EC(point) if !key.key_type().is_rsa() => {
-                let x = jwk.x.as_ref().ok_or_else(invalid_chain)?.as_bytes();
-                let y = jwk.y.as_ref().ok_or_else(invalid_chain)?.as_bytes();
-                key.curve() == Some(curve(spki)?)
-                    && point
-                        .data()
-                        .strip_prefix(&[4])
-                        .and_then(|p| p.strip_prefix(x))
-                        == Some(y)
-            }
-            _ => false,
         };
-        if matches && spki.subject_public_key.unused_bits == 0 {
+        if matches
+            && spki.subject_public_key.unused_bits == 0
+            && spki.subject_public_key.data.as_ref() == key.public_key_der()
+        {
             Ok(())
         } else {
             Err(KeyVaultError::bad_parameter(
