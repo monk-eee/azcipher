@@ -15,3 +15,4 @@ Number records consecutively from `0001`, with no gaps or duplicate numbers. Kee
 | [ADR-0003: Key Vault Bearer challenge, localhost SDK settings, and auth modes](0003-key-vault-auth-and-challenge-verification.md) | Proposed |
 | [ADR-0004: Cryptography crate supply chain and unencrypted local storage boundary](0004-crypto-supply-chain-and-unencrypted-local-storage.md) | Proposed |
 | [ADR-0005: Publish operation-level Key Vault conformance manifests and sanitized recordings](0005-publish-operation-level-conformance.md) | Proposed |
+| [ADR-0006: Build Azcipher on Microsoft Oxidizer and `arty`](0006-adopt-microsoft-oxidizer-and-arty-platform.md) | Proposed |

@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "shared",
+  "case": "rbac-denials",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "secrets_user_list_secrets_allowed",
+      "method": "GET",
+      "path": "/secrets?maxresults=1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "secret_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "value_is_list": true
+      }
+    },
+    {
+      "step": "secrets_user_set_secret_denied",
+      "method": "PUT",
+      "path": "/secrets/denied-write",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "secrets_user_delete_secret_denied",
+      "method": "DELETE",
+      "path": "/secrets/denied-delete",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "secrets_user_list_deleted_secrets_denied",
+      "method": "GET",
+      "path": "/deletedsecrets?maxresults=1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "code": null,
+        "has_message": false,
+        "message_sample": ""
+      }
+    },
+    {
+      "step": "secrets_user_list_keys_denied",
+      "method": "GET",
+      "path": "/keys?maxresults=1",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "secrets_user_create_key_denied",
+      "method": "POST",
+      "path": "/keys/denied-key/create",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    },
+    {
+      "step": "secrets_user_list_certificates_denied",
+      "method": "GET",
+      "path": "/certificates?maxresults=1",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Caller is not authorized to perform action on resource.\r\nIf role assignments, deny assignments or role definitions were changed recently, please observe propagation time.\r\nCaller: ",
+        "innererror_code": "ForbiddenByRbac"
+      }
+    }
+  ]
+}

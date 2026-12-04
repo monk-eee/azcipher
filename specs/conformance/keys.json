@@ -2,9 +2,9 @@
   "service": "keys",
   "api_version": "2025-07-01",
   "live_azure_evidence": {
-    "cassettes": 3,
+    "cassettes": 4,
     "matched_exchanges": 0,
-    "target_exchanges": 55,
+    "target_exchanges": 86,
     "wire_discrepancies": 0
   },
   "operations": [

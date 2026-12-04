@@ -43,7 +43,7 @@ The same setting applies to `KeyClient`, `CryptographyClient`, and `CertificateC
 
 ## Compatibility evidence
 
-The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **8 reviewed Azure cassettes**, **110 recorded baseline exchanges**, **0 matched exchanges**, and **0 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
+The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **13 reviewed Azure cassettes**, **193 recorded baseline exchanges**, **0 matched exchanges**, and **0 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
 
 Every endpoint implemented in `v0.1.0` and later will replay against the sanitized baseline cassettes in [tests/contracts/cassettes/](tests/contracts/cassettes/) and run against the five-language SDK matrix (.NET, Python, JavaScript, Java, Go). See [Azure contracts](docs/compatibility/azure-contracts.md) and [ADR-0005](docs/adr.d/0005-publish-operation-level-conformance.md).
 

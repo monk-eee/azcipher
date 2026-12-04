@@ -63,8 +63,8 @@ class LiveRepositoryAuditsTest(unittest.TestCase):
         assert facts is not None
         self.assertEqual(facts.total_operations, 55)
         self.assertEqual(facts.total_implemented, 0)
-        self.assertEqual(facts.total_cassettes, 8)
-        self.assertEqual(facts.recorded_exchanges, 110)
+        self.assertEqual(facts.total_cassettes, 13)
+        self.assertEqual(facts.recorded_exchanges, 193)
 
     def test_wire_discrepancy_ledger_passes_on_repository(self) -> None:
         entries, errors = audit_ledger.validate(

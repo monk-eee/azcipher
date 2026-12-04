@@ -32,7 +32,7 @@ No Rust workspace is committed yet; the specification defines five crates once A
 | `azcipher-crypto` | Key generation and crypto operations (`RSA`, `RSA-HSM`, `EC`, `EC-HSM`, `/rng`); no HTTP |
 | `azcipher-cert` | Certificate policy, CSR, self-signed issuance, merge, PFX/PEM handling |
 | `azcipher-store` | `VaultStore` trait and SQLite persistence over `azuniverse-store` |
-| `azcipher-server` | Axum router, HTTP handlers, `azcipher.toml` seed schema, CLI, and `main` |
+| `azcipher-server` | `arty` entrypoint, `routerama` + `fundle` router and handlers, `azcipher.toml` seed schema, CLI, and `main` |
 
 ## Current repository layout
 

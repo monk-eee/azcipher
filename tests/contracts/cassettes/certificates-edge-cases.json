@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "certificates",
+  "case": "certificates-edge-cases",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "overwrite_managed_secret_rejected",
+      "method": "PUT",
+      "path": "/secrets/edge-cert-managed",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation \"set\" is not allowed on this secret, since it is associated with a certificate. Perform the operation on the corresponding certificate. For more information refer to http",
+        "innererror_code": "SecretManagedByKeyVault"
+      }
+    },
+    {
+      "step": "update_managed_secret_rejected",
+      "method": "PATCH",
+      "path": "/secrets/edge-cert-managed/<version>",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation \"update\" is not allowed on this secret, since it is associated with a certificate. Perform the operation on the corresponding certificate. For more information refer to h",
+        "innererror_code": "SecretManagedByKeyVault"
+      }
+    },
+    {
+      "step": "create_over_managed_key_rejected",
+      "method": "POST",
+      "path": "/keys/edge-cert-managed/create",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation \"create\" is not allowed on this Key, since it is associated with a certificate. Perform the operation on the corresponding certificate. For more information refer to http",
+        "innererror_code": "KeyManagedByKeyVault"
+      }
+    },
+    {
+      "step": "update_managed_key_rejected",
+      "method": "PATCH",
+      "path": "/keys/edge-cert-managed/<version>",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation \"update\" is not allowed on this Key, since it is associated with a certificate. Perform the operation on the corresponding certificate. For more information refer to http",
+        "innererror_code": "KeyManagedByKeyVault"
+      }
+    },
+    {
+      "step": "delete_managed_key_rejected",
+      "method": "DELETE",
+      "path": "/keys/edge-cert-managed",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation \"delete\" is not allowed on this Key, since it is associated with a certificate. Perform the operation on the corresponding certificate. For more information refer to http",
+        "innererror_code": "KeyManagedByKeyVault"
+      }
+    },
+    {
+      "step": "get_missing_certificate",
+      "method": "GET",
+      "path": "/certificates/missing-cert",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "CertificateNotFound",
+        "has_message": true,
+        "message_sample": "A certificate with (name/id) missing-cert was not found in this key vault. If you recently deleted this certificate you may be able to recover it using the correct recovery command"
+      }
+    },
+    {
+      "step": "get_missing_cert_pending",
+      "method": "GET",
+      "path": "/certificates/missing-cert/pending",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "PendingCertificateNotFound",
+        "has_message": true,
+        "message_sample": "Pending Certificate not found: missing-cert"
+      }
+    },
+    {
+      "step": "get_missing_cert_policy",
+      "method": "GET",
+      "path": "/certificates/missing-cert/policy",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "CertificateNotFound",
+        "has_message": true,
+        "message_sample": "A certificate with (name/id) missing-cert was not found in this key vault. If you recently deleted this certificate you may be able to recover it using the correct recovery command"
+      }
+    },
+    {
+      "step": "merge_without_pending_op",
+      "method": "POST",
+      "path": "/certificates/edge-cert-managed/pending/merge",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Conflict",
+        "has_message": true,
+        "message_sample": "A pending object is already complete."
+      }
+    },
+    {
+      "step": "import_corrupt_pfx",
+      "method": "POST",
+      "path": "/certificates/edge-bad-pfx/import",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "The specified PKCS#12 X.509 certificate content can not be read. Please check if certificate is in valid PKCS#12 format."
+      }
+    },
+    {
+      "step": "create_cert_missing_issuer",
+      "method": "POST",
+      "path": "/certificates/edge-no-issuer/create",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "cancellation_requested",
+          "csr",
+          "id",
+          "issuer",
+          "request_id",
+          "status",
+          "status_details"
+        ],
+        "code": null,
+        "has_message": false,
+        "message_sample": ""
+      }
+    },
+    {
+      "step": "create_cert_conflict_while_deleted",
+      "method": "POST",
+      "path": "/certificates/edge-cert-managed/create",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Conflict",
+        "has_message": true,
+        "message_sample": "Certificate edge-cert-managed is currently in a deleted but recoverable state, and its name cannot be reused; in this state, the certificate can only be recovered or purged.",
+        "innererror_code": "ObjectIsDeletedButRecoverable"
+      }
+    }
+  ]
+}

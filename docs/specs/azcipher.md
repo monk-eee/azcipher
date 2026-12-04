@@ -115,9 +115,9 @@ roles = ["Key Vault Secrets User"]
 ```text
 Azure Key Vault SDKs / REST clients
                 |
-    azcipher-server (Axum HTTP edge, CLI, seeding)
+    azcipher-server (arty, routerama, fundle, CLI, seeding)
                 |
-  azuniverse-tls / azuniverse-identity / faults / clock
+  azuniverse-tls / azuniverse-identity / faults / clock (Oxidizer: tick, fetch, observed, data_privacy)
                 |
    azcipher-wire    azcipher-crypto    azcipher-cert
                 |
@@ -126,17 +126,19 @@ Azure Key Vault SDKs / REST clients
      azuniverse-store (SQLite WAL writer + read pool)
 ```
 
-Dependencies point downward. HTTP framework types (`HeaderMap`, `Request<Body>`, Axum extractors) stay at the `azcipher-server` edge; wire input is parsed and validated once into domain types (`VaultName`, `ObjectName`, `ObjectVersion`, `ApiVersion`, `KeyType`, `KeyCurve`, `KeyOperation`, `RecoveryLevel`, `ContinuationToken`, `VaultHost`).
+Dependencies point downward. Azcipher builds on [Microsoft Oxidizer](https://github.com/microsoft/oxidizer) and `arty` ([ADR-0006](../adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)): `arty` + `arty_tokio` (accept seam only) + `anyspawn` for runtime/spawning, `rallocator` (`default = system`) + `seismograph` (disabled by default) + `observed` + `data_privacy` for allocation/logging/privacy, `tick` + `future_assert` for time and async testing, `fetch` + `seatbelt_http` + `uniflight` for outbound HTTP, `routerama` + `http_extensions` + `fundle` for routing/DI, and `ohno` for CLI/internal errors. Library crates have zero normal dependencies on `tokio`, `axum`, `reqwest`, or `anyhow`.
+
+HTTP transport types (`HeaderMap`, `Request<Body>`, `routerama` resolvers) stay at the `azcipher-server` edge; wire input is parsed and validated once into domain types (`VaultName`, `ObjectName`, `ObjectVersion`, `ApiVersion`, `KeyType`, `KeyCurve`, `KeyOperation`, `RecoveryLevel`, `ContinuationToken`, `VaultHost`).
 
 | Crate | Responsibility |
 | --- | --- |
-| `azcipher-wire` | Key Vault DTOs, error codes, paging tokens, `api-version` routing. No HTTP server or SQLite dependencies. |
-| `azcipher-crypto` | Key generation and cryptographic operations. No HTTP or storage dependencies. |
+| `azcipher-wire` | Key Vault DTOs, error codes, paging tokens, `api-version` routing. No HTTP server, `tokio`, or SQLite dependencies. |
+| `azcipher-crypto` | Key generation and cryptographic operations. No HTTP, `tokio`, or storage dependencies. |
 | `azcipher-cert` | Certificate policy, CSR generation, self-signed issuance, merge, PFX/PEM encoding. Depends on `azcipher-crypto` and `azcipher-wire`. |
-| `azcipher-store` | `VaultStore` trait and SQLite implementation over `azuniverse-store`. No HTTP dependencies. |
-| `azcipher-server` | Router, HTTP handlers, `azcipher.toml` seed schema, CLI, and `main`. |
+| `azcipher-store` | `VaultStore` trait and SQLite implementation over `azuniverse-store`. No HTTP or direct `tokio` dependencies. |
+| `azcipher-server` | `arty` entrypoint, `routerama` + `fundle` router and handlers, `azcipher.toml` seed schema, CLI, and `main`. |
 
-CLI, admin routes, clock, fault injection, TLS, identity, recording helpers, and UI plumbing come from pinned `azuniverse-*` crates and are not reimplemented in Azcipher. See [ADR-0002](../adr.d/0002-build-on-azuniverse-foundation.md) and [AGENTS.md](../../AGENTS.md).
+CLI, admin routes, clock, fault injection, TLS, identity, recording helpers, and UI plumbing come from pinned `azuniverse-*` crates and are not reimplemented in Azcipher. See [ADR-0002](../adr.d/0002-build-on-azuniverse-foundation.md), [ADR-0006](../adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md), and [AGENTS.md](../../AGENTS.md).
 
 ## 7. Persistence model
 
@@ -306,7 +308,7 @@ Every new endpoint requires a recording-backed wire test and an SDK test before 
 
 ## 13. Packaging and distribution (`v0.4.0`)
 
-Release artifacts follow the Azuniverse/Azuifer standard ([docs/releases.md](../releases.md)): six native archives (Linux musl, macOS, and Windows on `x86_64` and `aarch64`), a multi-arch non-root Azure Linux OCI image on GHCR, Cargo SPDX SBOM, `SHA256SUMS`, signed GitHub build provenance, `cargo-binstall` metadata, a generated Homebrew formula, and a pinned GitHub setup action. Benchmarks compare startup time, RSS, and ops/sec across releases and reference emulators under matching environments.
+Release artifacts follow the Azuniverse/Azuifer standard ([docs/releases.md](../releases.md), [ADR-0006](../adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)): six native archives (Linux glibc `x86_64`/`aarch64`, macOS, and Windows on `x86_64` and `aarch64`), a multi-arch non-root Azure Linux 3.0 `base` OCI image on GHCR, Cargo SPDX SBOM, `SHA256SUMS`, signed GitHub build provenance, `cargo-binstall` metadata, a generated Homebrew formula, and a pinned GitHub setup action. Benchmarks compare startup time, RSS, and ops/sec across releases and reference emulators under matching environments.
 
 ## 14. Delivery roadmap
 

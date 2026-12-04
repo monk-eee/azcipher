@@ -1,0 +1,884 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "keys",
+  "case": "keys-edge-cases",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "create_rsa_4096",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "kty": "RSA",
+        "n_bytes": 512,
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "rsa_4096_sign_verify_rs512",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "RS512",
+        "signature_bytes": 512,
+        "verified": true
+      }
+    },
+    {
+      "step": "rsa_4096_sign_verify_ps512",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/<version>/sign+verify",
+      "status": 200,
+      "verify_status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "sign_verify",
+        "alg": "PS512",
+        "signature_bytes": 512,
+        "verified": true
+      }
+    },
+    {
+      "step": "create_expired_key",
+      "method": "POST",
+      "path": "/keys/edge-key-expired/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "exportable",
+            "hsmPlatform",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "get_expired_key",
+      "method": "GET",
+      "path": "/keys/edge-key-expired",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "kty": "EC"
+      }
+    },
+    {
+      "step": "sign_with_expired_key",
+      "method": "POST",
+      "path": "/keys/edge-key-expired/<version>/sign",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation sign is not allowed on an expired key.",
+        "innererror_code": "KeyExpired"
+      }
+    },
+    {
+      "step": "create_future_nbf_key",
+      "method": "POST",
+      "path": "/keys/edge-key-nbf-future/create",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true
+        }
+      }
+    },
+    {
+      "step": "sign_with_future_nbf_key",
+      "method": "POST",
+      "path": "/keys/edge-key-nbf-future/<version>/sign",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation sign is not allowed because the 'not before' constraint on this key is not met.",
+        "innererror_code": "KeyNotYetValid"
+      }
+    },
+    {
+      "step": "create_rsa_1024_rejected",
+      "method": "POST",
+      "path": "/keys/create-rsa-1024-rejected/create",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Unsupported key size: 1024. Valid values for created keys are 2048, 3072, 4096.",
+        "innererror_code": "KeySizeNotSupported"
+      }
+    },
+    {
+      "step": "create_rsa_1536_rejected",
+      "method": "POST",
+      "path": "/keys/create-rsa-1536-rejected/create",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Unsupported key size: 1536. Valid values for created keys are 2048, 3072, 4096.",
+        "innererror_code": "KeySizeNotSupported"
+      }
+    },
+    {
+      "step": "create_ec_invalid_curve",
+      "method": "POST",
+      "path": "/keys/create-ec-invalid-curve/create",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Unsupported curve: \"P-192\". Supported curves are \"P-256\", \"P-384\", \"P-521\", \"P-256K\", \"SECP256K1\"."
+      }
+    },
+    {
+      "step": "create_key_invalid_ops",
+      "method": "POST",
+      "path": "/keys/create-key-invalid-ops/create",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Property  has invalid value\r\n"
+      }
+    },
+    {
+      "step": "import_jwk_missing_private_d",
+      "method": "PUT",
+      "path": "/keys/edge-bad-import",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "EC key is not valid - cannot instantiate crypto service."
+      }
+    },
+    {
+      "step": "sign_wrong_digest_len_rs256",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/<version>/sign",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Invalid length of 'value': 16 bytes. RS256 requires 32 bytes, encoded with base64url."
+      }
+    },
+    {
+      "step": "sign_wrong_digest_len_es256",
+      "method": "POST",
+      "path": "/keys/edge-ec-ok/<version>/sign",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Invalid length of 'value': 48 bytes. ES256 requires 32 bytes, encoded with base64url."
+      }
+    },
+    {
+      "step": "sign_es256_on_rsa_key",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/<version>/sign",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Key and signing algorithm are incompatible. Key https://vault.example/keys/edge-rsa-4096/6296088b9e4847cd86eb7bd971b2daca is of type 'RSA', and algorithm 'ES256' can only be used w"
+      }
+    },
+    {
+      "step": "sign_rs256_on_ec_key",
+      "method": "POST",
+      "path": "/keys/edge-ec-ok/<version>/sign",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Key and signing algorithm are incompatible. Key https://vault.example/keys/edge-ec-ok/48bcbf3c8bb34661bfb0161e4527a3f9 is of type 'EC', and algorithm 'RS256' can only be used with "
+      }
+    },
+    {
+      "step": "encrypt_rsa_oaep_on_ec_key",
+      "method": "POST",
+      "path": "/keys/edge-ec-ok/<version>/encrypt",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Forbidden",
+        "has_message": true,
+        "message_sample": "Operation encrypt is not permitted on this key.",
+        "innererror_code": "KeyOperationForbidden"
+      }
+    },
+    {
+      "step": "sign_unknown_alg_hs256",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/<version>/sign",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Key and signing algorithm are incompatible. Key https://vault.example/keys/edge-rsa-4096/6296088b9e4847cd86eb7bd971b2daca is of type 'RSA', and algorithm 'HS256' can only be used w"
+      }
+    },
+    {
+      "step": "decrypt_corrupt_ciphertext",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/<version>/decrypt",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "The parameter is incorrect.\r\n"
+      }
+    },
+    {
+      "step": "encrypt_oversized_plaintext",
+      "method": "POST",
+      "path": "/keys/edge-rsa-4096/<version>/encrypt",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "The parameter is incorrect.\r\n"
+      }
+    },
+    {
+      "step": "rotation_policy_too_short",
+      "method": "PUT",
+      "path": "/keys/edge-ec-ok/rotationpolicy",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "TimeAfterCreate cannot be less than 7 days.\r\n"
+      }
+    },
+    {
+      "step": "rotation_policy_bad_duration",
+      "method": "PUT",
+      "path": "/keys/edge-ec-ok/rotationpolicy",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Property lifetimeActions[0].trigger has invalid value. TimeAfterCreate doesn't start with 'P': 'not-iso'. It should have the format 'P[n]Y[n]M[n]DT[n]H[n]M[n]S', where each [n] is "
+      }
+    },
+    {
+      "step": "list_keys_maxresults_0",
+      "method": "GET",
+      "path": "/keys?maxresults=0",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "invalid maxresults"
+      }
+    },
+    {
+      "step": "delete_missing_key",
+      "method": "DELETE",
+      "path": "/keys/missing-key",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "KeyNotFound",
+        "has_message": true,
+        "message_sample": "A key with (name/id) missing-key was not found in this key vault. If you recently deleted this key you may be able to recover it using the correct recovery command. For help resolv"
+      }
+    },
+    {
+      "step": "backup_missing_key",
+      "method": "POST",
+      "path": "/keys/missing-key/backup",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "KeyNotFound",
+        "has_message": true,
+        "message_sample": "A key with (name/id) missing-key was not found in this key vault. If you recently deleted this key you may be able to recover it using the correct recovery command. For help resolv"
+      }
+    },
+    {
+      "step": "restore_key_corrupt_blob",
+      "method": "POST",
+      "path": "/keys/restore",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Malformed backup blob",
+        "has_message": true,
+        "message_sample": "Backup blob is corrupt."
+      }
+    },
+    {
+      "step": "get_key_schema_v_7_4",
+      "method": "GET",
+      "path": "/keys/edge-rsa-4096",
+      "status": 200,
+      "api_version": "7.4",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "key_keys": [
+          "e",
+          "key_ops",
+          "kid",
+          "kty",
+          "n"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "get_key_schema_v_7_5",
+      "method": "GET",
+      "path": "/keys/edge-rsa-4096",
+      "status": 200,
+      "api_version": "7.5",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "key_keys": [
+          "e",
+          "key_ops",
+          "kid",
+          "kty",
+          "n"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "get_key_schema_v_7_6",
+      "method": "GET",
+      "path": "/keys/edge-rsa-4096",
+      "status": 200,
+      "api_version": "7.6",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "key_keys": [
+          "e",
+          "key_ops",
+          "kid",
+          "kty",
+          "n"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "get_key_schema_v_2025_07_01",
+      "method": "GET",
+      "path": "/keys/edge-rsa-4096",
+      "status": 200,
+      "api_version": "2025-07-01",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "key_bundle",
+        "top_keys": [
+          "attributes",
+          "key"
+        ],
+        "key_keys": [
+          "e",
+          "key_ops",
+          "kid",
+          "kty",
+          "n"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exportable",
+            "hsmPlatform",
+            "key_size",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "exportable": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    }
+  ]
+}

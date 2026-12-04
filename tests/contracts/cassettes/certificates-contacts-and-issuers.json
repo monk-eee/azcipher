@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "certificates",
+  "case": "certificates-contacts-and-issuers",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "get_contacts_empty",
+      "method": "GET",
+      "path": "/certificates/contacts",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "ContactsNotFound",
+        "has_message": true,
+        "message_sample": "Contacts not found"
+      }
+    },
+    {
+      "step": "set_contacts",
+      "method": "PUT",
+      "path": "/certificates/contacts",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "contacts",
+        "top_keys": [
+          "contacts",
+          "id"
+        ],
+        "id_pattern": "https://vault.example/certificates/contacts",
+        "contacts": [
+          {
+            "email": "test@example.invalid",
+            "name": "Synthetic Contact"
+          }
+        ]
+      }
+    },
+    {
+      "step": "get_contacts",
+      "method": "GET",
+      "path": "/certificates/contacts",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "contacts",
+        "contacts": [
+          {
+            "email": "test@example.invalid",
+            "name": "Synthetic Contact"
+          }
+        ]
+      }
+    },
+    {
+      "step": "delete_contacts",
+      "method": "DELETE",
+      "path": "/certificates/contacts",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "contacts",
+        "top_keys": [
+          "contacts",
+          "id"
+        ]
+      }
+    },
+    {
+      "step": "get_contacts_after_delete",
+      "method": "GET",
+      "path": "/certificates/contacts",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "ContactsNotFound",
+        "has_message": true,
+        "message_sample": "Contacts not found"
+      }
+    },
+    {
+      "step": "list_issuers_empty",
+      "method": "GET",
+      "path": "/certificates/issuers",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "issuer_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "item_count": 0
+      }
+    },
+    {
+      "step": "set_issuer",
+      "method": "PUT",
+      "path": "/certificates/issuers/rec-issuer",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "issuer",
+        "top_keys": [
+          "attributes",
+          "id",
+          "org_details",
+          "provider"
+        ],
+        "id_pattern": "https://vault.example/certificates/issuers/rec-issuer",
+        "provider": "Test",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "updated"
+          ],
+          "enabled": true,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "get_issuer",
+      "method": "GET",
+      "path": "/certificates/issuers/rec-issuer",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "issuer",
+        "provider": "Test"
+      }
+    },
+    {
+      "step": "list_issuers_populated",
+      "method": "GET",
+      "path": "/certificates/issuers",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "issuer_list",
+        "item_count": 1,
+        "item_keys": [
+          "id",
+          "provider"
+        ]
+      }
+    },
+    {
+      "step": "update_issuer_disable",
+      "method": "PATCH",
+      "path": "/certificates/issuers/rec-issuer",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "issuer",
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "updated"
+          ],
+          "enabled": false,
+          "has_created": true,
+          "has_updated": true
+        }
+      }
+    },
+    {
+      "step": "delete_issuer",
+      "method": "DELETE",
+      "path": "/certificates/issuers/rec-issuer",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "issuer",
+        "top_keys": [
+          "attributes",
+          "id",
+          "org_details",
+          "provider"
+        ]
+      }
+    },
+    {
+      "step": "get_missing_issuer",
+      "method": "GET",
+      "path": "/certificates/issuers/rec-issuer",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "CertificateIssuerNotFound",
+        "has_message": true,
+        "message_sample": "Issuer not found"
+      }
+    }
+  ]
+}
