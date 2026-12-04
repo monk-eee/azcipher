@@ -1,0 +1,690 @@
+//! Managed certificate families (ADR-0008): atomic publication, ownership guards, whole-family
+//! delete/recover/purge, pending operations, and independence of contacts and issuers.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test helpers in this test-only crate should fail loudly"
+)]
+
+mod common;
+
+use azcipher_store::{PageRequest, Payload, StoreErrorKind, VaultStore, VersionPatch};
+use azcipher_wire::{
+    Attributes, CertificateOperationStatus, Contact, Contacts, ErrorCode, InnerErrorCode,
+    IssuerBundle, ObjectKind, VaultHost,
+};
+use common::*;
+use serde_json::json;
+
+const CERT: ObjectKind = ObjectKind::Certificate;
+const KEY: ObjectKind = ObjectKind::Key;
+const SECRET: ObjectKind = ObjectKind::Secret;
+
+fn host() -> VaultHost {
+    VaultHost::parse("127.0.0.1:10020").unwrap()
+}
+
+/// Every member's current version, or `None` where absent.
+fn family_versions(
+    store: &azcipher_store::MemoryVaultStore,
+    n: &azcipher_wire::ObjectName,
+    now: azcipher_store::UnixMillis,
+) -> [Option<azcipher_wire::ObjectVersion>; 3] {
+    [CERT, KEY, SECRET].map(|kind| {
+        block_on(store.get(&vault(), kind, n, None, now))
+            .unwrap()
+            .ok()
+            .map(|view| view.record.version)
+    })
+}
+
+#[test]
+fn a_committed_family_shares_name_and_version_and_links_its_members() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("web"));
+    let view = ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        None,
+        clock.now(),
+    )));
+    assert_eq!(
+        family_versions(&store, &n, clock.now()),
+        [Some(version(1)), Some(version(1)), Some(version(1))]
+    );
+
+    let bundle = view.certificate_bundle(&host()).unwrap();
+    let suffix = format!("/web/{}", version(1));
+    assert_eq!(
+        bundle.kid.unwrap(),
+        format!("https://127.0.0.1:10020/keys{suffix}")
+    );
+    assert_eq!(
+        bundle.sid.unwrap(),
+        format!("https://127.0.0.1:10020/secrets{suffix}")
+    );
+    assert!(
+        bundle
+            .policy
+            .unwrap()
+            .id
+            .unwrap()
+            .ends_with("/certificates/web/policy")
+    );
+
+    let key = ok(block_on(store.get(&v, KEY, &n, None, clock.now())));
+    let key_bundle = key.key_bundle(&host()).unwrap();
+    assert_eq!(key_bundle.managed, Some(true));
+    assert!(
+        key_bundle.key.d.is_none(),
+        "responses carry public material only"
+    );
+    assert_eq!(key.attributes().exportable, Some(true));
+
+    let secret = ok(block_on(store.get(&v, SECRET, &n, None, clock.now())));
+    let secret_bundle = secret.secret_bundle(&host(), true);
+    assert_eq!(secret_bundle.managed, Some(true));
+    assert_eq!(
+        secret_bundle.content_type.as_deref(),
+        Some("application/x-pkcs12")
+    );
+    assert_eq!(
+        secret_bundle.kid.unwrap(),
+        format!("https://127.0.0.1:10020/keys{suffix}")
+    );
+    assert_eq!(secret_value(&secret), "synthetic-pfx-1");
+
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(2),
+        None,
+        clock.now(),
+    )));
+    assert_eq!(
+        family_versions(&store, &n, clock.now()),
+        [Some(version(2)), Some(version(2)), Some(version(2))]
+    );
+}
+
+#[test]
+fn direct_writes_to_managed_members_are_forbidden_and_change_nothing() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("guarded"));
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        None,
+        clock.now(),
+    )));
+    let before_key = ok(block_on(store.get(&v, KEY, &n, None, clock.now()))).record;
+    let before_secret = ok(block_on(store.get(&v, SECRET, &n, None, clock.now()))).record;
+    let disable = || VersionPatch {
+        attributes: Some(Attributes {
+            enabled: Some(false),
+            ..Attributes::default()
+        }),
+        tags: Some([("x".to_owned(), "y".to_owned())].into()),
+        ..VersionPatch::default()
+    };
+
+    let secret_errors = [
+        (
+            domain_err(block_on(store.append(
+                &v,
+                SECRET,
+                &n,
+                secret_version(9, "x"),
+                clock.now(),
+            ))),
+            "set",
+        ),
+        (
+            domain_err(block_on(store.update(
+                &v,
+                SECRET,
+                &n,
+                None,
+                disable(),
+                clock.now(),
+            ))),
+            "update",
+        ),
+        (
+            domain_err(block_on(store.delete(&v, SECRET, &n, clock.now()))),
+            "delete",
+        ),
+        (
+            domain_err(block_on(store.backup(&v, SECRET, &n, clock.now()))),
+            "backup",
+        ),
+    ];
+    for (error, verb) in secret_errors {
+        assert_eq!(
+            (error.status(), error.inner()),
+            (403, Some(InnerErrorCode::SecretManagedByKeyVault))
+        );
+        assert!(error.message().starts_with(&format!("Operation \"{verb}\" is not allowed on this secret, since it is associated with a certificate.")));
+    }
+    let mut import = key_version(9);
+    import.verb = "import";
+    let key_errors = [
+        (
+            domain_err(block_on(store.append(
+                &v,
+                KEY,
+                &n,
+                key_version(9),
+                clock.now(),
+            ))),
+            "create",
+        ),
+        (
+            domain_err(block_on(store.append(&v, KEY, &n, import, clock.now()))),
+            "import",
+        ),
+        (
+            domain_err(block_on(store.update(
+                &v,
+                KEY,
+                &n,
+                None,
+                disable(),
+                clock.now(),
+            ))),
+            "update",
+        ),
+        (
+            domain_err(block_on(store.delete(&v, KEY, &n, clock.now()))),
+            "delete",
+        ),
+    ];
+    for (error, verb) in key_errors {
+        assert_eq!(
+            (error.status(), error.inner()),
+            (403, Some(InnerErrorCode::KeyManagedByKeyVault))
+        );
+        assert!(
+            error
+                .message()
+                .starts_with(&format!("Operation \"{verb}\" is not allowed on this Key"))
+        );
+    }
+    assert_eq!(
+        ok(block_on(store.get(&v, KEY, &n, None, clock.now()))).record,
+        before_key
+    );
+    assert_eq!(
+        ok(block_on(store.get(&v, SECRET, &n, None, clock.now()))).record,
+        before_secret
+    );
+}
+
+#[test]
+fn certificate_updates_carry_enabled_state_to_the_backing_versions() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("toggle"));
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        None,
+        clock.now(),
+    )));
+    let patch = VersionPatch {
+        attributes: Some(Attributes {
+            enabled: Some(false),
+            ..Attributes::default()
+        }),
+        ..VersionPatch::default()
+    };
+    ok(block_on(store.update(
+        &v,
+        CERT,
+        &n,
+        None,
+        patch,
+        clock.now(),
+    )));
+    for kind in [CERT, KEY, SECRET] {
+        let view = ok(block_on(store.get(&v, kind, &n, None, clock.now())));
+        assert_eq!(view.record.attributes.enabled, Some(false), "{kind:?}");
+    }
+}
+
+#[test]
+fn a_certificate_never_adopts_an_unrelated_key_or_secret() {
+    let (store, clock, v) = (store(), TestClock::at(T0), vault());
+    ok(block_on(store.append(
+        &v,
+        KEY,
+        &name("taken"),
+        key_version(1),
+        clock.now(),
+    )));
+    let error = domain_err(block_on(store.commit_certificate(
+        &v,
+        &name("taken"),
+        family(2),
+        None,
+        clock.now(),
+    )));
+    assert_eq!(error.code(), ErrorCode::Conflict);
+    assert_eq!(
+        family_versions(&store, &name("taken"), clock.now()),
+        [None, Some(version(1)), None]
+    );
+
+    ok(block_on(store.append(
+        &v,
+        SECRET,
+        &name("deleted-secret"),
+        secret_version(1, "s"),
+        clock.now(),
+    )));
+    ok(block_on(store.delete(
+        &v,
+        SECRET,
+        &name("deleted-secret"),
+        clock.now(),
+    )));
+    let reserved = domain_err(block_on(store.commit_certificate(
+        &v,
+        &name("deleted-secret"),
+        family(2),
+        None,
+        clock.now(),
+    )));
+    assert_eq!(
+        reserved.inner(),
+        Some(InnerErrorCode::ObjectIsDeletedButRecoverable)
+    );
+    assert_eq!(
+        family_versions(&store, &name("deleted-secret"), clock.now()),
+        [None, None, None]
+    );
+}
+
+#[test]
+fn a_failed_family_commit_leaves_all_three_members_unchanged() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("atomic"));
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        None,
+        clock.now(),
+    )));
+    store.faults().fail_next_commit();
+    let failed = block_on(store.commit_certificate(&v, &n, family(2), None, clock.now()));
+    assert_eq!(failed.unwrap_err().kind(), StoreErrorKind::CommitFailed);
+    assert_eq!(
+        family_versions(&store, &n, clock.now()),
+        [Some(version(1)), Some(version(1)), Some(version(1))]
+    );
+}
+
+#[test]
+fn concurrent_snapshots_never_see_a_partial_family() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("observed"));
+    let now = clock.now();
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        None,
+        now,
+    )));
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(|| {
+            for seed in 2..=40u8 {
+                ok(block_on(store.commit_certificate(
+                    &v,
+                    &n,
+                    family(seed),
+                    None,
+                    now,
+                )));
+            }
+        });
+        // A backup is one snapshot of all three members, so restoring it elsewhere must yield
+        // a version-aligned family however the writer interleaves.
+        while !writer.is_finished() {
+            let blob = ok(block_on(store.backup(&v, CERT, &n, now)));
+            let target = azcipher_store::MemoryVaultStore::default();
+            let restored = ok(block_on(target.restore(&v, CERT, &blob, now)));
+            let current = Some(restored.record.version);
+            assert_eq!(
+                family_versions(&target, &n, now),
+                [current.clone(), current.clone(), current]
+            );
+        }
+    });
+}
+
+#[test]
+fn delete_recover_and_purge_move_the_whole_family_but_not_contacts_or_issuers() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("family"));
+    let contacts = Contacts {
+        id: None,
+        contacts: vec![Contact {
+            email: "a@example.com".to_owned(),
+            name: None,
+            phone: None,
+        }],
+    };
+    ok(block_on(store.set_contacts(
+        &v,
+        contacts.clone(),
+        clock.now(),
+    )));
+    let issuer: IssuerBundle = serde_json::from_value(json!({"provider": "Test"})).unwrap();
+    ok(block_on(store.set_issuer(
+        &v,
+        &name("issuer1"),
+        issuer,
+        clock.now(),
+    )));
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        Some(completed(1, clock.now())),
+        clock.now(),
+    )));
+
+    ok(block_on(store.delete(&v, CERT, &n, clock.now())));
+    assert_eq!(family_versions(&store, &n, clock.now()), [None, None, None]);
+    assert_eq!(
+        domain_err(block_on(store.get_pending(&v, &n, clock.now()))).code(),
+        ErrorCode::PendingCertificateNotFound
+    );
+    // Backing names stay reserved; their tombstone is the certificate's.
+    let key_reuse = domain_err(block_on(store.append(
+        &v,
+        KEY,
+        &n,
+        key_version(5),
+        clock.now(),
+    )));
+    assert_eq!(
+        key_reuse.inner(),
+        Some(InnerErrorCode::ObjectIsDeletedButRecoverable)
+    );
+    let cert_reuse = domain_err(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(5),
+        None,
+        clock.now(),
+    )));
+    assert_eq!(
+        cert_reuse.inner(),
+        Some(InnerErrorCode::ObjectIsDeletedButRecoverable)
+    );
+    assert_eq!(
+        domain_err(block_on(store.get_deleted(&v, KEY, &n, clock.now()))).code(),
+        ErrorCode::KeyNotFound
+    );
+    assert_eq!(ok(block_on(store.get_contacts(&v, clock.now()))), contacts);
+    ok(block_on(store.get_issuer(
+        &v,
+        &name("issuer1"),
+        clock.now(),
+    )));
+
+    ok(block_on(store.recover(&v, CERT, &n, clock.now())));
+    assert_eq!(
+        family_versions(&store, &n, clock.now()),
+        [Some(version(1)), Some(version(1)), Some(version(1))]
+    );
+    assert_eq!(
+        ok(block_on(store.get_pending(&v, &n, clock.now()))).status,
+        CertificateOperationStatus::Completed
+    );
+
+    ok(block_on(store.delete(&v, CERT, &n, clock.now())));
+    ok(block_on(store.purge(&v, CERT, &n, clock.now())));
+    ok(block_on(store.append(
+        &v,
+        KEY,
+        &n,
+        key_version(6),
+        clock.now(),
+    )));
+    assert_eq!(ok(block_on(store.get_contacts(&v, clock.now()))), contacts);
+    assert_eq!(
+        ok(block_on(store.list_issuers(
+            &v,
+            &PageRequest::default(),
+            clock.now()
+        )))
+        .items
+        .len(),
+        1
+    );
+}
+
+fn completed(seed: u8, now: azcipher_store::UnixMillis) -> azcipher_store::PendingOperation {
+    let mut operation = pending(seed, "self-request", now);
+    operation.status = CertificateOperationStatus::Completed;
+    operation.private_key = None;
+    operation
+}
+
+#[test]
+fn merge_publishes_only_the_live_uncancelled_request() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("csr"));
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        None,
+        clock.now(),
+    )));
+    ok(block_on(store.put_pending(
+        &v,
+        &n,
+        pending(2, "req-a", clock.now()),
+        clock.now(),
+    )));
+    // A pending request does not replace the issued version.
+    assert_eq!(
+        family_versions(&store, &n, clock.now())[0],
+        Some(version(1))
+    );
+
+    // Replacing the request makes an old completion stale.
+    ok(block_on(store.put_pending(
+        &v,
+        &n,
+        pending(3, "req-b", clock.now()),
+        clock.now(),
+    )));
+    let stale = domain_err(block_on(store.merge_pending(
+        &v,
+        &n,
+        "req-a",
+        family(2),
+        clock.now(),
+    )));
+    assert_eq!(stale.code(), ErrorCode::PendingCertificateNotFound);
+    let wrong_version = domain_err(block_on(store.merge_pending(
+        &v,
+        &n,
+        "req-b",
+        family(2),
+        clock.now(),
+    )));
+    assert_eq!(wrong_version.code(), ErrorCode::PendingCertificateNotFound);
+
+    let merged = ok(block_on(store.merge_pending(
+        &v,
+        &n,
+        "req-b",
+        family(3),
+        clock.now(),
+    )));
+    assert_eq!(merged.record.version, version(3));
+    assert_eq!(
+        family_versions(&store, &n, clock.now()),
+        [Some(version(3)), Some(version(3)), Some(version(3))]
+    );
+    let operation = ok(block_on(store.get_pending(&v, &n, clock.now())));
+    assert_eq!(operation.status, CertificateOperationStatus::Completed);
+    assert!(operation.private_key.is_none());
+
+    let again = domain_err(block_on(store.merge_pending(
+        &v,
+        &n,
+        "req-b",
+        family(3),
+        clock.now(),
+    )));
+    assert_eq!(
+        (again.code(), again.message()),
+        (ErrorCode::Conflict, "A pending object is already complete.")
+    );
+}
+
+#[test]
+fn cancellation_and_deletion_prevent_publication() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("cancel"));
+    ok(block_on(store.put_pending(
+        &v,
+        &n,
+        pending(1, "req", clock.now()),
+        clock.now(),
+    )));
+    let cancelled = ok(block_on(store.request_cancellation(&v, &n, clock.now())));
+    assert!(cancelled.cancellation_requested);
+    assert_eq!(cancelled.status, CertificateOperationStatus::InProgress);
+    let blocked = domain_err(block_on(store.merge_pending(
+        &v,
+        &n,
+        "req",
+        family(1),
+        clock.now(),
+    )));
+    assert_eq!(blocked.code(), ErrorCode::Conflict);
+    assert_eq!(family_versions(&store, &n, clock.now()), [None, None, None]);
+
+    let removed = ok(block_on(store.delete_pending(&v, &n, clock.now())));
+    assert!(matches!(removed.private_key.as_ref(), Some(jwk) if jwk.d.is_some()));
+    for error in [
+        domain_err(block_on(store.get_pending(&v, &n, clock.now()))),
+        domain_err(block_on(store.delete_pending(&v, &n, clock.now()))),
+        domain_err(block_on(store.merge_pending(
+            &v,
+            &n,
+            "req",
+            family(1),
+            clock.now(),
+        ))),
+    ] {
+        assert_eq!(error.code(), ErrorCode::PendingCertificateNotFound);
+    }
+    // A pending-only request never made a certificate.
+    assert_eq!(
+        domain_err(block_on(store.delete(&v, CERT, &n, clock.now()))).code(),
+        ErrorCode::CertificateNotFound
+    );
+}
+
+#[test]
+fn a_new_request_over_a_deleted_certificate_is_rejected() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("tomb"));
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(1),
+        None,
+        clock.now(),
+    )));
+    ok(block_on(store.delete(&v, CERT, &n, clock.now())));
+    let error = domain_err(block_on(store.put_pending(
+        &v,
+        &n,
+        pending(2, "req", clock.now()),
+        clock.now(),
+    )));
+    assert_eq!(
+        error.message(),
+        azcipher_wire::KeyVaultError::deleted_but_recoverable(CERT, "tomb").message()
+    );
+}
+
+#[test]
+fn contacts_and_issuers_follow_their_recorded_lifecycles() {
+    let (store, clock, v) = (store(), TestClock::at(T0), vault());
+    assert_eq!(
+        domain_err(block_on(store.get_contacts(&v, clock.now()))).code(),
+        ErrorCode::ContactsNotFound
+    );
+    ok(block_on(store.set_contacts(
+        &v,
+        Contacts::default(),
+        clock.now(),
+    )));
+    ok(block_on(store.delete_contacts(&v, clock.now())));
+    assert_eq!(
+        domain_err(block_on(store.delete_contacts(&v, clock.now()))).code(),
+        ErrorCode::ContactsNotFound
+    );
+
+    assert!(
+        ok(block_on(store.list_issuers(
+            &v,
+            &PageRequest::default(),
+            clock.now()
+        )))
+        .items
+        .is_empty()
+    );
+    let issuer: IssuerBundle = serde_json::from_value(json!({"provider": "Test"})).unwrap();
+    let created = ok(block_on(store.set_issuer(
+        &v,
+        &name("Iss"),
+        issuer.clone(),
+        clock.now(),
+    )));
+    clock.advance_ms(2_000);
+    let updated = ok(block_on(store.set_issuer(
+        &v,
+        &name("iss"),
+        issuer,
+        clock.now(),
+    )));
+    let (first, second) = (created.attributes.unwrap(), updated.attributes.unwrap());
+    assert_eq!(second.created, first.created);
+    assert_eq!(second.updated, Some(first.updated.unwrap() + 2));
+    ok(block_on(store.delete_issuer(&v, &name("ISS"), clock.now())));
+    assert_eq!(
+        domain_err(block_on(store.get_issuer(&v, &name("Iss"), clock.now()))).code(),
+        ErrorCode::CertificateIssuerNotFound
+    );
+}
+
+#[test]
+fn managed_secret_payload_is_the_bundle_value() {
+    let (store, clock, v, n) = (store(), TestClock::at(T0), vault(), name("payload"));
+    ok(block_on(store.commit_certificate(
+        &v,
+        &n,
+        family(4),
+        None,
+        clock.now(),
+    )));
+    let certificate = ok(block_on(store.get(&v, CERT, &n, None, clock.now())));
+    assert!(matches!(
+        certificate.record.payload,
+        Payload::Certificate(_)
+    ));
+    assert!(
+        !format!(
+            "{:?}",
+            ok(block_on(store.get(&v, SECRET, &n, None, clock.now())))
+        )
+        .contains("synthetic-pfx-4")
+    );
+}
