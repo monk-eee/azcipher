@@ -36,6 +36,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "azcipher-store"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "azcipher-wire",
+ "serde",
+ "serde_json",
+ "tick",
+]
+
+[[package]]
 name = "azcipher-wire"
 version = "0.1.0"
 dependencies = [
@@ -205,6 +216,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "performables"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a42eeacbfc4bf19d4d9e3e9e1a817f66ba1322e17bea38c169d73d0d14db19dc"
+dependencies = [
+ "libc",
+ "thread_aware_core",
+ "windows-sys",
+]
+
+[[package]]
+name = "pin-project-lite"
+version = "0.2.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -301,6 +329,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "thread_aware"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24dd7dfd113bb3ee6d0c17d56e9bacaca50f2460f9813feb8d69b51260b84985"
+dependencies = [
+ "thread_aware_core",
+]
+
+[[package]]
+name = "thread_aware_core"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69c66cea75b3da4309161fab0ff8924c981d12fc6ef378fb1178e67df4a12ca6"
+
+[[package]]
+name = "tick"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25234d7f32fa76908a120b09710ebbdb376d20b60faead98ebc2480387066c53"
+dependencies = [
+ "performables",
+ "pin-project-lite",
+ "thread_aware",
+]
+
+[[package]]
 name = "typeid"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -317,6 +371,21 @@ name = "untrusted"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-sys"
+version = "0.61.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+dependencies = [
+ "windows-link",
+]
 
 [[package]]
 name = "zeroize"
