@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/azcipher-cert",
     "crates/azcipher-crypto",
+    "crates/azcipher-server",
     "crates/azcipher-store",
     "crates/azcipher-wire",
 ]
@@ -18,7 +19,9 @@ publish = false
 [workspace.dependencies]
 # `prebuilt-nasm` lets Windows builds proceed without a NASM install (ADR-0004 spike).
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm", "ring-io"] }
+azcipher-cert = { path = "crates/azcipher-cert" }
 azcipher-crypto = { path = "crates/azcipher-crypto" }
+azcipher-store = { path = "crates/azcipher-store" }
 azcipher-wire = { path = "crates/azcipher-wire" }
 base64 = "0.23"
 # The safe `Sensitive` wrapper only; the classification proc-macro emits `unsafe` (ADR-0006).
@@ -31,6 +34,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Dev-only: a controlled clock samples command timestamps in tests (ADR-0007).
 tick = { version = "0.10", default-features = false }
+# `azcipher.toml` seed parsing only; no TOML is ever written.
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
 x509-parser = { version = "=0.18.1", default-features = false }
 
 [workspace.lints.rust]
