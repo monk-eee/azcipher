@@ -18,3 +18,4 @@ Number records consecutively from `0001`, with no gaps or duplicate numbers. Kee
 | [ADR-0006: Build Azcipher on Microsoft Oxidizer and `arty`](0006-adopt-microsoft-oxidizer-and-arty-platform.md) | Proposed |
 | [ADR-0007: VaultStore transactions and local backup format](0007-vault-store-and-backup-format.md) | Proposed |
 | [ADR-0008: Certificate issuance and managed objects](0008-certificate-issuance-and-managed-objects.md) | Proposed |
+| [ADR-0009: Server routing, authorization and cassette replay](0009-server-routing-auth-and-replay-harness.md) | Proposed |

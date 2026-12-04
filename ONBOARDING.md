@@ -24,15 +24,14 @@ Azcipher is a local Azure Key Vault data-plane emulator built on [Azuniverse](ht
 
 ## Workspace layout
 
-Only [azcipher-wire](crates/azcipher-wire/) exists in the [locked Cargo workspace](Cargo.lock). Its [cassette tests](crates/azcipher-wire/tests/cassettes.rs) check wire types against 17 scrubbed cassettes containing 232 exchanges. The other four crates below are planned; there is no server binary or release to run.
+The [locked Cargo workspace](Cargo.lock) contains four libraries. The [cassette tests](crates/azcipher-wire/tests/cassettes.rs) check wire types against 17 scrubbed cassettes containing 232 exchanges. No request has been matched against a server: there is no `azcipher-server` crate, runnable CLI or release.
 
 | Crate | Responsibility |
 | --- | --- |
-| `azcipher-wire` | Key Vault DTOs, error codes, paging tokens, `api-version` routing |
-| `azcipher-crypto` | Key generation and crypto operations (`RSA`, `RSA-HSM`, `EC`, `EC-HSM`); no HTTP |
-| `azcipher-cert` | Certificate policy, CSR, self-signed issuance, merge, PFX/PEM handling |
-| `azcipher-store` | `VaultStore` trait and SQLite persistence over `azuniverse-store` |
-| `azcipher-server` | `arty` entrypoint, `routerama` + `fundle` router and handlers, `azcipher.toml` seed schema, CLI, and `main` |
+| [azcipher-wire](crates/azcipher-wire/) | DTOs, `api-version` policy, paging tokens and wire errors; Oxidizer `data_privacy` and `ohno` |
+| [azcipher-crypto](crates/azcipher-crypto/) | RSA/EC key generation and JWK import/export, pre-hashed and X.509 message signing, RSA encryption/wrapping, SHA-1 thumbprints and policy checks using `aws-lc-rs` 1.19 (`prebuilt-nasm`, native `secp256k1`) |
+| [azcipher-cert](crates/azcipher-cert/) | Prepare policy, issue `Self` certificates or `Unknown` CSRs, merge a signed certificate and import/export PFX or PEM. Uses `rcgen`, `x509-parser`, `pem` and `p12-keystore` over the crypto library; rejects `P-256K` certificates |
+| [azcipher-store](crates/azcipher-store/) | `VaultStore` and `MemoryVaultStore`: atomic managed certificate families, soft delete, purge sweeps tested with `tick`, and local `AZCB` v1 backup/restore. No SQLite adapter yet |
 
 ## Current repository layout
 
@@ -50,5 +49,5 @@ Only [azcipher-wire](crates/azcipher-wire/) exists in the [locked Cargo workspac
 ## First contribution
 
 1. Run the current portable audit suite in an isolated Python 3.10+ environment (see [Contributing](CONTRIBUTING.md#validation)). No Azure account or Rust toolchain is needed for documentation and evidence checks.
-2. For wire changes, run the [Rust checks](AGENTS.md#ci-and-completion). For server work, start with the source-verified SDK settings in [ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md). Five-language challenge and managed-identity integration tests and the [`aws-lc-rs` cross-compile spike](docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md) are still pending.
+2. For library changes, run the [Rust checks](AGENTS.md#ci-and-completion). For server work, start with the [service and replay design](docs/adr.d/0009-server-routing-auth-and-replay-harness.md) and [SDK challenge settings](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md). Five-language integration and [six-target release builds](docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md) remain unverified.
 3. Keep all fixtures, examples, and tests synthetic and offline; never commit real secrets, private keys, tokens, or subscription/vault identifiers.
