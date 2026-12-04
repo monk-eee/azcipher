@@ -47,22 +47,23 @@ Every error matches Azure's JSON shape `{"error":{"code":"...","message":"...","
 - Set secret, get secret (latest or explicit version), update secret attributes/content type/tags.
 - List secrets and list secret versions with paged `nextLink`.
 - Soft delete, get deleted secret, list deleted secrets, recover deleted secret, purge deleted secret.
-- Backup and restore.
+- Backup and restore. The recorded restore returned `200` with secret metadata but no `value`.
+- `GET` returned `200` with the stored value for both an enabled expired secret and an enabled secret with a future `nbf`. Disabling the secret instead returned `403` (`SecretDisabled`).
 
 ### Keys (`v0.2.0`)
 
 - Create, import, get, update, list, list versions, rotate, get/update rotation policy (stored; rotation driven by the shared test clock), soft delete/recover/purge, backup, and restore.
 - Release key (`POST /keys/{key-name}/{key-version}/release`) is a recognized unsupported boundary in `v0.x` and returns the recorded Azure error.
-- Cryptographic operations: sign, verify, encrypt, decrypt, wrap key, unwrap key, and `POST /rng` (count `1`–`128`).
+- Cryptographic operations: sign, verify, encrypt, decrypt, wrap key, and unwrap key. `POST /rng` is Managed HSM-only. The [Premium vault recording](../../tests/contracts/cassettes/keys-crypto-ops.json) returned `404` with `Content-Type: text/html`, not a Key Vault JSON error.
 - Key types: `RSA` and `RSA-HSM` (`2048`, `3072`, `4096`); `EC` and `EC-HSM` (`P-256`, `P-384`, `P-521`, `P-256K`). `-HSM` types are software-backed in Azcipher and rejected when `--sku standard` is configured.
-- `key_ops` enforcement (`Forbidden` or `BadParameter` per recordings) and rejection of disabled, expired, or not-yet-valid keys using the shared clock.
+- Enforce `key_ops`, enabled state, and operation-specific time restrictions using the shared clock. In the [key recording](../../tests/contracts/cassettes/keys-edge-cases.json), getting an expired key returned `200`. Signing returned `403 Forbidden` with `KeyExpired` for the expired key and `KeyNotYetValid` for a key with a future `nbf`.
 - Managed HSM symmetric key types (`oct`, `oct-HSM`), AES-GCM/AES-KW operations, and Ed25519 are out of scope for `v0.x`.
 
 ### Certificates (`v0.3.0`)
 
 - `CreateCertificate`:
   - `Self` issuer completes synchronously (operation status `completed`).
-  - `Unknown` issuer returns a pending operation with a CSR; `MergeCertificate` completes it.
+  - `Unknown` issuer returns a pending operation with a CSR; merging the signed certificate completes it with `201 Created`.
   - Other issuer names (for example DigiCert or GlobalSign) return the recorded unsupported error.
 - Pending operation get, cancel (`PATCH`), and delete.
 - Import, get, update, list, versions, policy get/update, soft delete/recover/purge, backup, and restore.
@@ -203,7 +204,6 @@ Semantics:
 | Sign / Verify | `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`, `ES256`, `ES384`, `ES512`, `ES256K` |
 | Encrypt / Decrypt | `RSA-OAEP`, `RSA-OAEP-256`, `RSA1_5` |
 | Wrap / Unwrap | `RSA-OAEP`, `RSA-OAEP-256`, `RSA1_5` |
-| Random bytes | `POST /rng` (count `1`–`128`) |
 
 ### Crate selection
 
@@ -260,7 +260,7 @@ The same setting applies to `KeyClient`, `CryptographyClient`, and `CertificateC
 
 | Role | Allowed operations |
 | --- | --- |
-| Key Vault Secrets User | Get and list secrets |
+| Key Vault Secrets User | Get and list secrets, including `GET /deletedsecrets` |
 | Key Vault Secrets Officer | All secret operations except purge |
 | Key Vault Crypto User | Get/list keys; sign, verify, encrypt, decrypt, wrap, unwrap |
 | Key Vault Crypto Officer | All key operations except purge |
@@ -317,7 +317,7 @@ Prerequisite: Azuniverse `v0.2.0` (TLS, identity, store).
 | Milestone | Scope |
 | --- | --- |
 | `v0.1.0` — Secrets | Complete pre-implementation spikes (five-SDK managed-identity path, confirmed challenge options, `aws-lc-rs` cross-compile). Server on Azuniverse with TLS and Bearer challenge; full Secrets lifecycle, seeding, test clock, `api-version` handling, and green SDK matrix. |
-| `v0.2.0` — Keys | Key lifecycle, rotation policy on the shared clock, recognized unsupported `release` boundary, sign/verify/encrypt/decrypt/wrap/unwrap/`rng`, `--sku` and `key_ops` enforcement, and Azuifer CMK and client-side encryption samples. |
+| `v0.2.0` — Keys | Key lifecycle, rotation policy on the shared clock, recognized unsupported `release` boundary, sign/verify/encrypt/decrypt/wrap/unwrap, `--sku` and `key_ops` enforcement, and Azuifer CMK and client-side encryption samples. |
 | `v0.3.0` — Certificates | Self-signed and pending-CSR issuance, operation get/cancel/delete, import, merge, policy, managed backing key/secret, delete/recover/purge/backup/restore. Stretch: contacts, issuers, auto-renew. |
 | `v0.4.0` — Hardening and packaging | `--authz roles`, fault-injection scenarios, events, masked vault browser UI panel, release artifacts and provenance, and benchmark suite. |
 

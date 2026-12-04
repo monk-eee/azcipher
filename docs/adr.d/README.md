@@ -10,7 +10,7 @@ Number records consecutively from `0001`, with no gaps or duplicate numbers. Kee
 
 | Record | Status |
 | --- | --- |
-| [ADR-0001: Adopt Azuifer and Azuniverse repository conventions](0001-adopt-azuifer-conventions.md) | Proposed |
+| [ADR-0001: Adopt Azuifer and Azuniverse repository conventions](0001-adopt-azuifer-conventions.md) | Accepted |
 | [ADR-0002: Build Azcipher as five Key Vault crates on Azuniverse](0002-build-on-azuniverse-foundation.md) | Proposed |
 | [ADR-0003: Key Vault Bearer challenge, localhost SDK settings, and auth modes](0003-key-vault-auth-and-challenge-verification.md) | Proposed |
 | [ADR-0004: Cryptography crate supply chain and unencrypted local storage boundary](0004-crypto-supply-chain-and-unencrypted-local-storage.md) | Proposed |

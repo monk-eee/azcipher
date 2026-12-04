@@ -5,7 +5,7 @@
     "cassettes": 4,
     "matched_exchanges": 0,
     "target_exchanges": 86,
-    "wire_discrepancies": 0
+    "wire_discrepancies": 2
   },
   "operations": [
     {
