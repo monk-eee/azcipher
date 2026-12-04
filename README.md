@@ -12,20 +12,21 @@
 
 **Never put real secrets or production keys into Azcipher.** It is a local test tool: payloads are stored unencrypted on disk and the cryptography is not hardened against side channels.
 
-**Current status: four libraries, no runnable emulator.** The [locked workspace](Cargo.toml) contains:
+**Current status: five libraries, no runnable emulator.** The [locked workspace](Cargo.toml) contains:
 
 - [azcipher-wire](crates/azcipher-wire/): Key Vault DTOs, `api-version` policy and wire errors, with Oxidizer `data_privacy` and `ohno`. Its [cassette tests](crates/azcipher-wire/tests/cassettes.rs) check wire types, not server operations.
 - [azcipher-crypto](crates/azcipher-crypto/): RSA and EC key generation, JWK import/export, pre-hashed and X.509 message signing, RSA encryption and wrapping, SHA-1 thumbprints and key-use policy checks. `aws-lc-rs` 1.19 supplies native `secp256k1` with `prebuilt-nasm` enabled for the Windows build.
 - [azcipher-cert](crates/azcipher-cert/): policy preparation, `Self` issuance, `Unknown` CSR and `MergeCertificate`, and PFX/PEM import/export using `rcgen`, `x509-parser`, `pem`, `p12-keystore` and the crypto library. Certificates reject `P-256K` even though keys support it.
 - [azcipher-store](crates/azcipher-store/): `VaultStore` and `MemoryVaultStore`, atomic managed certificate families, soft delete and purge sweeps tested with `tick`, and local `AZCB` v1 backup/restore. SQLite is planned.
+- [azcipher-server](crates/azcipher-server/): `VaultService<S: VaultStore>` handles requests without opening a socket. It builds the `401` Bearer challenge, checks role-based permissions, and applies `azcipher.toml` seeds.
 
-There is no `azcipher-server` crate, runnable CLI or release. [ADR-0009](docs/adr.d/0009-server-routing-auth-and-replay-harness.md) proposes how to serve and test these libraries together.
+There is no runnable HTTP server, CLI or Azcipher release. The [service replay suite](crates/azcipher-server/tests/cassette_replay.rs) drives the in-memory service directly, not over HTTPS.
 
 [Planned scope](#planned-scope) | [SDK challenge setting](#sdk-challenge-verification) | [Compatibility evidence](#compatibility-evidence) | [Working locally](#working-locally) | [Project docs](#project-docs)
 
 ## Planned scope
 
-The Key Vault data plane will listen on port `10020` over HTTPS (`https://127.0.0.1:10020`, with named vaults at `https://<name>.vault.localhost:10020`), with health, readiness, status, metrics, and optional UI on admin port `10021`. The target API version is `2025-07-01`, also accepting `7.4`, `7.5`, and `7.6` ([specs/versions.json](specs/versions.json)). The server depends on Azuniverse `v0.2.0` for TLS, identity, and SQLite storage.
+The Key Vault data plane will listen on port `10020` over HTTPS (`https://127.0.0.1:10020`, with named vaults at `https://<name>.vault.localhost:10020`), with health, readiness, status, metrics, and optional UI on admin port `10021`. The target API version is `2025-07-01`, also accepting `7.4`, `7.5`, and `7.6` ([specs/versions.json](specs/versions.json)). The runnable binary and `v0.1.0` still need the [Azuniverse server-edge dependencies](docs/conventions.md#pending-work) and their integration.
 
 | Area | Planned behavior (`v0.1.0`–`v0.4.0`) |
 | --- | --- |
@@ -54,7 +55,7 @@ Use these settings only for a trusted loopback endpoint with test credentials. L
 
 The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **17 reviewed Azure cassettes**, **232 recorded baseline exchanges**, **0 matched exchanges**, and **4 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
 
-Every endpoint implemented in `v0.1.0` and later will replay against the sanitized baseline cassettes in [tests/contracts/cassettes/](tests/contracts/cassettes/) and run against the five-language SDK matrix (.NET, Python, JavaScript, Java, Go). See [Azure contracts](docs/compatibility/azure-contracts.md) and [ADR-0005](docs/adr.d/0005-publish-operation-level-conformance.md).
+Offline service replay covers all 17 [cassettes](tests/contracts/cassettes/) containing 232 exchanges. The [official SDK matrix](tests/sdk/README.md) has suites for .NET, Python, JavaScript, Java and Go. All five passed local build or syntax checks and exercised synthetic negative controls; .NET tested untrusted TLS but not the trusted-CA challenge mismatch. None has run end to end against `azcipher serve`. Neither service replay nor SDK fixture checks advance the manifests: [ADR-0009](docs/adr.d/0009-server-routing-auth-and-replay-harness.md) and [ADR-0005](docs/adr.d/0005-publish-operation-level-conformance.md) require evidence at the HTTP boundary, with SDK runs as a separate interoperability gate.
 
 ## Working locally
 
