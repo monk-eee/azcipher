@@ -1,6 +1,6 @@
 # ADR-0001: Adopt Azuifer and Azuniverse repository conventions
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 

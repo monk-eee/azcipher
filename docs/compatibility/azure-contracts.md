@@ -10,7 +10,7 @@ Per-domain manifests live under [specs/conformance/](../../specs/conformance/):
 - [keys.json](../../specs/conformance/keys.json)
 - [certificates.json](../../specs/conformance/certificates.json)
 
-Current totals across all manifests and cassettes: **0 of 55 recognized operations implemented**, **13 reviewed Azure cassettes**, **193 recorded baseline exchanges**, **0 matched exchanges**, and **0 pinned wire discrepancies** in [wire-discrepancies.json](wire-discrepancies.json).
+Current totals across all manifests and cassettes: **0 of 55 recognized operations implemented**, **13 reviewed Azure cassettes**, **193 recorded baseline exchanges**, **0 matched exchanges**, and **4 pinned wire discrepancies** in [wire-discrepancies.json](wire-discrepancies.json). The secrets manifest counts the version error recorded on `GET /secrets` in the shared cassette. Documented matches do not contribute to these counts.
 
 ## Reviewed Azure baseline cassettes (`api-version=2025-07-01`)
 

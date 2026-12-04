@@ -21,7 +21,7 @@ The Key Vault data plane will listen on port `10020` over HTTPS (`https://127.0.
 | Area | Planned behavior (`v0.1.0`–`v0.4.0`) |
 | --- | --- |
 | Secrets (`v0.1.0`) | Set, get (latest or version), update, paged list and versions (`nextLink`), soft delete, get/list deleted, recover, purge, backup, and restore |
-| Keys (`v0.2.0`) | `RSA`, `RSA-HSM`, `EC`, and `EC-HSM` create, import, get, update, list, versions, rotate, rotation policy, soft delete/recover/purge, backup/restore; sign, verify, encrypt, decrypt, wrap, unwrap, and `POST /rng`; `--sku` and `key_ops` enforcement |
+| Keys (`v0.2.0`) | `RSA`, `RSA-HSM`, `EC`, and `EC-HSM` create, import, get, update, list, versions, rotate, rotation policy, soft delete/recover/purge, backup/restore; sign, verify, encrypt, decrypt, wrap, and unwrap; `--sku` and `key_ops` enforcement |
 | Certificates (`v0.3.0`) | Create (`Self` synchronous, `Unknown` pending CSR), pending operation get/cancel/delete, import, merge, get, update, list, versions, policy get/update, managed backing key and secret, soft delete/recover/purge, backup, and restore |
 | Authentication | `401 WWW-Authenticate` Bearer challenge, `--auth off|basic|jwks`, generated local CA/leaf TLS (`--tls-generate`), and optional `--authz roles` (`v0.4.0`). Access policies and Managed HSM are out of scope for `v0.x` |
 | Storage | In-memory or SQLite WAL via `azuniverse-store` with unencrypted local payloads, always-on soft delete, and purge sweeps driven by the shared test clock |
@@ -43,7 +43,7 @@ The same setting applies to `KeyClient`, `CryptographyClient`, and `CertificateC
 
 ## Compatibility evidence
 
-The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **13 reviewed Azure cassettes**, **193 recorded baseline exchanges**, **0 matched exchanges**, and **0 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
+The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **13 reviewed Azure cassettes**, **193 recorded baseline exchanges**, **0 matched exchanges**, and **4 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
 
 Every endpoint implemented in `v0.1.0` and later will replay against the sanitized baseline cassettes in [tests/contracts/cassettes/](tests/contracts/cassettes/) and run against the five-language SDK matrix (.NET, Python, JavaScript, Java, Go). See [Azure contracts](docs/compatibility/azure-contracts.md) and [ADR-0005](docs/adr.d/0005-publish-operation-level-conformance.md).
 

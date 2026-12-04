@@ -8,6 +8,123 @@
     "docs_inconsistency",
     "undocumented_live"
   ],
-  "entries": [],
-  "observations": []
+  "entries": [
+    {
+      "id": "WD-001",
+      "service": "keys",
+      "operation": "Get Random Bytes",
+      "category": "undocumented_live",
+      "summary": "A Premium vault returns an HTML 404 for POST /rng.",
+      "expected_by_docs_or_sdk": "Get Random Bytes targets Managed HSM. The reference does not specify the response from a vault.",
+      "observed_behavior": "Counts 1, 32, 128, 0 and 129 all returned 404 text/html rather than a JSON error.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/rest/api/keyvault/keys/get-random-bytes/get-random-bytes?view=rest-keyvault-keys-2025-07-01", "detail": "The example sends POST /rng to a managedhsm.azure.net host."},
+        {"kind": "live", "reference": "fc1c3f21de5d305b5928224ecfda30bc90802937:tests/contracts/cassettes/keys-crypto-ops.json#rng_count_32", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "The five rng_count steps have the same status, media type and HTML title."}
+      ]
+    },
+    {
+      "id": "WD-002",
+      "service": "secrets",
+      "operation": "Get Secrets",
+      "category": "live_vs_docs",
+      "summary": "The unknown-version error recommends 7.6 as latest, although the vault accepts 2025-07-01.",
+      "expected_by_docs_or_sdk": "The REST reference specifies 2025-07-01 for GET /secrets.",
+      "observed_behavior": "Requesting 2099-01-01 returned 400 BadParameter and named 7.6 as the latest supported version. The same listing succeeded with 2025-07-01.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secrets/get-secrets?view=rest-keyvault-secrets-2025-07-01", "detail": "The documented list request uses api-version=2025-07-01."},
+        {"kind": "live", "reference": "fc1c3f21de5d305b5928224ecfda30bc90802937:tests/contracts/cassettes/auth-and-versions.json#unknown_api_version", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "Negative control in the baseline cassette: the request overrides api-version to 2099-01-01."},
+        {"kind": "live", "reference": "fc1c3f21de5d305b5928224ecfda30bc90802937:tests/contracts/cassettes/auth-and-versions.json#list_secrets_v_2025_07_01", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "The documented version returned 200."}
+      ]
+    },
+    {
+      "id": "WD-003",
+      "service": "keys",
+      "operation": "Sign",
+      "category": "undocumented_live",
+      "summary": "Signing distinguishes an expired key from a not-yet-valid key in innererror.code.",
+      "expected_by_docs_or_sdk": "The Sign reference describes a KeyVaultError without naming the codes for these two cases.",
+      "observed_behavior": "Both requests returned 403 Forbidden. The inner codes were KeyExpired and KeyNotYetValid, respectively.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/rest/api/keyvault/keys/sign/sign?view=rest-keyvault-keys-2025-07-01", "detail": "The other-status response uses the generic error schema."},
+        {"kind": "live", "reference": "54f7b2bb2f552cd6cf9ebcfb5206002cb24246b9:tests/contracts/cassettes/keys-edge-cases.json#sign_with_expired_key", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "Expired key: KeyExpired."},
+        {"kind": "live", "reference": "54f7b2bb2f552cd6cf9ebcfb5206002cb24246b9:tests/contracts/cassettes/keys-edge-cases.json#sign_with_future_nbf_key", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "Future nbf: KeyNotYetValid."}
+      ]
+    },
+    {
+      "id": "WD-004",
+      "service": "secrets",
+      "operation": "Restore Secret",
+      "category": "undocumented_live",
+      "summary": "A corrupt backup blob produces an error code containing spaces.",
+      "expected_by_docs_or_sdk": "Restore Secret describes a KeyVaultError but does not name the code for a corrupt blob.",
+      "observed_behavior": "POST /secrets/restore returned 400 with error.code set to 'Malformed backup blob'.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/restore-secret/restore-secret?view=rest-keyvault-secrets-2025-07-01", "detail": "The error schema leaves the code as a string."},
+        {"kind": "live", "reference": "54f7b2bb2f552cd6cf9ebcfb5206002cb24246b9:tests/contracts/cassettes/secrets-edge-cases.json#restore_secret_corrupt_blob", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "The code is distinct from the message, 'Backup blob is corrupt.'"}
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "id": "WD-005",
+      "service": "secrets",
+      "operation": "Restore Secret",
+      "category": "documented_match",
+      "summary": "The successful restore response omits value.",
+      "expected_by_docs_or_sdk": "The example returns metadata without the secret value.",
+      "observed_behavior": "The 200 response contained attributes, contentType, id and tags, but no value.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/restore-secret/restore-secret?view=rest-keyvault-secrets-2025-07-01", "detail": "The sample response omits value even though SecretBundle defines the field."},
+        {"kind": "live", "reference": "fc1c3f21de5d305b5928224ecfda30bc90802937:tests/contracts/cassettes/secrets-soft-delete-and-backup.json#restore_secret", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "The recorded top_keys list does not contain value."}
+      ]
+    },
+    {
+      "id": "WD-006",
+      "service": "certificates",
+      "operation": "Merge Certificate",
+      "category": "documented_match",
+      "summary": "Merging a signed certificate returns 201 Created.",
+      "expected_by_docs_or_sdk": "The successful merge response is 201 with a CertificateBundle.",
+      "observed_behavior": "Merging into the pending Unknown-issuer operation returned 201 with the certificate bundle.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/rest/api/keyvault/certificates/merge-certificate/merge-certificate?view=rest-keyvault-certificates-2025-07-01", "detail": "The response table specifies 201 Created."},
+        {"kind": "live", "reference": "fc1c3f21de5d305b5928224ecfda30bc90802937:tests/contracts/cassettes/certificates-lifecycle.json#merge_certificate", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "The 201 response includes cer, kid and sid."}
+      ]
+    },
+    {
+      "id": "WD-007",
+      "service": "secrets",
+      "operation": "Get Deleted Secrets",
+      "category": "documented_match",
+      "summary": "Key Vault Secrets User can list deleted secrets.",
+      "expected_by_docs_or_sdk": "Listing deleted secrets requires secrets/list, not a delete or recover permission.",
+      "observed_behavior": "GET /deletedsecrets returned 200 for Key Vault Secrets User; secret writes and deletes returned 403 on the same vault.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-deleted-secrets/get-deleted-secrets?view=rest-keyvault-secrets-2025-07-01", "detail": "The operation requires secrets/list."},
+        {"kind": "live", "reference": "54f7b2bb2f552cd6cf9ebcfb5206002cb24246b9:tests/contracts/cassettes/rbac-denials.json#secrets_user_list_deleted_secrets_denied", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "Despite the step name, the recorded response status is 200."}
+      ]
+    },
+    {
+      "id": "WD-008",
+      "service": "secrets",
+      "operation": "Get Secret",
+      "category": "documented_match",
+      "summary": "Enabled secrets remain readable outside the nbf/exp window.",
+      "expected_by_docs_or_sdk": "Get is allowed for expired and not-yet-valid secrets.",
+      "observed_behavior": "Both GETs returned 200 with the stored value.",
+      "status": "observed",
+      "evidence": [
+        {"kind": "docs", "reference": "https://learn.microsoft.com/en-us/azure/key-vault/secrets/about-secrets#date-time-controlled-operations", "detail": "The date-time controlled operations section explicitly allows both reads."},
+        {"kind": "live", "reference": "54f7b2bb2f552cd6cf9ebcfb5206002cb24246b9:tests/contracts/cassettes/secrets-edge-cases.json#get_expired_secret", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "Past exp: value_matches is true."},
+        {"kind": "live", "reference": "54f7b2bb2f552cd6cf9ebcfb5206002cb24246b9:tests/contracts/cassettes/secrets-edge-cases.json#get_future_nbf_secret", "source": "azure", "api_version": "2025-07-01", "auth_mode": "bearer", "detail": "Future nbf: value_matches is true."}
+      ]
+    }
+  ]
 }
