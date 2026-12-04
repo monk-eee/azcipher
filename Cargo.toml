@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/azcipher-wire"]
+members = ["crates/azcipher-crypto", "crates/azcipher-wire"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,9 @@ repository = "https://github.com/monk-eee/azcipher"
 publish = false
 
 [workspace.dependencies]
+# `prebuilt-nasm` lets Windows builds proceed without a NASM install (ADR-0004 spike).
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm", "ring-io"] }
+azcipher-wire = { path = "crates/azcipher-wire" }
 base64 = "0.23"
 # The safe `Sensitive` wrapper only; the classification proc-macro emits `unsafe` (ADR-0006).
 data_privacy = { version = "0.13", default-features = false }
@@ -24,3 +27,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# Optimise the C crypto backend in dev and test builds so RSA-4096 generation stays fast.
+[profile.dev.package.aws-lc-sys]
+opt-level = 3
