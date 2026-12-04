@@ -7,6 +7,11 @@
 //! admin plumbing ([ADR-0002], [ADR-0006]) wrap this crate; the offline cassette replay tests
 //! drive the very same entry point.
 //!
+//! Time comes from one shared `azuniverse-clock` [`Clock`] ([ADR-0010]): the edge stamps each
+//! request with [`VaultService::now`], and bounded maintenance passes (purge sweeps and key
+//! rotation) take one sampled instant each. Opt-in fault injection ([`FaultConfig`]) answers
+//! admitted data requests from `azuniverse-faults` rules without touching the store.
+//!
 //! Requests are handled inline. Key generation and certificate issuance are CPU-bound, so the
 //! edge must run [`VaultService::handle`] on `anyspawn`'s blocking pool, not an I/O worker.
 //!
@@ -16,15 +21,18 @@
 //! [ADR-0002]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0002-build-on-azuniverse-foundation.md
 //! [ADR-0004]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md
 //! [ADR-0006]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md
+//! [ADR-0010]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0010-seeding-fault-injection-and-sdk-matrix.md
 
 mod auth;
 mod certificates;
 mod crypto_ops;
 mod dispatch;
 mod error;
+mod faults;
 mod issuers;
 mod keymat;
 mod keys;
+mod maintenance;
 mod objects;
 mod pending;
 mod rbac;
@@ -35,20 +43,26 @@ mod seed_apply;
 
 pub use auth::{AuthMode, AuthzMode, BEARER_CHALLENGE, CallerIdentity, KeyVaultRole, UnknownRole};
 pub use azcipher_crypto::VaultSku;
+pub use azuniverse_clock::{Clock, SystemClock, TestClock};
+pub use azuniverse_faults::RuleSpec as FaultRule;
+pub use azuniverse_seed::{ApplyError, ApplyOutcome, ApplyReport};
+pub use faults::{FAULT_SERVICE, FaultConfig, FaultRuleError};
+pub use maintenance::{MAX_ROTATIONS_PER_PASS, MAX_SWEEP_PURGES, RotationReport};
 pub use rbac::DataAction;
 pub use request::{MAX_BODY_BYTES, VaultRequest, VaultResponse};
-pub use seed::{
-    Seed, SeedCertificate, SeedKey, SeedReport, SeedRoleAssignment, SeedSecret, SeedVault,
-};
+pub use seed::{Seed, SeedCertificate, SeedKey, SeedRoleAssignment, SeedSecret, SeedVault};
+pub use seed_apply::{SeedEntryError, SeedFailure};
 
 use crate::error::{Failure, Outcome};
-use azcipher_store::VaultStore;
+use crate::faults::FaultInjector;
+use azcipher_store::{UnixMillis, VaultStore};
 use azcipher_wire::{ApiVersionPolicy, KeyVaultError, VaultHost, VaultName};
 use ohno::{AppError, IntoAppError as _, app_err};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
-/// Service-wide settings chosen by the CLI (`--sku`, `--auth`, `--authz`, `--vault`).
+/// Service-wide settings chosen by the CLI (`--sku`, `--auth`, `--authz`, `--vault`,
+/// `--fault-injection`, `--fault-seed`).
 #[derive(Clone, Debug)]
 pub struct ServiceConfig {
     pub sku: VaultSku,
@@ -58,6 +72,8 @@ pub struct ServiceConfig {
     pub default_vault: String,
     /// Additional vaults addressed as `<name>.vault.localhost`.
     pub vaults: Vec<String>,
+    /// Off unless `--fault-injection` is given.
+    pub faults: FaultConfig,
 }
 
 impl Default for ServiceConfig {
@@ -68,6 +84,7 @@ impl Default for ServiceConfig {
             authz: AuthzMode::default(),
             default_vault: "default".to_owned(),
             vaults: Vec::new(),
+            faults: FaultConfig::default(),
         }
     }
 }
@@ -83,6 +100,9 @@ pub struct VaultService<S> {
     versions: ApiVersionPolicy,
     /// `[[rbac]]` role assignments by object id.
     assignments: RwLock<BTreeMap<String, BTreeSet<KeyVaultRole>>>,
+    /// The shared platform clock requests and maintenance passes sample.
+    clock: Arc<dyn Clock>,
+    faults: FaultInjector,
 }
 
 impl<S> std::fmt::Debug for VaultService<S> {
@@ -94,6 +114,7 @@ impl<S> std::fmt::Debug for VaultService<S> {
             .field("authz", &self.authz)
             .field("default_vault", &self.default_vault)
             .field("vaults", &self.vaults)
+            .field("fault_injection", &self.faults.is_enabled())
             .finish_non_exhaustive()
     }
 }
@@ -120,7 +141,33 @@ impl<S: VaultStore> VaultService<S> {
             vaults,
             versions: ApiVersionPolicy::bundled()?,
             assignments: RwLock::new(BTreeMap::new()),
+            clock: Arc::new(SystemClock),
+            faults: FaultInjector::new(config.faults),
         })
+    }
+
+    /// Replaces the default [`SystemClock`], for example with a shared [`TestClock`] that
+    /// `--test-clock` or a test advances explicitly.
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// One sample of the shared clock, for stamping a request or a maintenance pass.
+    pub fn now(&self) -> UnixMillis {
+        UnixMillis::new(self.clock.now_millis())
+    }
+
+    /// Registers a rule in one of the two ADR-0010 response profiles; rules match in FIFO
+    /// order. Fails while `--fault-injection` is off.
+    pub fn add_fault_rule(&self, rule: FaultRule) -> Result<u64, FaultRuleError> {
+        self.faults.add(rule)
+    }
+
+    /// Removes every active rule without rewinding the selection stream.
+    pub fn clear_fault_rules(&self) -> Result<(), FaultRuleError> {
+        self.faults.clear()
     }
 
     pub fn store(&self) -> &S {

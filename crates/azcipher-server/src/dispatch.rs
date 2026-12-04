@@ -309,7 +309,7 @@ impl Route {
 }
 
 impl<S: VaultStore> VaultService<S> {
-    /// Challenge, vault, route, `api-version`, names, RBAC, then the operation.
+    /// Challenge, vault, route, `api-version`, names, RBAC, fault rules, then the operation.
     pub(crate) async fn dispatch(&self, request: &VaultRequest) -> Outcome<VaultResponse> {
         let Some(caller) = auth::authenticate(
             self.auth,
@@ -335,6 +335,15 @@ impl<S: VaultStore> VaultService<S> {
         let route = route?;
         if let Some(action) = route.action() {
             self.authorize(&caller, action, &vault)?;
+        }
+        // After admission, before any store or crypto work: denials never consume a hit and
+        // an injected response writes nothing.
+        let path = request
+            .path_and_query
+            .split_once('?')
+            .map_or(request.path_and_query.as_str(), |(path, _)| path);
+        if let Some(injected) = self.faults.take(&request.method, path)? {
+            return Ok(injected);
         }
         let call = Call {
             host,

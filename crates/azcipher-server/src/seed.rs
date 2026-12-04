@@ -2,7 +2,8 @@
 //!
 //! The schema is closed: unknown fields are rejected at every level. Secret values stay inside
 //! [`Secret`], and diagnostics name a TOML byte offset or an entry index and field, never a
-//! source line or a rejected value. The create-only applier lives in `seed_apply.rs`.
+//! source line or a rejected value. Loading is bounded by the platform `azuniverse-seed`
+//! loader; the create-only applier lives in `seed_apply.rs`.
 //!
 //! [ADR-0010]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0010-seeding-fault-injection-and-sdk-matrix.md
 
@@ -13,9 +14,11 @@ use azcipher_wire::{
     KeyProperties, KeyType, ObjectName, RsaKeySize, Secret, SecretProperties,
     SubjectAlternativeNames, Tags, VaultName, X509CertificateProperties,
 };
-use ohno::{AppError, bail};
+use azuniverse_seed::{DEFAULT_MAX_SEED_FILE_BYTES, SeedError, load_seed_file, parse_seed_str};
+use ohno::{AppError, app_err, bail};
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// Key Vault's tag limit, also enforced on requests.
 const MAX_TAGS: usize = 15;
@@ -82,16 +85,6 @@ pub struct SeedRoleAssignment {
     pub roles: Vec<String>,
 }
 
-/// What one application did, counted per entry.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct SeedReport {
-    pub created: usize,
-    /// Entries already present; their state is never changed.
-    pub unchanged: usize,
-    /// Valid `[[rbac]]` entries while `--authz off`.
-    pub skipped: usize,
-}
-
 fn is_uuid(raw: &str) -> bool {
     let groups: Vec<&str> = raw.split('-').collect();
     groups.len() == 5
@@ -121,10 +114,12 @@ fn names<'a>(
 impl Seed {
     /// Parses a seed. Errors carry only a byte offset, never source text or values.
     pub fn parse(text: &str) -> Result<Self, AppError> {
-        toml::from_str(text).or_else(|error: toml::de::Error| match error.span() {
-            Some(span) => bail!("invalid azcipher.toml at byte offset {}", span.start),
-            None => bail!("invalid azcipher.toml"),
-        })
+        parse_seed_str(text).map_err(seed_error)
+    }
+
+    /// Reads `--seed <path>`, refusing files over the platform's 16 MiB ceiling.
+    pub fn load(path: &Path) -> Result<Self, AppError> {
+        load_seed_file(path, DEFAULT_MAX_SEED_FILE_BYTES).map_err(seed_error)
     }
 
     pub fn sku(&self) -> Result<VaultSku, AppError> {
@@ -201,6 +196,13 @@ impl Seed {
             }
         }
         Ok(())
+    }
+}
+
+fn seed_error(error: SeedError) -> AppError {
+    match error {
+        SeedError::Toml { offset } => app_err!("invalid azcipher.toml at byte offset {offset}"),
+        other => app_err!("invalid azcipher.toml: {other}"),
     }
 }
 
