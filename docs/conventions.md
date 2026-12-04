@@ -23,7 +23,7 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 | Stdlib-only portable Python audits and unit tests | [Docs audit](../scripts/audit-docs.py), [Ledger audit](../scripts/audit-wire-discrepancies.py), [File-size audit](../scripts/audit-file-size.py), [Tests](../scripts/test_audits.py) |
 | Isolated local pre-commit hooks | [Hook configuration](../.pre-commit-config.yaml) |
 | Cross-platform CI with SHA-pinned actions and read-only default permissions | [Repository CI](../.github/workflows/ci.yml) |
-| Four libraries in a locked Cargo workspace with `unsafe_code = "forbid"` | [Workspace](../Cargo.toml), [lockfile](../Cargo.lock), [library responsibilities](../ONBOARDING.md#workspace-layout) |
+| Five libraries in a locked Cargo workspace with `unsafe_code = "forbid"` | [Workspace](../Cargo.toml), [lockfile](../Cargo.lock), [library responsibilities](../ONBOARDING.md#workspace-layout) |
 | PR and `main` Rust checks: fmt, Clippy with warnings denied, and tests on Linux/macOS/Windows; cargo-deny on Linux | [Reusable Rust workflow](../.github/workflows/rust.yml) |
 | Weekly grouped Cargo minor/patch updates and monthly grouped GitHub Actions updates | [Dependabot](../.github/dependabot.yml) |
 | Evidence-focused PR checklist and governor extension | [PR template](../.github/PULL_REQUEST_TEMPLATE.md), [Governor](../.github/governor.md) |
@@ -42,9 +42,9 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 
 ## Pending work
 
-1. **Azuniverse `v0.2.0` prerequisite:** Wait for (or pin against) Azuniverse TLS, identity, and SQLite store crates.
+1. **Azuniverse publication and integration:** At Azcipher revision `d74b822`, crates.io had `0.1.0` of `azuniverse-clock`, `azuniverse-faults`, `azuniverse-http`, `azuniverse-seed`, `azuniverse-discovery` and `azuniverse-bench`. Of the four outstanding server-edge crates, [azuniverse-store](https://crates.io/crates/azuniverse-store) and [azuniverse-tls](https://crates.io/crates/azuniverse-tls) have since published `0.1.0`; `azuniverse-identity` and `azuniverse-runtime` still await publication. Publication alone does not wire these dependencies into Azcipher.
 2. **Pre-`v0.1.0` verification:** Exercise the [source-verified SDK settings](adr.d/0003-key-vault-auth-and-challenge-verification.md) and local managed-identity path in all five languages; confirm `aws-lc-rs` cross-compilation across all release targets.
-3. **Server and persistence:** Wire, crypto, certificate and in-memory store libraries exist. The server crate, runnable CLI and SQLite adapter do not. Wire the HTTP edge only against exact published `azuniverse-*` versions ([ADR-0009](adr.d/0009-server-routing-auth-and-replay-harness.md)). There are no releases yet.
-4. **Recordings and SDK matrix:** Extend the [wire-type cassette tests](../crates/azcipher-wire/tests/cassettes.rs) with server replay and five-language SDK suites. Bolero fuzzing, coverage, and mutation campaigns are planned.
+3. **Server and persistence:** The [server library](../crates/azcipher-server/) handles Key Vault requests without a transport. The runnable HTTP/CLI edge and SQLite adapter still need exact published platform dependencies ([ADR-0009](adr.d/0009-server-routing-auth-and-replay-harness.md)). There is no Azcipher release yet.
+4. **Recordings and SDK matrix:** The [offline replay](../crates/azcipher-server/tests/cassette_replay.rs) covers 17 cassettes containing 232 exchanges. Repeat replay over loopback and run the [five SDK suites](../tests/sdk/README.md) against `azcipher serve` before claiming end-to-end results. Bolero fuzzing, coverage, and mutation campaigns are planned.
 5. **Packaging and releases (`v0.4.0`):** Add the Azure Linux distroless `Dockerfile`, Compose files, native six-target release workflow, Cargo SPDX SBOM, `SHA256SUMS`, signed GitHub build provenance, `cargo-binstall` metadata, Homebrew formula, and GitHub setup action (see [Releases](releases.md)).
 6. **Repository hosting:** Enable private vulnerability reporting, protect `main` with required checks, and protect release tags.

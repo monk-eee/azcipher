@@ -24,7 +24,7 @@ Azcipher is a local Azure Key Vault data-plane emulator built on [Azuniverse](ht
 
 ## Workspace layout
 
-The [locked Cargo workspace](Cargo.lock) contains four libraries. The [cassette tests](crates/azcipher-wire/tests/cassettes.rs) check wire types against 17 scrubbed cassettes containing 232 exchanges. No request has been matched against a server: there is no `azcipher-server` crate, runnable CLI or release.
+The [locked Cargo workspace](Cargo.toml) contains five libraries. To trace a request today, start with the [service replay](crates/azcipher-server/tests/cassette_replay.rs): it sends requests directly to an in-memory service across 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs. Neither runs an HTTP listener; there is no runnable CLI or release.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -32,6 +32,7 @@ The [locked Cargo workspace](Cargo.lock) contains four libraries. The [cassette 
 | [azcipher-crypto](crates/azcipher-crypto/) | RSA/EC key generation and JWK import/export, pre-hashed and X.509 message signing, RSA encryption/wrapping, SHA-1 thumbprints and policy checks using `aws-lc-rs` 1.19 (`prebuilt-nasm`, native `secp256k1`) |
 | [azcipher-cert](crates/azcipher-cert/) | Prepare policy, issue `Self` certificates or `Unknown` CSRs, merge a signed certificate and import/export PFX or PEM. Uses `rcgen`, `x509-parser`, `pem` and `p12-keystore` over the crypto library; rejects `P-256K` certificates |
 | [azcipher-store](crates/azcipher-store/) | `VaultStore` and `MemoryVaultStore`: atomic managed certificate families, soft delete, purge sweeps tested with `tick`, and local `AZCB` v1 backup/restore. No SQLite adapter yet |
+| [azcipher-server](crates/azcipher-server/) | Transport-agnostic `VaultService<S: VaultStore>`, including the `401` Bearer challenge, RBAC authorizer and `azcipher.toml` seeding |
 
 ## Current repository layout
 
@@ -43,6 +44,7 @@ The [locked Cargo workspace](Cargo.lock) contains four libraries. The [cassette 
 | [docs/compatibility/](docs/compatibility/azure-contracts.md) | Azure recording rules and [wire-discrepancies.json](docs/compatibility/wire-discrepancies.json) |
 | [specs/versions.json](specs/versions.json) | Data-driven Key Vault `api-version` admission policy |
 | [specs/conformance/](specs/conformance/) | Per-domain operation manifests (`secrets.json`, `keys.json`, `certificates.json`) |
+| [SDK matrix and runner instructions](tests/sdk/README.md) | Official [.NET](tests/sdk/dotnet/), [Python](tests/sdk/python/), [JavaScript](tests/sdk/js/), [Java](tests/sdk/java/) and [Go](tests/sdk/go/) suites. Local build or syntax checks and synthetic negative controls passed; no suite has run against `azcipher serve`. |
 | [scripts/](scripts/) | Portable stdlib Python audits and unit tests |
 | [.github/](.github/governor.md) | Governor rules, PR template, Dependabot config, and CI workflows |
 
