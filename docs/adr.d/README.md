@@ -16,3 +16,5 @@ Number records consecutively from `0001`, with no gaps or duplicate numbers. Kee
 | [ADR-0004: Cryptography crate supply chain and unencrypted local storage boundary](0004-crypto-supply-chain-and-unencrypted-local-storage.md) | Proposed |
 | [ADR-0005: Publish operation-level Key Vault conformance manifests and sanitized recordings](0005-publish-operation-level-conformance.md) | Proposed |
 | [ADR-0006: Build Azcipher on Microsoft Oxidizer and `arty`](0006-adopt-microsoft-oxidizer-and-arty-platform.md) | Proposed |
+| [ADR-0007: VaultStore transactions and local backup format](0007-vault-store-and-backup-format.md) | Proposed |
+| [ADR-0008: Certificate issuance and managed objects](0008-certificate-issuance-and-managed-objects.md) | Proposed |
