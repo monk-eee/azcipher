@@ -1,0 +1,14 @@
+{
+  "name": "azcipher-sdk-matrix-js",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node suite.mjs" },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@azure/identity": "4.14.1",
+    "@azure/keyvault-certificates": "4.11.0",
+    "@azure/keyvault-keys": "4.11.0",
+    "@azure/keyvault-secrets": "4.12.0"
+  }
+}

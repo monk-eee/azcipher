@@ -1,0 +1,13 @@
+[project]
+name = "azcipher-sdk-matrix"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = [
+    "azure-identity==1.27.1",
+    "azure-keyvault-certificates==4.12.0",
+    "azure-keyvault-keys==4.12.0",
+    "azure-keyvault-secrets==4.12.0",
+]
+
+[tool.uv]
+package = false
