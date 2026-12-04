@@ -36,4 +36,4 @@ A `v*` tag push (or an explicit non-dry dispatch on that tag) must match the wor
 
 - Require a successful manual preview, including Linux smoke tests on Debian 12, Ubuntu 24.04 and Azure Linux distroless 3.0, complete lockfile coverage in the SBOM, and checksum verification. Three-OS CI alone does not establish six-target crypto portability ([ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)).
 - Verify live `serve --location` restart and rehearse a SQLite upgrade. Exercise the [five official SDK suites](../tests/sdk/README.md) against the running binary. Packaging does not change the conformance manifests.
-- Protect `v*` tags before publishing. `cargo-binstall` metadata, a release-generated Homebrew formula and a pinned GitHub setup action remain future channels.
+- Protect `v*` tags before publishing. The [GitHub setup action](../action.yml) installs a pinned binary after checksum verification (and attestation verification by default), but no `v*` release tags exist yet; `cargo-binstall` metadata and a release-generated Homebrew formula remain future channels.

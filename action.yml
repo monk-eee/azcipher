@@ -1,0 +1,59 @@
+# No v* release tag exists yet. Installation requires the first published release.
+name: Set up Azcipher
+description: Install a pinned Azcipher binary after verifying its release checksum and provenance.
+inputs:
+  version:
+    description: Published version or v-prefixed release tag (never latest).
+    required: true
+  github-token:
+    description: Token for GitHub release downloads and attestation verification.
+    required: false
+    default: ${{ github.token }}
+  verify-attestation:
+    description: Verify the archive's GitHub build attestation (true or false).
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Install verified release archive
+      shell: bash
+      env:
+        VERSION_INPUT: ${{ inputs.version }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        VERIFY: ${{ inputs.verify-attestation }}
+      run: |
+        set -euo pipefail
+        fail() { printf '%s\n' "$1" >&2; exit 1; }
+        version=${VERSION_INPUT#v}
+        [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]] || fail 'Expected a pinned release version'
+        case "$VERIFY" in true|false) ;; *) fail 'verify-attestation must be true or false' ;; esac
+        case "$RUNNER_ARCH" in
+          X64) arch=x86_64 ;; ARM64) arch=aarch64 ;; *) fail 'Unsupported runner architecture' ;;
+        esac
+        ext=tar.gz; exe=azcipher
+        case "$RUNNER_OS" in
+          Linux) target=$arch-unknown-linux-gnu ;;
+          macOS) target=$arch-apple-darwin ;;
+          Windows) target=$arch-pc-windows-msvc; ext=zip; exe=azcipher.exe ;;
+          *) fail 'Unsupported runner OS' ;;
+        esac
+        repo=monk-eee/azcipher
+        archive="azcipher-$version-$target.$ext"
+        cd "$RUNNER_TEMP"
+        work=$(mktemp -d azcipher-download.XXXXXXXX)
+        trap 'rm -rf -- "$work"' EXIT
+        gh release download "v$version" --repo "$repo" --dir "$work" --pattern "$archive" --pattern SHA256SUMS
+        (
+          cd "$work"
+          awk -v file="$archive" '$2 == file && NF == 2 { print; n++ } END { exit n != 1 }' SHA256SUMS > selected \
+            || fail 'Expected exactly one checksum for the selected archive'
+          if command -v sha256sum >/dev/null; then sha256sum -c selected; else shasum -a 256 -c selected; fi
+          if [[ $VERIFY == true ]]; then gh attestation verify "$archive" --repo "$repo"; fi
+          if [[ $ext == zip ]]; then unzip -p "$archive" "$exe" > "$exe"; else tar -xOzf "$archive" "$exe" > "$exe"; fi
+        )
+        bin=$(mktemp -d azcipher-bin.XXXXXXXX)
+        install -m 755 "$work/$exe" "$bin/$exe"
+        path="$PWD/$bin"
+        if [[ $RUNNER_OS == Windows ]]; then path=$(cygpath -aw "$path"); fi
+        printf '%s\n' "$path" >> "$GITHUB_PATH"

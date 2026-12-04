@@ -1,0 +1,28 @@
+services:
+  azcipher:
+    build: ../..
+    network_mode: host
+    command: ["serve", "--bind", "127.0.0.1", "--in-memory", "--tls-generate",
+              "--auth", "basic", "--seed", "/seed.toml"]
+    volumes:
+      - ./azcipher.toml:/seed.toml:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/azcipher", "status", "--ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # A CMK-capable build must supply its real URL option and a local test identity.
+  azuifer:
+    profiles: [cmk]
+    image: ${AZUIFER_CMK_IMAGE:-azuifer-cmk-not-configured:local}
+    network_mode: host
+    depends_on:
+      azcipher:
+        condition: service_healthy
+    command: ["serve", "--bind", "127.0.0.1", "--in-memory",
+              "${AZUIFER_CMK_URL_OPTION:---cmk-option-not-configured}", "https://127.0.0.1:10020/keys/cmk"]
+    environment:
+      SSL_CERT_FILE: /trust/azcipher-ca.pem
+    volumes:
+      - ./trust:/trust:ro
