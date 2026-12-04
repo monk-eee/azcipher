@@ -95,6 +95,10 @@ impl RsaKey {
         u32::try_from(self.signing.public_modulus_len() * 8).unwrap_or(u32::MAX)
     }
 
+    pub(crate) fn public_key_der(&self) -> &[u8] {
+        self.signing.public_key().as_ref()
+    }
+
     /// The public modulus and exponent, big-endian without leading zeros.
     pub(crate) fn public_components(&self) -> (Vec<u8>, Vec<u8>) {
         let public = self.signing.public_key();
