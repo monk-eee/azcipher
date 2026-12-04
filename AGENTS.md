@@ -4,7 +4,7 @@
 >
 > Build on Azuniverse for platform plumbing and keep Azcipher focused strictly on Key Vault wire, crypto, certificate, and vault-storage semantics. Introduce an abstraction only once its boundary is understood and it removes more complexity than it adds. Every compatibility claim must be backed by testable evidence.
 
-Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The repository currently contains documentation, conformance manifests, and audit tooling — not Rust crates or a runnable server yet. Treat any behavior marked `Proposed` in an ADR, listed in the specification, or declared `unsupported` in [specs/conformance/](specs/conformance/) as a target, never as an implemented endpoint or a passing test.
+Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The [workspace](Cargo.toml) contains only [azcipher-wire](crates/azcipher-wire/), with Oxidizer `data_privacy` and `ohno`. Its [cassette tests](crates/azcipher-wire/tests/cassettes.rs) validate wire types, not server operations. There is no runnable server or release. Treat the specification and proposed ADRs as targets; use the [manifests](specs/conformance/) for implementation status.
 
 ## Before writing
 
@@ -33,7 +33,7 @@ Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/R
 
 ## Rust, cryptography, and safety
 
-- Use the [pinned toolchain](rust-toolchain.toml) (`1.100.0`), Rust `2024` edition, and a committed `Cargo.lock` once the workspace lands.
+- Use the [pinned toolchain](rust-toolchain.toml) (`1.100.0`), Rust `2024` edition, and the committed [Cargo.lock](Cargo.lock).
 - Forbid unsafe code (`unsafe_code = "forbid"`) in every crate. No `unwrap()`, `expect()`, `panic!()`, or `todo!()` on normal request or library paths (tests may use them); deny `clippy::unwrap_used` and `clippy::expect_used` outside tests. Scope and explain any `#[allow(...)]`.
 - Bound request bodies, paging limits, and concurrent background work; keep blocking SQLite and CPU-heavy key generation off async executor threads.
 - **Crypto supply chain ([ADR-0004](docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)):** Prefer `aws-lc-rs` for RSA and NIST EC operations to avoid `RUSTSEC-2023-0071` in the `rsa` crate. Do not add a `cargo-deny` advisory ignore without completing the cross-compile spike and recording the scoped justification in an ADR and [deny.toml](deny.toml).
@@ -56,7 +56,7 @@ Test observable outcomes, not internal call counts. Keep ordinary unit, protocol
 
 ## CI and completion
 
-Run the [current validation commands](CONTRIBUTING.md#validation) in an isolated Python environment (`venv` or `uv run`). Once the Cargo workspace lands, the minimum Rust merge gate before completion is:
+Run the [Python audits](CONTRIBUTING.md#validation) in an isolated environment (`venv` or `uv run`). The Rust merge gate is:
 
 ```sh
 cargo fmt --all -- --check
@@ -65,7 +65,7 @@ cargo test --locked --workspace --all-features
 cargo deny --all-features --locked check
 ```
 
-Warnings fail the gate. The [reusable Rust workflow](.github/workflows/rust.yml) defines these checks and will be wired into PR and `main` CI when the first workspace lands. Do not report unrun checks as passed. Inspect your diff for duplication, unnecessary complexity, leaked secrets, and unrelated changes before finishing.
+Warnings fail the gate. [Repository CI](.github/workflows/ci.yml) calls the [Rust workflow](.github/workflows/rust.yml) on PRs and pushes to `main`. Do not report unrun checks as passed. Inspect your diff for duplication, unnecessary complexity, leaked secrets, and unrelated changes before finishing.
 
 ## Audits, governance, and Git hygiene
 

@@ -4,7 +4,7 @@
 
 ## Context
 
-Azcipher implements real Key Vault cryptographic operations (`RSA`, `RSA-HSM`, `EC`, `EC-HSM`, sign/verify, encrypt/decrypt, wrap/unwrap, `/rng`, and certificate issuance/PFX/PEM handling). The pure-Rust `rsa` crate carries advisory `RUSTSEC-2023-0071` (Marvin timing attack, with no fixed release), which fails `cargo-deny` advisory checks by default. Separately, Azcipher is a local development and CI emulator that stores secret values, private keys, and certificate bundles unencrypted in SQLite.
+Azcipher will need real RSA and EC operations for Key Vault sign/verify, encrypt/decrypt, wrap/unwrap, and certificate issuance and PFX/PEM handling. The pure-Rust `rsa` crate carries advisory `RUSTSEC-2023-0071` (Marvin timing attack, with no fixed release), which fails `cargo-deny` advisory checks by default. Separately, the planned local SQLite store will hold secret values, private keys, and certificate bundles unencrypted.
 
 ## Decision and scope
 

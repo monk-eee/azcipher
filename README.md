@@ -1,5 +1,7 @@
 # Azcipher
 
+[![Repository checks](https://github.com/monk-eee/azcipher/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/monk-eee/azcipher/actions/workflows/ci.yml)
+
 <p align="center">
   <img src="assets/azcipher_logo.jpg" alt="Azcipher electric eel mascot holding a cube with a keyhole" width="360">
 </p>
@@ -10,13 +12,13 @@
 
 **Never put real secrets or production keys into Azcipher.** It is a local test tool: payloads are stored unencrypted on disk and the cryptography is not hardened against side channels.
 
-**Current status: repository foundation.** No Rust crates, server binary, or releases exist yet. This checkout holds the [product specification](docs/specs/azcipher.md), [architecture decisions](docs/adr.d/README.md), [conformance manifests](specs/conformance/), and repository audits.
+**Current status: wire types, not a server.** The [Cargo workspace](Cargo.toml) and [lockfile](Cargo.lock) contain one crate, [azcipher-wire](crates/azcipher-wire/), which uses Oxidizer's `data_privacy` and `ohno` and forbids unsafe code. Its [integration tests](crates/azcipher-wire/tests/cassettes.rs) check wire types against the scrubbed Azure cassettes; they do not replay requests against a server. The crypto, certificate, store, and server crates are still planned. There are no releases.
 
 [Planned scope](#planned-scope) | [SDK challenge setting](#sdk-challenge-verification) | [Compatibility evidence](#compatibility-evidence) | [Working locally](#working-locally) | [Project docs](#project-docs)
 
 ## Planned scope
 
-The Key Vault data plane will listen on port `10020` over HTTPS (`https://127.0.0.1:10020`, with named vaults at `https://<name>.vault.localhost:10020`), with health, readiness, status, metrics, and optional UI on admin port `10021`. The target API version is `2025-07-01`, also accepting `7.4`, `7.5`, and `7.6` ([specs/versions.json](specs/versions.json)). Implementation starts after Azuniverse `v0.2.0` provides TLS, identity, and SQLite store crates.
+The Key Vault data plane will listen on port `10020` over HTTPS (`https://127.0.0.1:10020`, with named vaults at `https://<name>.vault.localhost:10020`), with health, readiness, status, metrics, and optional UI on admin port `10021`. The target API version is `2025-07-01`, also accepting `7.4`, `7.5`, and `7.6` ([specs/versions.json](specs/versions.json)). The server depends on Azuniverse `v0.2.0` for TLS, identity, and SQLite storage.
 
 | Area | Planned behavior (`v0.1.0`–`v0.4.0`) |
 | --- | --- |
@@ -31,15 +33,15 @@ The Key Vault data plane will listen on port `10020` over HTTPS (`https://127.0.
 
 Current Azure Key Vault SDKs check that the `resource` in the `401 WWW-Authenticate` Bearer challenge matches the vault host domain. Because `localhost` and `*.vault.localhost` do not match `vault.azure.net`, clients connecting over loopback must disable challenge resource verification:
 
-| SDK | Expected client option (to be confirmed in the `v0.1.0` SDK spike) |
+| SDK | Loopback client setting (verified in upstream SDK sources) |
 | --- | --- |
-| .NET | `new SecretClientOptions { DisableChallengeResourceVerification = true }` |
-| Python | `SecretClient(..., verify_challenge_resource=False)` |
-| JavaScript | `{ disableChallengeResourceVerification: true }` |
-| Java | `.disableChallengeResourceVerification()` on the builder |
-| Go | `&azsecrets.ClientOptions{DisableChallengeResourceVerification: true}` |
+| .NET | Set `DisableChallengeResourceVerification = true` on `SecretClientOptions`, `KeyClientOptions`, `CryptographyClientOptions`, or `CertificateClientOptions`. |
+| Python | Pass `verify_challenge_resource=False` to `SecretClient`, `KeyClient`, `CryptographyClient`, or `CertificateClient`. |
+| JavaScript | Pass `{ disableChallengeResourceVerification: true }` as the third constructor argument to the secret, key, remote cryptography, or certificate client. |
+| Java | Call `.disableChallengeResourceVerification()` on the secret, key, cryptography, or certificate client builder. |
+| Go | Set `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions`, or `azcertificates.ClientOptions`. Crypto uses `azkeys.Client`. |
 
-The same setting applies to `KeyClient`, `CryptographyClient`, and `CertificateClient`. See [ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md) for the challenge flow, the pre-`v0.1.0` managed-identity spike, and the optional hosts-file mode.
+Use these settings only for a trusted loopback endpoint with test credentials. Leave TLS verification on. [ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md) links the client APIs and the five identity libraries' App Service paths. End-to-end token acquisition and a successful retry against `azcipher-server` remain pending for `v0.1.0`.
 
 ## Compatibility evidence
 
@@ -49,7 +51,7 @@ Every endpoint implemented in `v0.1.0` and later will replay against the sanitiz
 
 ## Working locally
 
-Current repository checks need Python 3.10+ in an isolated environment (`venv` or `uv run`) and require no Azure account or Rust toolchain:
+The documentation and evidence audits need Python 3.10+ in an isolated environment (`venv` or `uv run`) and require no Azure account or Rust toolchain:
 
 ```sh
 python scripts/audit-docs.py
@@ -58,7 +60,7 @@ python scripts/audit-file-size.py
 python -m unittest discover -s scripts -p "test_*.py"
 ```
 
-The [repository CI workflow](.github/workflows/ci.yml) runs these checks on Linux, macOS, and Windows. The [reusable Rust workflow](.github/workflows/rust.yml), [toolchain pin](rust-toolchain.toml), [format config](rustfmt.toml), and [dependency policy](deny.toml) are in place for when the first Cargo workspace lands; no placeholder crates are committed ahead of real code.
+The [repository CI workflow](.github/workflows/ci.yml) runs the audits and calls the [Rust workflow](.github/workflows/rust.yml) on PRs and pushes to `main`. Formatting, Clippy (`-D warnings`), and workspace tests run on Linux, macOS, and Windows; cargo-deny checks dependencies on Linux. [Dependabot](.github/dependabot.yml) checks Cargo weekly and groups minor and patch updates.
 
 ## Project docs
 

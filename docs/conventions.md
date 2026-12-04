@@ -23,12 +23,13 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 | Stdlib-only portable Python audits and unit tests | [Docs audit](../scripts/audit-docs.py), [Ledger audit](../scripts/audit-wire-discrepancies.py), [File-size audit](../scripts/audit-file-size.py), [Tests](../scripts/test_audits.py) |
 | Isolated local pre-commit hooks | [Hook configuration](../.pre-commit-config.yaml) |
 | Cross-platform CI with SHA-pinned actions and read-only default permissions | [Repository CI](../.github/workflows/ci.yml) |
-| Callable `fmt`/`clippy`/`test`/`cargo-deny` Rust CI gate | [Reusable Rust workflow](../.github/workflows/rust.yml) |
-| Grouped GitHub Actions maintenance | [Dependabot](../.github/dependabot.yml) |
+| Locked Cargo workspace, Oxidizer `data_privacy` and `ohno`, `unsafe_code = "forbid"` | [Workspace](../Cargo.toml), [lockfile](../Cargo.lock), [wire crate](../crates/azcipher-wire/Cargo.toml) |
+| PR and `main` Rust checks: fmt, Clippy with warnings denied, and tests on Linux/macOS/Windows; cargo-deny on Linux | [Reusable Rust workflow](../.github/workflows/rust.yml) |
+| Weekly grouped Cargo minor/patch updates and monthly grouped GitHub Actions updates | [Dependabot](../.github/dependabot.yml) |
 | Evidence-focused PR checklist and governor extension | [PR template](../.github/PULL_REQUEST_TEMPLATE.md), [Governor](../.github/governor.md) |
 | Keep a Changelog format and SemVer prerelease rules | [Changelog](../CHANGELOG.md) |
 
-"Adopted" means the rules, manifests, workflows, and audits are in place — not that hosted GitHub settings are configured or that any Rust crates have been built yet.
+"Adopted" describes what is in the repository, not the configuration of hosted GitHub settings.
 
 ## Deliberate adaptations
 
@@ -37,13 +38,13 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 - **File-size policy (Gate 4):** Replaces Azuifer's older 800-line cliff with the current family standard (matching Azuniverse): an informational review band at `1,000`–`1,999` lines, a hard ceiling at `>= 2,000` lines, and large-file growth alerts (`scripts/audit-file-size.py`), paired with rule-of-three duplication checks and periodic net-negative-LOC passes.
 - **No committed machine-local Cargo target directory:** Azuifer's `.cargo/config.toml` points to a Windows `D:` path. Azcipher keeps builds and CI portable; contributors on Windows configure drive `D:` worktrees and `CARGO_TARGET_DIR` locally.
 - **Crypto supply-chain guardrails:** Explicitly tracks the `aws-lc-rs` vs. `rsa` (`RUSTSEC-2023-0071`) decision in [ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md) and keeps `deny.toml` free of advisory ignores until the cross-compile spike is completed.
-- **No premature crates, Dockerfiles, or badges:** There are intentionally no placeholder Cargo crates, empty Docker images, fake passing Rust CI jobs, or README status badges before hosted CI and real code exist.
+- **Badge scope:** The README badge tracks the repository checks on pushes to `main`, not a release or a published crate.
 
 ## Pending before `v0.1.0` code or release
 
 1. **Azuniverse `v0.2.0` prerequisite:** Wait for (or pin against) Azuniverse TLS, identity, and SQLite store crates.
-2. **Pre-`v0.1.0` spikes:** Confirm managed-identity acquisition across all five SDKs (.NET, Python, JavaScript, Java, Go), verify exact per-SDK challenge-verification setting names, and confirm `aws-lc-rs` cross-compilation across all release targets.
-3. **First Cargo workspace:** Introduce the five-crate layout (`azcipher-wire`, `azcipher-crypto`, `azcipher-cert`, `azcipher-store`, `azcipher-server`), workspace-inherited `MIT OR Apache-2.0` metadata, `unsafe_code = "forbid"`, `clippy::unwrap_used`/`clippy::expect_used` denies, exact `azuniverse-*` version pins, and `Cargo.lock`. Wire [.github/workflows/rust.yml](../.github/workflows/rust.yml) into PR/`main` CI and add weekly grouped Cargo Dependabot updates.
-4. **Recordings and SDK matrix:** Add sanitized Azure Key Vault recording cassettes via `azuniverse-testkit`, wire replay tests, five-language SDK suites, Bolero fuzzing, coverage, and mutation campaigns.
+2. **Pre-`v0.1.0` verification:** Exercise the [source-verified SDK settings](adr.d/0003-key-vault-auth-and-challenge-verification.md) and local managed-identity path in all five languages; confirm `aws-lc-rs` cross-compilation across all release targets.
+3. **Remaining crates:** Add `azcipher-crypto`, `azcipher-cert`, `azcipher-store`, and `azcipher-server` as their implementations land. Pin `azuniverse-*` dependencies to exact versions.
+4. **Recordings and SDK matrix:** Extend the [wire-type cassette tests](../crates/azcipher-wire/tests/cassettes.rs) with server replay and five-language SDK suites. Bolero fuzzing, coverage, and mutation campaigns are planned.
 5. **Packaging and releases (`v0.4.0`):** Add the Azure Linux distroless `Dockerfile`, Compose files, native six-target release workflow, Cargo SPDX SBOM, `SHA256SUMS`, signed GitHub build provenance, `cargo-binstall` metadata, Homebrew formula, and GitHub setup action (see [Releases](releases.md)).
 6. **Repository hosting:** Enable private vulnerability reporting, protect `main` with required checks, and protect release tags.
