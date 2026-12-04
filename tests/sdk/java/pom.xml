@@ -1,0 +1,57 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>local.azcipher</groupId>
+  <artifactId>sdk-matrix</artifactId>
+  <version>1.0</version>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>com.azure</groupId><artifactId>azure-identity</artifactId><version>1.19.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.azure</groupId><artifactId>azure-security-keyvault-secrets</artifactId><version>4.13.1</version>
+    </dependency>
+    <dependency>
+      <groupId>com.azure</groupId><artifactId>azure-security-keyvault-keys</artifactId><version>4.13.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.azure</groupId><artifactId>azure-security-keyvault-certificates</artifactId><version>4.11.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.13.4</version><scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId><version>3.5.4</version>
+      </plugin>
+      <plugin>
+        <artifactId>maven-dependency-plugin</artifactId><version>3.9.0</version>
+        <executions><execution>
+          <id>resolved-tree</id><phase>generate-test-resources</phase><goals><goal>tree</goal></goals>
+          <configuration><outputFile>${project.build.directory}/dependency-tree.txt</outputFile></configuration>
+        </execution></executions>
+      </plugin>
+      <plugin>
+        <artifactId>maven-antrun-plugin</artifactId><version>3.2.0</version>
+        <executions><execution>
+          <id>verify-dependency-lock</id><phase>process-test-classes</phase><goals><goal>run</goal></goals>
+          <configuration><target>
+            <fail message="Resolved SDK/test dependencies differ from dependency-tree.lock">
+              <condition><not><filesmatch file1="${project.basedir}/dependency-tree.lock"
+                file2="${project.build.directory}/dependency-tree.txt" textfile="true"/></not></condition>
+            </fail>
+          </target></configuration>
+        </execution></executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
