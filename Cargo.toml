@@ -17,28 +17,48 @@ repository = "https://github.com/monk-eee/azcipher"
 publish = false
 
 [workspace.dependencies]
+# Oxidizer runtime, routing and DI for the `azcipher-server` edge only (ADR-0006, ADR-0009).
+anyspawn = { version = "0.12", default-features = false, features = ["arty"] }
+arty = { version = "0.7", default-features = false, features = ["rt"] }
+arty_tokio = "0.3"
 # `prebuilt-nasm` lets Windows builds proceed without a NASM install (ADR-0004 spike).
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm", "ring-io"] }
 azcipher-cert = { path = "crates/azcipher-cert" }
 azcipher-crypto = { path = "crates/azcipher-crypto" }
 azcipher-store = { path = "crates/azcipher-store" }
 azcipher-wire = { path = "crates/azcipher-wire" }
-# Exact published platform pins (ADR-0002, ADR-0010); never git dependencies.
+# Exact published platform pins (ADR-0002, ADR-0009, ADR-0010); never git dependencies.
 azuniverse-clock = { version = "=0.1.0", default-features = false }
+azuniverse-discovery = { version = "=0.1.0", default-features = false }
 azuniverse-faults = { version = "=0.1.0", default-features = false }
+azuniverse-identity = { version = "=0.1.0", default-features = false }
+azuniverse-runtime = { version = "=0.1.0", default-features = false }
 azuniverse-seed = { version = "=0.1.0", default-features = false }
 azuniverse-store = "=0.1.0"
+azuniverse-tls = { version = "=0.1.0", default-features = false }
 base64 = "0.23"
+clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # The safe `Sensitive` wrapper only; the classification proc-macro emits `unsafe` (ADR-0006).
 data_privacy = { version = "0.13", default-features = false }
+fundle = "0.4"
+http-body-util = "0.1"
+http_extensions = { version = "0.16", default-features = false }
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+observed = { version = "0.31", default-features = false }
 ohno = { version = "0.5", default-features = false, features = ["app-err"] }
 p12-keystore = { version = "=0.4.1", default-features = false }
 pem = "=3.0.6"
+rallocator = "0.5"
 rcgen = { version = "=0.14.10", default-features = false }
+routerama = { version = "0.3.2", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Dev-only: a controlled clock samples command timestamps in tests (ADR-0007).
 tick = { version = "0.10", default-features = false }
+# The passive socket/timer reactor behind `arty_tokio`, in `azcipher-server` only (ADR-0006).
+tokio = { version = "1", default-features = false, features = ["net", "rt", "rt-multi-thread", "signal", "sync", "time", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 x509-parser = { version = "=0.18.1", default-features = false }
 
 [workspace.lints.rust]

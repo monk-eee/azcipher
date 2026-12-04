@@ -3,17 +3,19 @@
 //! [`VaultService`] turns one transport-agnostic [`VaultRequest`] into one [`VaultResponse`]:
 //! Bearer challenge, host-based vault routing, `api-version` admission, optional RBAC, and
 //! every secret, key, and certificate operation over a [`VaultStore`]. The thin
-//! `arty` + `routerama` + `fundle` HTTP edge and the `azuniverse-*` CLI, TLS, identity, and
-//! admin plumbing ([ADR-0002], [ADR-0006]) wrap this crate; the offline cassette replay tests
-//! drive the very same entry point.
+//! `arty` + `routerama` + `fundle` HTTP edge ([`edge`]) and the `azcipher` command line
+//! ([`cli`]) wrap this crate with `azuniverse-*` TLS, identity, discovery and admin plumbing
+//! ([ADR-0002], [ADR-0006]); the offline cassette replay tests drive the very same entry point
+//! in-process and over loopback HTTPS.
 //!
 //! Time comes from one shared `azuniverse-clock` [`Clock`] ([ADR-0010]): the edge stamps each
 //! request with [`VaultService::now`], and bounded maintenance passes (purge sweeps and key
 //! rotation) take one sampled instant each. Opt-in fault injection ([`FaultConfig`]) answers
 //! admitted data requests from `azuniverse-faults` rules without touching the store.
 //!
-//! Requests are handled inline. Key generation and certificate issuance are CPU-bound, so the
-//! edge must run [`VaultService::handle`] on `anyspawn`'s blocking pool, not an I/O worker.
+//! Requests are handled inline. Key generation, private-key operations and certificate
+//! issuance are CPU-bound, so the edge runs those requests on `arty`'s blocking pool and the
+//! rest on the connection's `arty` worker.
 //!
 //! Payloads, including private keys, are stored unencrypted ([ADR-0004]). Request and
 //! response `Debug` output never prints headers or bodies.
@@ -25,8 +27,10 @@
 
 mod auth;
 mod certificates;
+pub mod cli;
 mod crypto_ops;
 mod dispatch;
+pub mod edge;
 mod error;
 mod faults;
 mod issuers;
@@ -40,6 +44,7 @@ mod request;
 mod secrets;
 mod seed;
 mod seed_apply;
+pub mod telemetry;
 
 pub use auth::{AuthMode, AuthzMode, BEARER_CHALLENGE, CallerIdentity, KeyVaultRole, UnknownRole};
 pub use azcipher_crypto::VaultSku;
@@ -157,6 +162,11 @@ impl<S: VaultStore> VaultService<S> {
     /// One sample of the shared clock, for stamping a request or a maintenance pass.
     pub fn now(&self) -> UnixMillis {
         UnixMillis::new(self.clock.now_millis())
+    }
+
+    /// The shared clock, for components (token validation, `/status`) that must agree with it.
+    pub fn clock(&self) -> Arc<dyn Clock> {
+        Arc::clone(&self.clock)
     }
 
     /// Registers a rule in one of the two ADR-0010 response profiles; rules match in FIFO

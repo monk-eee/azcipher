@@ -1,0 +1,226 @@
+//! Transport-only proofs for the loopback edge: `arty` thread identity, blocking offload,
+//! signed `--auth jwks` tokens, body bounds and the admin listener.
+
+use crate::support::*;
+use azcipher_server::edge::data::{DataPlane, Dispatch, EdgeMetrics};
+use azcipher_server::edge::identity::{JwksAuth, KEY_VAULT_AUDIENCES};
+use azcipher_server::edge::runtime::{self, RuntimeOptions, Workers};
+use azcipher_server::edge::serve::{Listener, serve};
+use azcipher_server::edge::{Platform, Shutdown};
+use azcipher_server::{
+    AuthMode, AuthzMode, MAX_BODY_BYTES, ServiceConfig, TestClock, VaultRequest, VaultResponse,
+    VaultService,
+};
+use azcipher_store::{MemoryVaultStore, RetentionDays, UnixMillis};
+use azuniverse_identity::{ClientPolicy, IssuerConfig, LocalIssuer, MintRequest, SigningKey};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::net::{SocketAddr, TcpStream};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, SystemTime};
+
+/// Answers every request with the name of the thread that ran the dispatch.
+struct ThreadProbe;
+
+impl Dispatch for ThreadProbe {
+    fn now(&self) -> UnixMillis {
+        UnixMillis::new(0)
+    }
+
+    async fn dispatch(&self, _request: VaultRequest) -> VaultResponse {
+        let thread = std::thread::current();
+        VaultResponse {
+            status: 200,
+            headers: vec![("content-type".to_owned(), "text/plain".to_owned())],
+            body: thread.name().unwrap_or_default().as_bytes().to_vec(),
+        }
+    }
+}
+
+fn get(address: SocketAddr, method: &str, path: &str) -> VaultResponse {
+    let wire = format!(
+        "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+    );
+    parse_response(&exchange(address, None, wire.as_bytes()))
+}
+
+#[test]
+fn requests_run_on_arty_workers_and_heavy_operations_on_the_arty_blocking_pool() {
+    let (bound, address) = mpsc::channel();
+    let shutdown = Shutdown::new();
+    let stop = shutdown.clone();
+    let server = std::thread::spawn(move || {
+        let options = RuntimeOptions {
+            name: "probe",
+            workers: Workers::Exactly(2),
+            monitor: false,
+        };
+        runtime::block_on(options, move || async move {
+            let listener = Listener::bind(SocketAddr::from(([127, 0, 0, 1], 0)), None)
+                .await
+                .unwrap();
+            bound.send(listener.local_addr().unwrap()).unwrap();
+            let plane = DataPlane::new(
+                Arc::new(ThreadProbe),
+                None,
+                Arc::new(EdgeMetrics::default()),
+            );
+            serve(listener, Arc::new(plane), stop).await.unwrap();
+        })
+        .unwrap();
+    });
+    let address = address.recv().unwrap();
+    let name = |response: VaultResponse| String::from_utf8(response.body).unwrap();
+
+    let inline: BTreeSet<String> = (0..6)
+        .map(|_| name(get(address, "GET", "/secrets/s?api-version=7.6")))
+        .collect();
+    assert_eq!(
+        inline.len(),
+        2,
+        "connections spread over both workers: {inline:?}"
+    );
+    for thread in &inline {
+        assert!(thread.starts_with("probe-async-"), "{thread}");
+    }
+    for (method, path) in [
+        ("POST", "/keys/k/create"),
+        ("POST", "/keys/k/0123/sign"),
+        ("POST", "/certificates/c/create"),
+    ] {
+        let thread = name(get(address, method, path));
+        assert!(
+            thread.starts_with("probe-blocking-"),
+            "{method} {path}: {thread}"
+        );
+    }
+
+    shutdown.trigger();
+    server.join().unwrap();
+    assert!(TcpStream::connect(address).is_err(), "the listener closed");
+}
+
+#[test]
+fn key_generation_is_offloaded_and_the_admin_listener_reports_it() {
+    let harness = Harness::new();
+    let reply = harness.send("POST", "/keys/offloaded/create", Some(json!({"kty": "EC"})));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert!(reply.header("x-ms-request-id").is_some());
+    assert_eq!(harness.send("GET", "/keys/offloaded", None).status, 200);
+
+    let admin: SocketAddr = harness.http.as_ref().unwrap().server.admin_url["http://".len()..]
+        .parse()
+        .unwrap();
+    let metrics = String::from_utf8(get(admin, "GET", "/metrics").body).unwrap();
+    assert!(metrics.contains("azcipher_requests_total 2\n"), "{metrics}");
+    assert!(
+        metrics.contains("azcipher_offloaded_requests_total 1\n"),
+        "{metrics}"
+    );
+    assert_eq!(get(admin, "GET", "/readyz").body, b"ready\n");
+    let status: Value = serde_json::from_slice(&get(admin, "GET", "/status").body).unwrap();
+    assert_eq!(status["ready"], true);
+    assert!(
+        status["data_url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://127.0.0.1:")
+    );
+    assert_eq!(get(admin, "GET", "/nothing").status, 404);
+}
+
+#[test]
+fn oversized_bodies_reach_the_service_bounded_and_get_the_recorded_rejection() {
+    let harness = Harness::new();
+    let request = harness
+        .request("PUT", "/secrets/huge")
+        .with_body(vec![b' '; MAX_BODY_BYTES + 4096]);
+    let reply = harness.send_raw(request);
+    assert_eq!(reply.status, 400);
+    assert_eq!(reply.error_code(), Some("BadParameter"));
+    assert_eq!(harness.send("GET", "/secrets/huge", None).status, 404);
+}
+
+fn mint(issuer: &LocalIssuer, audience: &str, roles: &[&str]) -> String {
+    let token = issuer
+        .mint(&MintRequest {
+            audience: audience.to_owned(),
+            object_id: "00000000-0000-0000-0000-0000000000bb".to_owned(),
+            app_id: None,
+            roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+            extra: serde_json::Map::new(),
+        })
+        .unwrap();
+    format!("Bearer {}", token.access_token)
+}
+
+#[test]
+fn jwks_mode_accepts_only_signed_tokens_and_rbac_uses_their_verified_roles() {
+    let clock = TestClock::frozen(SystemTime::now());
+    let (key, _) = SigningKey::generate().unwrap();
+    let issuer = LocalIssuer::new(
+        key,
+        IssuerConfig {
+            base_url: "http://127.0.0.1:10011".to_owned(),
+            tenant: "00000000-0000-0000-0000-000000000000".to_owned(),
+            token_ttl: Duration::from_secs(3600),
+            clients: ClientPolicy::AnyClient,
+            managed_identity: None,
+        },
+        Arc::new(clock.clone()),
+    );
+    let jwks = JwksAuth::new(
+        issuer.jwks().to_string().as_bytes(),
+        vec![issuer.issuer()],
+        Arc::new(clock.clone()),
+    )
+    .unwrap();
+    let service = VaultService::new(
+        MemoryVaultStore::new(RetentionDays::new(7).unwrap()),
+        ServiceConfig {
+            auth: AuthMode::Jwks,
+            authz: AuthzMode::Roles,
+            ..ServiceConfig::default()
+        },
+    )
+    .unwrap()
+    .with_clock(Arc::new(clock));
+    let mut harness = Harness::new();
+    harness.http = Some(HttpDriver::start_with(
+        Platform::assemble(Arc::new(service), Some(Arc::new(jwks))),
+        None,
+        None,
+    ));
+
+    harness.authorization = None;
+    let challenge = harness.send("GET", "/secrets", None);
+    assert_eq!(challenge.status, 401);
+    assert!(
+        challenge
+            .header("www-authenticate")
+            .unwrap()
+            .starts_with("Bearer authorization=")
+    );
+
+    let officer = ["Key Vault Secrets Officer"];
+    harness.authorization = Some(mint(&issuer, KEY_VAULT_AUDIENCES[0], &officer));
+    let written = harness.send("PUT", "/secrets/signed", Some(json!({"value": "v"})));
+    assert_eq!(written.status, 200, "{}", written.body);
+
+    let user = ["Key Vault Secrets User"];
+    harness.authorization = Some(mint(&issuer, KEY_VAULT_AUDIENCES[0], &user));
+    let denied = harness.send("PUT", "/secrets/signed", Some(json!({"value": "w"})));
+    assert_eq!(denied.status, 403);
+    assert_eq!(
+        denied.body.pointer("/error/innererror/code"),
+        Some(&json!("ForbiddenByRbac"))
+    );
+    assert_eq!(harness.send("GET", "/secrets/signed", None).status, 200);
+
+    // A structurally valid but unsigned token passes `--auth basic`, never `--auth jwks`.
+    let admin = ["Key Vault Administrator"];
+    harness.authorization = Some(bearer(&json!({"roles": admin})));
+    assert_eq!(harness.send("GET", "/secrets", None).status, 401);
+    harness.authorization = Some(mint(&issuer, "https://storage.azure.com", &admin));
+    assert_eq!(harness.send("GET", "/secrets", None).status, 401);
+}

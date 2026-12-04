@@ -62,13 +62,16 @@ fn jwks_mode_trusts_only_edge_verified_identities_and_off_mode_never_challenges(
         ..ServiceConfig::default()
     });
     assert_eq!(jwks.send("GET", "/secrets", None).status, 401);
-    let verified = jwks
-        .request("GET", "/secrets")
-        .with_caller(CallerIdentity::with_roles(
-            None,
-            [KeyVaultRole::SecretsUser],
-        ));
-    assert_eq!(jwks.send_raw(verified).status, 200);
+    // An edge-verified caller cannot cross a socket; `http_replay` signs real tokens instead.
+    if !crate::HTTP_DRIVER {
+        let verified = jwks
+            .request("GET", "/secrets")
+            .with_caller(CallerIdentity::with_roles(
+                None,
+                [KeyVaultRole::SecretsUser],
+            ));
+        assert_eq!(jwks.send_raw(verified).status, 200);
+    }
 
     let mut off = Harness::with(ServiceConfig {
         auth: AuthMode::Off,

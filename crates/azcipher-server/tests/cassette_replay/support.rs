@@ -1,5 +1,12 @@
 //! Replay harness: a frozen-clock service, request helpers, and cassette expectations.
+//!
+//! Two drivers share every scenario (ADR-0009). With `crate::HTTP_DRIVER` off, requests go
+//! straight to `VaultService::handle`. With it on, each harness also starts the real `arty`
+//! edge over loopback HTTPS around the same service, and every request is serialized onto a
+//! socket and every response parsed back from HTTP.
 
+use azcipher_server::edge::runtime::{RuntimeOptions, Workers};
+use azcipher_server::edge::{BackgroundServer, EdgeConfig, Platform};
 use azcipher_server::{ServiceConfig, TestClock, VaultRequest, VaultResponse, VaultService};
 use azcipher_store::{MemoryVaultStore, RetentionDays, UnixMillis};
 use azcipher_wire::{Base64, Base64Url};
@@ -7,11 +14,14 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, UNIX_EPOCH};
 use tick::ClockControl;
+use tokio_rustls::rustls;
 
 pub const HOST: &str = "127.0.0.1:10020";
 pub const BASE: &str = "https://127.0.0.1:10020";
@@ -43,11 +53,13 @@ pub fn bearer(claims: &Value) -> String {
 }
 
 pub struct Harness {
-    pub service: VaultService<MemoryVaultStore>,
+    pub service: Arc<VaultService<MemoryVaultStore>>,
     control: ClockControl,
     /// The shared platform clock the service samples, running on `control`'s time.
     pub clock: TestClock,
     pub authorization: Option<String>,
+    /// The loopback edge, under the HTTP driver.
+    pub http: Option<HttpDriver>,
 }
 
 impl Harness {
@@ -60,15 +72,20 @@ impl Harness {
         let store = MemoryVaultStore::new(RetentionDays::new(7).unwrap());
         let control = ClockControl::new_at(UNIX_EPOCH + Duration::from_millis(T0 as u64));
         let clock = TestClock::controlled(&control);
-        Self {
-            service: VaultService::new(store, config)
+        let service = Arc::new(
+            VaultService::new(store, config)
                 .unwrap()
                 .with_clock(Arc::new(clock.clone())),
+        );
+        let http = crate::HTTP_DRIVER.then(|| HttpDriver::start(Arc::clone(&service)));
+        Self {
+            service,
             control,
             clock,
             authorization: Some(bearer(
                 &json!({"oid": "00000000-0000-0000-0000-0000000000aa"}),
             )),
+            http,
         }
     }
 
@@ -110,7 +127,172 @@ impl Harness {
     }
 
     pub fn send_raw(&self, request: VaultRequest) -> Reply {
-        Reply::from(block_on(self.service.handle(request)))
+        match &self.http {
+            Some(http) => Reply::from(http.send(&request)),
+            None => Reply::from(block_on(self.service.handle(request))),
+        }
+    }
+}
+
+/// A self-signed loopback identity shared by every HTTP-driver harness in the process.
+fn tls_identity() -> &'static (rustls::ServerConfig, Arc<rustls::ClientConfig>) {
+    static IDENTITY: OnceLock<(rustls::ServerConfig, Arc<rustls::ClientConfig>)> = OnceLock::new();
+    IDENTITY.get_or_init(|| {
+        let names = vec!["localhost".to_owned(), "127.0.0.1".to_owned()];
+        let certified = rcgen::generate_simple_self_signed(names).unwrap();
+        let (cert, key) = (certified.cert.pem(), certified.signing_key.serialize_pem());
+        let server = azuniverse_tls::Identity::from_pem(cert.as_bytes(), key.as_bytes())
+            .unwrap()
+            .server_config()
+            .unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(certified.cert.der().clone()).unwrap();
+        #[allow(
+            deprecated,
+            reason = "the edge's azuniverse-tls identity uses the same ring provider"
+        )]
+        let provider = rustls::crypto::ring::default_provider();
+        let client = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        (server, Arc::new(client))
+    })
+}
+
+/// The real `arty` edge over loopback HTTPS, and a minimal blocking HTTP/1.1 client.
+pub struct HttpDriver {
+    #[allow(dead_code, reason = "read by http_replay's edge proofs only")]
+    pub server: BackgroundServer,
+    address: SocketAddr,
+    tls: Option<Arc<rustls::ClientConfig>>,
+}
+
+impl HttpDriver {
+    pub fn start(service: Arc<VaultService<MemoryVaultStore>>) -> Self {
+        let (server_tls, client_tls) = tls_identity();
+        Self::start_with(
+            Platform::assemble(service, None),
+            Some(server_tls.clone()),
+            Some(Arc::clone(client_tls)),
+        )
+    }
+
+    pub fn start_with(
+        platform: Platform,
+        server_tls: Option<rustls::ServerConfig>,
+        client_tls: Option<Arc<rustls::ClientConfig>>,
+    ) -> Self {
+        let options = RuntimeOptions {
+            name: "replay",
+            workers: Workers::Exactly(2),
+            monitor: false,
+        };
+        let config = EdgeConfig {
+            data: Some(SocketAddr::from(([127, 0, 0, 1], 0))),
+            admin: Some(SocketAddr::from(([127, 0, 0, 1], 0))),
+            tls: server_tls,
+            ..EdgeConfig::default()
+        };
+        let server = BackgroundServer::start(options, platform, config).unwrap();
+        let address = server
+            .data_url
+            .rsplit("//")
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        Self {
+            server,
+            address,
+            tls: client_tls,
+        }
+    }
+
+    /// Sends `request` verbatim (method, `Host`, target, headers, body) on a new connection.
+    /// An edge-verified caller cannot cross a socket; use a signed token instead.
+    pub fn send(&self, request: &VaultRequest) -> VaultResponse {
+        assert!(
+            request.caller.is_none(),
+            "the HTTP driver cannot carry an edge-verified identity"
+        );
+        let mut head = format!(
+            "{} {} HTTP/1.1\r\nhost: {}\r\nconnection: close\r\ncontent-length: {}\r\n",
+            request.method,
+            request.path_and_query,
+            request.host,
+            request.body.len()
+        );
+        for (name, value) in &request.headers {
+            head.push_str(&format!("{name}: {value}\r\n"));
+        }
+        head.push_str("\r\n");
+        let mut wire = head.into_bytes();
+        wire.extend_from_slice(&request.body);
+        let raw = exchange(self.address, self.tls.as_ref(), &wire);
+        parse_response(&raw)
+    }
+}
+
+/// One request/response exchange over plain TCP or TLS, reading until the server closes.
+pub fn exchange(
+    address: SocketAddr,
+    tls: Option<&Arc<rustls::ClientConfig>>,
+    wire: &[u8],
+) -> Vec<u8> {
+    let mut tcp = TcpStream::connect(address).unwrap();
+    tcp.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+    let mut raw = Vec::new();
+    match tls {
+        Some(config) => {
+            let name = rustls::pki_types::ServerName::IpAddress(address.ip().into());
+            let connection = rustls::ClientConnection::new(Arc::clone(config), name).unwrap();
+            let mut stream = rustls::StreamOwned::new(connection, tcp);
+            stream.write_all(wire).unwrap();
+            // A peer that closes without `close_notify` still delivered a complete response.
+            if let Err(error) = stream.read_to_end(&mut raw) {
+                assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof, "{error}");
+            }
+        }
+        None => {
+            tcp.write_all(wire).unwrap();
+            tcp.read_to_end(&mut raw).unwrap();
+        }
+    }
+    raw
+}
+
+/// Parses an HTTP/1.1 response with a `content-length` body.
+pub fn parse_response(raw: &[u8]) -> VaultResponse {
+    let split = raw
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap_or_else(|| panic!("no header terminator in {:?}", String::from_utf8_lossy(raw)));
+    let head = std::str::from_utf8(&raw[..split]).unwrap();
+    let mut lines = head.split("\r\n");
+    let status = lines
+        .next()
+        .unwrap()
+        .split(' ')
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    let headers: Vec<(String, String)> = lines
+        .map(|line| {
+            let (name, value) = line.split_once(':').unwrap();
+            (name.trim().to_ascii_lowercase(), value.trim().to_owned())
+        })
+        .collect();
+    let mut body = raw[split + 4..].to_vec();
+    if let Some((_, length)) = headers.iter().find(|(name, _)| name == "content-length") {
+        body.truncate(length.parse().unwrap());
+    }
+    VaultResponse {
+        status,
+        headers,
+        body,
     }
 }
 

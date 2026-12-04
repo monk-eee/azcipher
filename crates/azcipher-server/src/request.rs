@@ -1,6 +1,6 @@
 //! Transport-agnostic request and response types.
 //!
-//! The future `routerama` handlers and the offline replay tests build the same
+//! The HTTP edge ([`crate::edge::data`]) and the offline replay tests build the same
 //! [`VaultRequest`] and read the same [`VaultResponse`], so both exercise one code path.
 
 use crate::auth::CallerIdentity;
