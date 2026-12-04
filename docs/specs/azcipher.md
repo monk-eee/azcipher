@@ -241,20 +241,20 @@ By default Azcipher serves a single vault at `https://127.0.0.1:10020`. Named va
 
 Current Key Vault SDKs check that the challenge `resource` matches the vault host domain. On `localhost` or `*.vault.localhost`, clients must disable challenge resource verification:
 
-| SDK | Expected setting (confirmed during the `v0.1.0` SDK spike) |
+| SDK | Source-verified localhost override |
 | --- | --- |
-| .NET | `new SecretClientOptions { DisableChallengeResourceVerification = true }` |
-| Python | `SecretClient(..., verify_challenge_resource=False)` |
-| JavaScript | `{ disableChallengeResourceVerification: true }` |
-| Java | `.disableChallengeResourceVerification()` on the builder |
-| Go | `&azsecrets.ClientOptions{DisableChallengeResourceVerification: true}` |
+| .NET | `DisableChallengeResourceVerification = true` on `SecretClientOptions`, `KeyClientOptions`, `CryptographyClientOptions`, or `CertificateClientOptions` |
+| Python | `verify_challenge_resource=False` as a constructor keyword for `SecretClient`, `KeyClient`, `CryptographyClient`, or `CertificateClient` |
+| JavaScript | `{ disableChallengeResourceVerification: true }` as the options argument to `new SecretClient`, `KeyClient`, `CryptographyClient` (remote), or `CertificateClient` |
+| Java | `.disableChallengeResourceVerification()` on `SecretClientBuilder`, `KeyClientBuilder`, `CryptographyClientBuilder`, or `CertificateClientBuilder` |
+| Go | `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions` (including crypto), or `azcertificates.ClientOptions` |
 
-The same setting applies to `KeyClient`, `CryptographyClient`, and `CertificateClient`. As an opt-in alternative (never the default because it requires hosts-file edits and elevated rights), users can map `<name>.vault.azure.net` to `127.0.0.1`, trust the local CA, and pass `--advertise-host <name>.vault.azure.net`.
+See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for pinned sources. The `v0.1.0` end-to-end tests against `azcipher-server` are pending. As an opt-in alternative to the challenge override, the planned hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` with a trusted local CA and `--advertise-host <name>.vault.azure.net`.
 
 ### Token validation and optional RBAC
 
-- `--auth basic` (default): accepts any structurally well-formed JWT (including tokens from `az login` via `DefaultAzureCredential`). Tokens are never logged or stored.
-- `--auth jwks`: validates tokens signed by the configured JWKS endpoint, including Azuniverse's local managed-identity endpoint (`IDENTITY_ENDPOINT` / `IDENTITY_HEADER` from `azuniverse env`). A pre-`v0.1.0` spike confirms managed-identity token acquisition across all five SDKs.
+- `--auth basic` (default): accepts any structurally well-formed JWT. Use synthetic test tokens, not developer login credentials. Tokens must never be logged or stored.
+- `--auth jwks`: verifies locally issued tokens against signing keys from the configured JWKS endpoint. For managed identity, the SDK obtains the token separately via the App Service-style `IDENTITY_ENDPOINT` / `IDENTITY_HEADER` pair from `azuniverse env`. [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) records upstream support; actual token acquisition and acceptance by the server remain untested.
 - `--auth off`: disables token validation for local debugging.
 - `--authz roles` (off by default, `v0.4.0`): enforces minimal RBAC from token `roles` claims or `[[rbac]]` seed entries and returns `403` (`Forbidden` / `ForbiddenByRbac` per recordings). Access policies are not emulated.
 
