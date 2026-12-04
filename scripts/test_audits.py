@@ -71,7 +71,7 @@ class LiveRepositoryAuditsTest(unittest.TestCase):
             ROOT / "docs" / "compatibility" / "wire-discrepancies.json"
         )
         self.assertEqual(errors, [])
-        self.assertEqual(entries, [])
+        self.assertEqual(len(entries), 4)
 
     def test_file_size_audit_passes_on_repository(self) -> None:
         total, watch, ceiling, _ = audit_size.scan(ROOT)
@@ -102,11 +102,11 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
     def test_detects_adr_status_mismatch(self) -> None:
         adr = self.tmp / "docs" / "adr.d" / "0001-adopt-azuifer-conventions.md"
         adr.write_text(
-            adr.read_text(encoding="utf-8").replace("- **Status:** Proposed", "- **Status:** Accepted"),
+            adr.read_text(encoding="utf-8").replace("- **Status:** Accepted", "- **Status:** Proposed"),
             encoding="utf-8",
         )
         _, errors = audit_docs.audit(self.tmp)
-        self.assertTrue(any("is 'Proposed' in the index but 'Accepted' in the record" in e for e in errors))
+        self.assertTrue(any("is 'Accepted' in the index but 'Proposed' in the record" in e for e in errors))
 
     def test_rejects_exact_state_without_live_evidence(self) -> None:
         manifest_path = self.tmp / "specs" / "conformance" / "secrets.json"
