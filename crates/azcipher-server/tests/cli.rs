@@ -1,0 +1,449 @@
+//! Drives the built `azcipher` binary: `doctor`, `conformance export`, `env`, `reset`, serve
+//! refusals, and `serve` readiness, health and data-plane answers over HTTP and HTTPS.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test helpers in this test-only crate should fail loudly"
+)]
+
+use serde_json::Value;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Output, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio_rustls::rustls;
+
+const BIN: &str = env!("CARGO_BIN_EXE_azcipher");
+
+fn azcipher(args: &[&str]) -> Output {
+    Command::new(BIN).args(args).output().unwrap()
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8(output.stderr.clone()).unwrap()
+}
+
+/// A fresh directory under Cargo's per-target temporary directory.
+fn scratch(name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("azcipher-cli-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).unwrap();
+    path
+}
+
+#[test]
+fn doctor_repeats_the_storage_warning_and_flags_shared_locations() {
+    let shared = std::env::temp_dir().join(format!("azcipher-doctor-{}", std::process::id()));
+    let output = azcipher(&["doctor", "--location", shared.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("WARNING: Azcipher stores secret values and private keys unencrypted"),
+        "{text}"
+    );
+    assert!(text.contains("is shared or world-readable"), "{text}");
+    assert!(text.contains("data plane: 127.0.0.1:10020"), "{text}");
+}
+
+#[test]
+fn conformance_export_renders_json_and_markdown_and_rejects_unverified_exact() {
+    let json = azcipher(&["conformance", "export", "--format", "json"]);
+    assert!(json.status.success(), "{}", stderr(&json));
+    let document: Value = serde_json::from_str(&stdout(&json)).unwrap();
+    let services: Vec<&str> = document["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|service| service["service"].as_str().unwrap())
+        .collect();
+    assert_eq!(services, ["certificates", "keys", "secrets"]);
+
+    let markdown = azcipher(&["conformance", "export", "--format", "markdown"]);
+    assert!(markdown.status.success());
+    assert!(stdout(&markdown).starts_with("# Azcipher conformance\n"));
+
+    let manifests = scratch("manifests");
+    std::fs::write(
+        manifests.join("secrets.json"),
+        r#"{"service":"secrets","api_version":"2025-07-01",
+            "live_azure_evidence":{"cassettes":4,"matched_exchanges":0,
+                                   "target_exchanges":44,"wire_discrepancies":0},
+            "operations":[{"name":"Get Secret","state":"exact"}]}"#,
+    )
+    .unwrap();
+    let rejected = azcipher(&[
+        "conformance",
+        "export",
+        "--manifests",
+        manifests.to_str().unwrap(),
+    ]);
+    assert!(!rejected.status.success());
+    assert!(
+        stderr(&rejected).contains("rated exact without matched live Azure exchanges"),
+        "{}",
+        stderr(&rejected)
+    );
+    assert!(stdout(&rejected).is_empty());
+}
+
+#[test]
+fn env_prints_the_vault_url_ca_trust_and_challenge_override_hints() {
+    let location = scratch("env");
+    let bash = azcipher(&["env", "--location", location.to_str().unwrap()]);
+    assert!(bash.status.success(), "{}", stderr(&bash));
+    let text = stdout(&bash);
+    assert!(
+        text.contains("export AZURE_KEYVAULT_URL='https://127.0.0.1:10020/'"),
+        "{text}"
+    );
+    assert!(
+        text.contains("export AZCIPHER_CONNECTION_STRING='VaultUri=https://127.0.0.1:10020/'"),
+        "{text}"
+    );
+    assert!(text.contains("# No local CA yet"), "{text}");
+    assert!(text.contains("verify_challenge_resource=False"), "{text}");
+
+    std::fs::write(location.join("azcipher-ca.pem"), "public certificate").unwrap();
+    let powershell = azcipher(&[
+        "env",
+        "--shell",
+        "powershell",
+        "--port",
+        "10029",
+        "--location",
+        location.to_str().unwrap(),
+    ]);
+    let text = stdout(&powershell);
+    assert!(
+        text.contains("$env:AZURE_KEYVAULT_URL = 'https://127.0.0.1:10029/'"),
+        "{text}"
+    );
+    for variable in ["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS"] {
+        assert!(text.contains(&format!("$env:{variable} = '")), "{text}");
+    }
+    assert!(
+        text.contains("DisableChallengeResourceVerification"),
+        "{text}"
+    );
+}
+
+#[test]
+fn reset_requires_confirmation_and_removes_only_the_store_files() {
+    let location = scratch("reset");
+    for name in ["azcipher.sqlite3", "azcipher.sqlite3-wal", "keep.txt"] {
+        std::fs::write(location.join(name), "x").unwrap();
+    }
+    let unconfirmed = azcipher(&["reset", "--location", location.to_str().unwrap()]);
+    assert_eq!(unconfirmed.status.code(), Some(2));
+    assert!(location.join("azcipher.sqlite3").exists());
+
+    let confirmed = azcipher(&["reset", "--yes", "--location", location.to_str().unwrap()]);
+    assert!(confirmed.status.success());
+    assert!(stdout(&confirmed).contains("removed 2 store file(s)"));
+    assert!(!location.join("azcipher.sqlite3").exists());
+    assert!(location.join("keep.txt").exists());
+}
+
+#[test]
+fn serve_refuses_unsafe_or_unsupported_configurations() {
+    for (args, message) in [
+        (&["serve", "--in-memory"][..], "choose HTTPS"),
+        (
+            &["serve", "--in-memory", "--insecure-http", "--tls-generate"],
+            "conflicts",
+        ),
+        (
+            &[
+                "serve",
+                "--in-memory",
+                "--insecure-http",
+                "--auth",
+                "off",
+                "--fault-injection",
+                "--bind",
+                "0.0.0.0",
+            ],
+            "--fault-injection requires loopback",
+        ),
+        (
+            &[
+                "serve",
+                "--in-memory",
+                "--insecure-http",
+                "--bind",
+                "0.0.0.0",
+            ],
+            "do not verify token signatures and require a loopback",
+        ),
+        (
+            &[
+                "serve",
+                "--in-memory",
+                "--insecure-http",
+                "--auth",
+                "off",
+                "--bind",
+                "0.0.0.0",
+            ],
+            "do not verify token signatures and require a loopback",
+        ),
+        (
+            &[
+                "serve",
+                "--in-memory",
+                "--insecure-http",
+                "--purge-protection",
+            ],
+            "--purge-protection is not implemented",
+        ),
+        (
+            &["serve", "--insecure-http", "--location", "unused"],
+            "pass --in-memory",
+        ),
+        (
+            &["serve", "--in-memory", "--insecure-http", "--auth", "jwks"],
+            "--auth jwks requires --jwks-file",
+        ),
+    ] {
+        let output = azcipher(args);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(
+            stderr(&output).contains(message),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+/// A running `azcipher serve` that stops when its standard input closes.
+struct Server {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    data: SocketAddr,
+    admin_url: String,
+    stderr: std::thread::JoinHandle<String>,
+}
+
+impl Server {
+    fn start(extra: &[&str]) -> Self {
+        let mut child = Command::new(BIN)
+            .args([
+                "serve",
+                "--in-memory",
+                "--port",
+                "0",
+                "--admin-port",
+                "0",
+                "--shutdown-on-stdin-eof",
+                "--log-format",
+                "text",
+            ])
+            .args(extra)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take();
+        let mut errors = child.stderr.take().unwrap();
+        let stderr = std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = errors.read_to_string(&mut text);
+            text
+        });
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut url = |prefix: &str| {
+            let line = lines.next().unwrap().unwrap();
+            line.strip_prefix(prefix)
+                .unwrap_or_else(|| panic!("unexpected line {line}"))
+                .to_owned()
+        };
+        let data_url = url("azcipher data plane: ");
+        let admin_url = url("azcipher admin: ");
+        let data = data_url.rsplit("//").next().unwrap().parse().unwrap();
+        Self {
+            child,
+            stdin,
+            data,
+            admin_url,
+            stderr,
+        }
+    }
+
+    /// Closes standard input and returns the exit success and standard error.
+    fn stop(mut self) -> (bool, String) {
+        drop(self.stdin.take());
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return (status.success(), self.stderr.join().unwrap());
+            }
+            assert!(Instant::now() < deadline, "serve did not stop on stdin EOF");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+fn request(address: SocketAddr, tls: Option<Arc<rustls::ClientConfig>>, wire: &str) -> String {
+    let mut tcp = TcpStream::connect(address).unwrap();
+    tcp.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let mut raw = Vec::new();
+    match tls {
+        Some(config) => {
+            let name = rustls::pki_types::ServerName::IpAddress(address.ip().into());
+            let connection = rustls::ClientConnection::new(config, name).unwrap();
+            let mut stream = rustls::StreamOwned::new(connection, tcp);
+            stream.write_all(wire.as_bytes()).unwrap();
+            if let Err(error) = stream.read_to_end(&mut raw) {
+                assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof, "{error}");
+            }
+        }
+        None => {
+            tcp.write_all(wire.as_bytes()).unwrap();
+            tcp.read_to_end(&mut raw).unwrap();
+        }
+    }
+    String::from_utf8(raw).unwrap()
+}
+
+/// An unsigned synthetic token `--auth basic` accepts.
+const TOKEN: &str = "Bearer eyJhbGciOiJSUzI1NiJ9.eyJvaWQiOiJ4In0.c2ln";
+
+#[test]
+fn serve_over_http_answers_health_status_and_the_data_plane_then_stops_on_stdin_eof() {
+    let seed = scratch("seed").join("azcipher.toml");
+    std::fs::write(
+        &seed,
+        "[vault]\nname = \"default\"\n\n[[secrets]]\nname = \"seeded\"\nvalue = \"seed-only-value\"\n\n\
+         [[keys]]\nname = \"seeded-key\"\nkty = \"EC\"\ncurve = \"P-256\"\n",
+    )
+    .unwrap();
+    let server = Server::start(&[
+        "--insecure-http",
+        "--vault",
+        "team-a",
+        "--seed",
+        seed.to_str().unwrap(),
+    ]);
+    let admin_url = server.admin_url.clone();
+    let admin = ["--admin-url", admin_url.as_str()];
+    let ready = azcipher(&[&["status", "--ready"][..], &admin].concat());
+    assert!(ready.status.success(), "{}", stderr(&ready));
+    let status = azcipher(&[&["status", "--json"][..], &admin].concat());
+    let status: Value = serde_json::from_str(&stdout(&status)).unwrap();
+    assert_eq!(status["ready"], true);
+    assert_eq!(status["encrypted_at_rest"], false);
+    assert_eq!(status["vaults"], serde_json::json!(["default", "team-a"]));
+    let summary = stdout(&azcipher(&[&["status"][..], &admin].concat()));
+    assert!(summary.contains(": ready, up "), "{summary}");
+
+    let challenge = request(
+        server.data,
+        None,
+        "GET /secrets?api-version=7.6 HTTP/1.1\r\nhost: 127.0.0.1:10020\r\nconnection: close\r\n\r\n",
+    );
+    assert!(challenge.starts_with("HTTP/1.1 401"), "{challenge}");
+    assert!(
+        challenge.contains("www-authenticate: Bearer authorization="),
+        "{challenge}"
+    );
+    assert!(challenge.contains("x-ms-request-id: "), "{challenge}");
+
+    let body = r#"{"value":"from-the-binary"}"#;
+    let set = request(
+        server.data,
+        None,
+        &format!(
+            "PUT /secrets/cli?api-version=7.6 HTTP/1.1\r\nhost: team-a.vault.localhost:10020\r\n\
+             authorization: {TOKEN}\r\ncontent-type: application/json\r\n\
+             content-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        ),
+    );
+    assert!(set.starts_with("HTTP/1.1 200"), "{set}");
+    assert!(
+        set.contains("\"id\":\"https://team-a.vault.localhost:10020/secrets/cli/"),
+        "{set}"
+    );
+
+    let rng = request(
+        server.data,
+        None,
+        &format!(
+            "POST /rng?api-version=7.6 HTTP/1.1\r\nhost: 127.0.0.1:10020\r\nauthorization: {TOKEN}\r\n\
+             content-length: 0\r\nconnection: close\r\n\r\n"
+        ),
+    );
+    assert!(rng.starts_with("HTTP/1.1 404"), "{rng}");
+    assert!(rng.contains("content-type: text/html"), "{rng}");
+
+    let seeded = request(
+        server.data,
+        None,
+        &format!(
+            "GET /secrets/seeded?api-version=7.6 HTTP/1.1\r\nhost: 127.0.0.1:10020\r\n\
+             authorization: {TOKEN}\r\nconnection: close\r\n\r\n"
+        ),
+    );
+    assert!(seeded.starts_with("HTTP/1.1 200"), "{seeded}");
+    assert!(seeded.contains("\"value\":\"seed-only-value\""), "{seeded}");
+
+    let (success, log) = server.stop();
+    assert!(success, "{log}");
+    assert!(log.contains("WARN azcipher.storage.unencrypted"), "{log}");
+    assert!(log.contains("seed applied created=2 unchanged=0"), "{log}");
+    for secret in ["from-the-binary", "seed-only-value", "c2ln"] {
+        assert!(!log.contains(secret), "{log}");
+    }
+    assert!(
+        !azcipher(&[&["status", "--ready"][..], &admin].concat())
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn serve_with_tls_generate_exports_the_local_ca_and_answers_https() {
+    let location = scratch("tls");
+    let server = Server::start(&["--tls-generate", "--location", location.to_str().unwrap()]);
+    let ca = std::fs::read(location.join("azcipher-ca.pem")).unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    for certificate in rustls::pki_types::pem::PemObject::pem_slice_iter(&ca) {
+        let certificate: rustls::pki_types::CertificateDer<'static> = certificate.unwrap();
+        roots.add(certificate).unwrap();
+    }
+    #[allow(
+        deprecated,
+        reason = "the server's azuniverse-tls identity uses the same ring provider"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    let client = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let challenge = request(
+        server.data,
+        Some(Arc::new(client)),
+        "GET /keys?api-version=2025-07-01 HTTP/1.1\r\nhost: 127.0.0.1:10020\r\nconnection: close\r\n\r\n",
+    );
+    assert!(challenge.starts_with("HTTP/1.1 401"), "{challenge}");
+
+    let env = stdout(&azcipher(&[
+        "env",
+        "--location",
+        location.to_str().unwrap(),
+    ]));
+    assert!(env.contains("export SSL_CERT_FILE='"), "{env}");
+    let (success, log) = server.stop();
+    assert!(success, "{log}");
+    assert!(log.contains("azcipher.tls.ca"), "{log}");
+}

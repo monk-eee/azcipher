@@ -14,6 +14,10 @@
     reason = "test helpers in this test-only crate should fail loudly"
 )]
 
+/// This driver calls `VaultService::handle` directly; `http_replay` runs the same scenarios
+/// over loopback HTTPS.
+pub const HTTP_DRIVER: bool = false;
+
 #[path = "cassette_replay/support.rs"]
 mod support;
 
