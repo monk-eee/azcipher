@@ -11,8 +11,8 @@ mod common;
 
 use azcipher_crypto::{VaultKey, VaultSku, default_key_ops};
 use azcipher_wire::{
-    Base64Url, ErrorCode, InnerErrorCode, KeyCurve, KeyOperation, KeySignParameters, KeyType,
-    KeyVerifyParameters,
+    Base64Url, EncryptionAlgorithm, ErrorCode, InnerErrorCode, KeyCurve, KeyOperation,
+    KeyOperationParameters, KeySignParameters, KeyType, KeyVerifyParameters, Secret,
 };
 use common::{KID, create, ec, import, private_jwk, rejection, rsa};
 use serde_json::json;
@@ -25,7 +25,14 @@ fn generate(
 }
 
 fn signs_for(signer: &VaultKey, verifier: &VaultKey, alg: &str) -> bool {
-    let digest = vec![9; if alg == "ES384" { 48 } else { 32 }];
+    let digest = vec![
+        9;
+        match alg {
+            "ES384" => 48,
+            "ES512" => 64,
+            _ => 32,
+        }
+    ];
     let signature = signer
         .sign(
             KID,
@@ -52,6 +59,97 @@ fn json_keys(value: &serde_json::Value) -> Vec<&str> {
         .collect();
     keys.sort_unstable();
     keys
+}
+
+fn stored_round_trip(key: &VaultKey, alg: &str) -> VaultKey {
+    let ops = vec![KeyOperation::Sign];
+    let jwk = key.private_jwk(ops.clone()).unwrap();
+    assert_eq!(jwk.kid, None);
+    assert_eq!(jwk.kty, key.key_type());
+    assert_eq!(jwk.key_ops.as_ref(), Some(&ops));
+    let debug = format!("{jwk:?}");
+    for member in [&jwk.d, &jwk.p, &jwk.q, &jwk.dp, &jwk.dq, &jwk.qi]
+        .into_iter()
+        .flatten()
+    {
+        assert!(!debug.contains(&member.expose().encode()));
+        assert!(!debug.contains(&format!("{:?}", member.expose().as_bytes())));
+        if jwk.kty.is_rsa() {
+            assert!(member.expose().as_bytes().first().is_some_and(|&b| b != 0));
+        }
+    }
+    if let Some(x) = &jwk.x {
+        assert_eq!(
+            jwk.d.as_ref().unwrap().expose().as_bytes().len(),
+            x.as_bytes().len()
+        );
+    }
+    let stored = serde_json::to_vec(&jwk).unwrap();
+    let loaded = VaultKey::from_stored_jwk(&serde_json::from_slice(&stored).unwrap()).unwrap();
+    assert_eq!(
+        key.public_jwk(KID, ops.clone()),
+        loaded.public_jwk(KID, ops)
+    );
+    assert!(signs_for(key, &loaded, alg));
+    assert!(signs_for(&loaded, key, alg));
+    loaded
+}
+
+#[test]
+fn stored_rsa_keys_interoperate_at_every_size_and_tier() {
+    for kty in ["RSA", "RSA-HSM"] {
+        for bits in [2048, 3072, 4096] {
+            let key = generate(json!({"kty": kty, "key_size": bits}), VaultSku::Premium).unwrap();
+            let loaded = stored_round_trip(&key, "PS256");
+            let plaintext = KeyOperationParameters {
+                alg: EncryptionAlgorithm::RsaOaep256,
+                value: Secret::new(Base64Url::new(b"round trip".to_vec())),
+            };
+            for (sender, recipient) in [(&key, &loaded), (&loaded, &key)] {
+                let ciphertext = KeyOperationParameters {
+                    alg: plaintext.alg,
+                    value: Secret::new(sender.encrypt(&plaintext).unwrap()),
+                };
+                assert_eq!(recipient.decrypt(&ciphertext).unwrap(), plaintext.value);
+            }
+        }
+    }
+}
+
+#[test]
+fn stored_ec_keys_interoperate_on_every_curve_and_tier() {
+    for kty in ["EC", "EC-HSM"] {
+        for (curve, alg) in [
+            ("P-256", "ES256"),
+            ("P-384", "ES384"),
+            ("P-521", "ES512"),
+            ("P-256K", "ES256K"),
+        ] {
+            let key = generate(json!({"kty": kty, "crv": curve}), VaultSku::Premium).unwrap();
+            stored_round_trip(&key, alg);
+        }
+    }
+}
+
+#[test]
+fn stored_public_only_and_invalid_private_keys_are_rejected() {
+    for key in [rsa(2048), ec("P-256")] {
+        let public = key.public_jwk(KID, vec![]);
+        assert!(
+            VaultKey::from_stored_jwk(&public)
+                .unwrap_err()
+                .rejection()
+                .is_none()
+        );
+        let mut malformed = key.private_jwk(vec![]).unwrap();
+        malformed.d = Some(Secret::new(Base64Url::new(vec![0])));
+        assert!(
+            VaultKey::from_stored_jwk(&malformed)
+                .unwrap_err()
+                .rejection()
+                .is_none()
+        );
+    }
 }
 
 #[test]

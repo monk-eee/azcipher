@@ -1,4 +1,4 @@
-//! Azure Key Vault key semantics for Azcipher: key generation, JWK import and public export,
+//! Azure Key Vault key semantics for Azcipher: key generation, private JWK storage and public export,
 //! sign/verify on pre-computed digests, RSA encrypt/decrypt and wrap/unwrap, and key policy.
 //!
 //! The backend is `aws-lc-rs` for every algorithm, including `P-256K` (ADR-0004). Inputs and
