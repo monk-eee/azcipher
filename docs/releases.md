@@ -1,20 +1,39 @@
-# Release plan for Azcipher
+# Running and releasing Azcipher
 
-**Status: planned (`v0.4.0` packaging target). No release, runnable binary or container image exists yet.**
+The CLI, [Dockerfile](../Dockerfile), [Compose service](../compose.yml) and [release workflow](../.github/workflows/release.yml) are in the repository. No release tags, native downloads or published container images exist yet.
 
-When Azcipher reaches releasable status, its packaging and verification model will follow the [Azuifer](https://github.com/monk-eee/azuifer) and [Azuniverse](https://github.com/monk-eee/azuniverse) standard:
+## Run locally with Compose
 
-## Planned distribution channels
+Use synthetic data only. Vault payloads, backups and generated CA material are not encrypted at rest. The container runs as `65532:65532` and uses an in-memory vault. Removing the container also discards its generated TLS material.
 
-- **Standalone native archives (GitHub Releases):** Six targets — Linux glibc (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, required by `arty`/`seismograph` per [ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)), macOS (`x86_64`, `aarch64`), and Windows (`x86_64`, `aarch64`) — accompanied by `SHA256SUMS`, a Cargo SPDX 2.3 SBOM covering every package and version pinned in `Cargo.lock`, and signed GitHub build provenance (`gh attestation verify`).
-- **Multi-arch container image (GHCR):** Target `linux/amd64` and `linux/arm64` on `mcr.microsoft.com/azurelinux/distroless/base:3.0`, running as non-root UID `65532`. Publish to `ghcr.io/monk-eee/azcipher:<version>` with BuildKit SBOM, provenance, and signed GitHub build provenance. No floating `latest` tag; consumers pin version tags. Alpine and Linux `musl` are not release targets.
-- **Native package managers:** `[package.metadata.binstall]` for `cargo-binstall` and a release-generated Homebrew formula (`azcipher.rb`) derived from `SHA256SUMS` and covered by build provenance.
-- **GitHub Actions setup action:** A pinned composite action that downloads the release archive, verifies `SHA256SUMS`, adds `azcipher` to `PATH`, and optionally starts the emulator and waits for `/readyz` on admin port `10021`.
+The CLI defaults to loopback. A container must listen on `0.0.0.0` for Docker port forwarding; `serve` refuses unsigned `basic` or `off` authentication on that address. The bare image CMD therefore needs an auth override. Compose supplies it and publishes both ports only on `127.0.0.1`. Supply your local test token issuer's **public** JWKS (readable by UID 65532, never its private signing key) and the exact `iss` it puts in tokens:
+
+```sh
+export AZCIPHER_JWKS_FILE=/absolute/path/to/test-public-jwks.json
+export AZCIPHER_JWKS_ISSUER=https://your-test-issuer.example
+docker compose up --build --wait
+docker compose cp azcipher:/data/.azcipher/azcipher-ca.pem ./azcipher-ca.pem
+curl --fail http://127.0.0.1:10021/readyz
+```
+
+Trust the copied public CA for the test client on `https://127.0.0.1:10020`; keep TLS verification enabled. See the [SDK challenge settings](../README.md#sdk-challenge-verification). Stop and remove the container with `docker compose down`. If you don't have a test issuer, use the [native loopback quick start](../README.md#working-locally) instead.
+
+## Release workflow
+
+Dispatch **Release** with `dry_run: true` (the default) to run Rust checks, build the six archives, exercise each native executable (`--version`, `doctor`, `conformance export`), and download `release-bundle` from the run. A preview never publishes a release or logs into GHCR.
+
+| Platform | Native targets | Archive |
+| --- | --- | --- |
+| Linux glibc (Bookworm build) | `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | `.tar.gz` |
+| macOS | `x86_64-apple-darwin`, `aarch64-apple-darwin` | `.tar.gz` |
+| Windows MSVC | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | `.zip` |
+
+Each archive contains the binary and both licenses. The bundle adds a Cargo SPDX JSON SBOM and `SHA256SUMS` for the six archives and SBOM. Verify from the download directory with `sha256sum --check SHA256SUMS`.
+
+A `v*` tag push (or an explicit non-dry dispatch on that tag) must match the workspace version. Publication produces a version-only `ghcr.io/monk-eee/azcipher:<version>` image for `linux/amd64` and `linux/arm64`, with BuildKit SBOM and provenance, and uploads the bundle to GitHub Releases. Verify signed build provenance with `gh attestation verify <archive> --repo monk-eee/azcipher` or `gh attestation verify oci://ghcr.io/monk-eee/azcipher:<version> --repo monk-eee/azcipher`. These attestations are not Windows Authenticode signatures or macOS notarization. There is no `latest` tag, Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
 
 ## Release prerequisites
 
-Before publishing any tag:
-
-1. Before `v0.1.0`, build the locked crypto graph for all six native targets. [ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md) selects `aws-lc-rs` 1.19 with `prebuilt-nasm` for Windows and native `secp256k1` (no `k256`); keep zero advisory ignores in `deny.toml`. Three-OS Rust CI and the Linux `cargo-deny` check do not prove six-target builds. A failed target needs evidence and a superseding decision before any advisory exception.
-2. A manual `workflow_dispatch` preview run must verify archive checksums, Linux glibc smoke tests (Debian 12, Ubuntu 24.04, Azure Linux 3.0 base), SBOM completeness against `Cargo.lock`, and upgrade rehearsal against persisted SQLite vault directories.
-3. GitHub tag protection for `v*` tags must be enabled on `monk-eee/azcipher`. GitHub attestations verify build provenance; they are not Windows Authenticode signatures or macOS notarization.
+- Require a successful manual preview, including Linux smoke tests on Debian 12, Ubuntu 24.04 and Azure Linux distroless 3.0, complete lockfile coverage in the SBOM, and checksum verification. Three-OS CI alone does not establish six-target crypto portability ([ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)).
+- Verify live `serve --location` restart and rehearse a SQLite upgrade. Exercise the [five official SDK suites](../tests/sdk/README.md) against the running binary. Packaging does not change the conformance manifests.
+- Protect `v*` tags before publishing. `cargo-binstall` metadata, a release-generated Homebrew formula and a pinned GitHub setup action remain future channels.

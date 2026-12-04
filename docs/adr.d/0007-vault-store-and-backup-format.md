@@ -1,6 +1,8 @@
 # ADR-0007: VaultStore transactions and local backup format
 
-- **Status:** Proposed
+- **Status:** Accepted
+
+The [memory and SQLite store implementations](../../crates/azcipher-store/src/) and [store tests](../../crates/azcipher-store/tests/) establish the storage boundary. This does not certify persistence through `azcipher serve --location` or an upgrade between released versions.
 
 ## Context
 
