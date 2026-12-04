@@ -4,7 +4,7 @@
 >
 > Build on Azuniverse for platform plumbing and keep Azcipher focused strictly on Key Vault wire, crypto, certificate, and vault-storage semantics. Introduce an abstraction only once its boundary is understood and it removes more complexity than it adds. Every compatibility claim must be backed by testable evidence.
 
-Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The [locked workspace](Cargo.toml) contains five libraries. There is no runnable HTTP server, CLI or release. Treat the specification and proposed ADRs as targets; use the [manifests](specs/conformance/) for published conformance.
+Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The [locked workspace](Cargo.toml) contains five libraries and the runnable `azcipher` CLI. The [container and release workflow](docs/releases.md) exist, but no tag or image has been published. Treat the specification and proposed ADRs as targets; use the [manifests](specs/conformance/) for published conformance.
 
 ## Before writing
 
@@ -19,8 +19,8 @@ Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/R
   - `azcipher-wire` — Key Vault DTOs, error codes, paging tokens and `api-version` policy; Oxidizer `data_privacy` and `ohno`. No HTTP server framework, `tokio`, or SQLite dependencies.
   - `azcipher-crypto` — RSA/EC key generation, JWK import/export, pre-hashed and X.509 message signing, RSA encryption/wrapping, SHA-1 thumbprints and policy checks. Use `aws-lc-rs` 1.19 with `prebuilt-nasm` and native `secp256k1`, not a second EC backend.
   - `azcipher-cert` — Policy preparation, `Self` issuance, `Unknown` CSR and merge, and PFX/PEM import/export over `azcipher-crypto` and `azcipher-wire`. Use `rcgen`, `x509-parser`, `pem` and `p12-keystore`; reject `P-256K` for certificates.
-  - `azcipher-store` — `VaultStore` and `MemoryVaultStore` own atomic managed families, soft delete, `tick`-tested purge sweeps and `AZCB` v1 backup/restore. SQLite over `azuniverse-store` is planned, not implemented.
-  - `azcipher-server` — `VaultService<S: VaultStore>` handles the `401` challenge, RBAC authorization and `azcipher.toml` seeding. Keep it independent of the future `arty` HTTP and CLI edge ([ADR-0009](docs/adr.d/0009-server-routing-auth-and-replay-harness.md)).
+  - `azcipher-store` — `MemoryVaultStore` and `SqliteVaultStore` implement `VaultStore` for atomic managed families, soft delete, `tick`-tested purge sweeps and `AZCB` v1 backup/restore. SQLite uses `azuniverse-store = "=0.1.0"`; live `serve --location` is not wired yet.
+  - `azcipher-server` — `VaultService<S: VaultStore>` handles the `401` challenge, RBAC authorization and `azcipher.toml` seeding. Keep it independent of the `arty` HTTP/HTTPS and CLI edge ([ADR-0009](docs/adr.d/0009-server-routing-auth-and-replay-harness.md)).
 - **Dependencies point down.** Keep HTTP transport types (`HeaderMap`, `Request<Body>`, `routerama` resolvers/extractors) strictly at the `azcipher-server` edge. Parse and validate wire input once at the protocol boundary, then pass validated domain types downward.
 - **Start concrete.** Prefer a function, then a module, concrete type, generic type, trait, or macro. Use traits for real substitution boundaries (`VaultStore`, clock, identity validation, crypto backend if needed), not hypothetical mocking. Apply the rule of three with judgment before extracting helpers.
 - **Opt-in cross-product integration.** Azuifer CMK, Storage client-side encryption, and future App Configuration references talk to Azcipher over real Key Vault REST APIs. Azcipher must never depend on Azuifer code or require Azuifer to run.
@@ -42,7 +42,7 @@ Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/R
 
 ## Tests and compatibility evidence
 
-The [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs. The [service replay](crates/azcipher-server/tests/cassette_replay.rs) exercises all 17 cassettes (232 exchanges) without a socket. Do not count these as matched HTTP exchanges or graduate an operation on this basis. Replay over loopback and run the [five official SDK suites](tests/sdk/README.md) against the binary; local builds, syntax checks and synthetic controls do not replace either gate.
+The [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs. The [service replay](crates/azcipher-server/tests/cassette_replay.rs) exercises all 17 cassettes (232 exchanges) without a socket; the [loopback replay](crates/azcipher-server/tests/http_replay.rs) drives the same scenarios over HTTPS. Neither automatically graduates an operation. Run the [five official SDK suites](tests/sdk/README.md) against the binary; local builds, syntax checks and synthetic controls do not replace that gate.
 
 | What changes | Required evidence |
 | --- | --- |

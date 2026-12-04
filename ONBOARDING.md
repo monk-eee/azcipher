@@ -24,15 +24,15 @@ Azcipher is a local Azure Key Vault data-plane emulator built on [Azuniverse](ht
 
 ## Workspace layout
 
-The [locked Cargo workspace](Cargo.toml) contains five libraries. To trace a request today, start with the [service replay](crates/azcipher-server/tests/cassette_replay.rs): it sends requests directly to an in-memory service across 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs. Neither runs an HTTP listener; there is no runnable CLI or release.
+The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnable `azcipher` binary. Follow the [native quick start](README.md#working-locally) or [build with Compose](docs/releases.md#run-locally-with-compose); no release tags or container images have been published. To trace a request, compare [service replay](crates/azcipher-server/tests/cassette_replay.rs) with [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs): they exercise the same 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs.
 
 | Crate | Responsibility |
 | --- | --- |
 | [azcipher-wire](crates/azcipher-wire/) | DTOs, `api-version` policy, paging tokens and wire errors; Oxidizer `data_privacy` and `ohno` |
 | [azcipher-crypto](crates/azcipher-crypto/) | RSA/EC key generation and JWK import/export, pre-hashed and X.509 message signing, RSA encryption/wrapping, SHA-1 thumbprints and policy checks using `aws-lc-rs` 1.19 (`prebuilt-nasm`, native `secp256k1`) |
 | [azcipher-cert](crates/azcipher-cert/) | Prepare policy, issue `Self` certificates or `Unknown` CSRs, merge a signed certificate and import/export PFX or PEM. Uses `rcgen`, `x509-parser`, `pem` and `p12-keystore` over the crypto library; rejects `P-256K` certificates |
-| [azcipher-store](crates/azcipher-store/) | `VaultStore` and `MemoryVaultStore`: atomic managed certificate families, soft delete, purge sweeps tested with `tick`, and local `AZCB` v1 backup/restore. No SQLite adapter yet |
-| [azcipher-server](crates/azcipher-server/) | Transport-agnostic `VaultService<S: VaultStore>`, including the `401` Bearer challenge, RBAC authorizer and `azcipher.toml` seeding |
+| [azcipher-store](crates/azcipher-store/) | Memory and SQLite (`SqliteVaultStore` over `azuniverse-store = "=0.1.0"`) implement atomic managed families, soft delete, purge sweeps and `AZCB` v1 backup/restore |
+| [azcipher-server](crates/azcipher-server/) | `serve`, `status`, `doctor`, `reset`, `conformance export`, and `env`. The `arty` + `routerama` + `fundle` HTTP/HTTPS edge calls `VaultService<S: VaultStore>`; live `serve --location` still needs storage wiring |
 
 ## Current repository layout
 

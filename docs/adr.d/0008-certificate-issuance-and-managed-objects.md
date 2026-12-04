@@ -1,6 +1,8 @@
 # ADR-0008: Certificate issuance and managed objects
 
-- **Status:** Proposed
+- **Status:** Accepted
+
+The [certificate tests](../../crates/azcipher-cert/tests/) and [managed-family tests](../../crates/azcipher-store/tests/certificates.rs) exercise the implemented decision. Six-target build evidence and live five-SDK interoperability remain outstanding; acceptance does not graduate a conformance operation.
 
 ## Context
 
@@ -12,7 +14,7 @@ Certificate creation has two results: an operation that an SDK polls, and an iss
 
 ### Format dependencies
 
-Proposed exact crates.io pins for the format layer, not manifest changes. Keep key operations behind [ADR-0004](0004-crypto-supply-chain-and-unencrypted-local-storage.md); *pure Rust* describes the format codecs, not the underlying AWS-LC signer.
+The [workspace](../../Cargo.toml) pins the format layer to exact crates.io versions. Keep key operations behind [ADR-0004](0004-crypto-supply-chain-and-unencrypted-local-storage.md); *pure Rust* describes the format codecs, not the underlying AWS-LC signer.
 
 | Task | Pin and license | Use and limits |
 | --- | --- | --- |
@@ -54,4 +56,4 @@ Returning a completed operation from create would be simpler but contradicts bot
 1. Replay both `Self` encodings and the `Unknown` create/merge flow. Assert initial and polled shapes separately, validate CSR signatures and self-signatures with the public key, and check subject/SAN, validity and leaf SPKI. Use a frozen clock; compare signature validity, not nondeterministic signature bytes.
 2. Round-trip synthetic multi-certificate chains through PFX and PEM for every supported key type/size/curve; use an independent reader for exports. Test incorrect passwords, corrupt MACs, oversized inputs/KDF counts, mismatched keys, disabled/expired keys, non-exportability and Standard SKU restrictions. No failed import or merge may advance the current version.
 3. Race cancellation/deletion/replacement with merge. Verify no stale completion and all managed guard errors against the recordings. Across create, import, delete, recover, purge and restore, check matching versions, ownership, content type and usable key material after restart; inject a write failure and check that none of the three changed.
-4. Before acceptance, compile the chosen feature set under the workspace lints on all six [release targets](0006-adopt-microsoft-oxidizer-and-arty-platform.md); inspect normal dependency edges and run `cargo deny --all-features --locked check` on the **implemented** graph. No license/advisory exception, second signing backend or git source. Gate operation-level claims on sanitized replay and the official SDK matrix; this ADR alone changes no supported operation.
+4. Before release, compile the chosen feature set under the workspace lints on all six [release targets](0006-adopt-microsoft-oxidizer-and-arty-platform.md); inspect normal dependency edges and run `cargo deny --all-features --locked check` on the **implemented** graph. No license/advisory exception, second signing backend or git source. Gate operation-level claims on sanitized replay and the official SDK matrix; this ADR alone changes no supported operation.

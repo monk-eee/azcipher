@@ -1,0 +1,23 @@
+# Local test tool only: generated CA material and any persisted data are unencrypted.
+# The container listens on its bridge interface, so serve requires signed tokens.
+services:
+  azcipher:
+    build: .
+    command: ["serve", "--bind", "0.0.0.0", "--port", "10020", "--admin-port", "10021",
+              "--in-memory", "--tls-generate", "--auth", "jwks", "--jwks-file", "/run/jwks.json",
+              "--jwks-issuer", "${AZCIPHER_JWKS_ISSUER:?set the local test token issuer}"]
+    volumes:
+      - type: bind
+        source: ${AZCIPHER_JWKS_FILE:?set the path to the test issuer's public JWKS}
+        target: /run/jwks.json
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:10020:10020"
+      - "127.0.0.1:10021:10021"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/azcipher", "status", "--ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12

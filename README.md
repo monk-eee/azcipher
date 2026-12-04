@@ -6,27 +6,27 @@
   <img src="assets/azcipher_logo.jpg" alt="Azcipher electric eel mascot holding a cube with a keyhole" width="360">
 </p>
 
-**Run Azure Key Vault clients locally.** Azcipher is a planned Rust emulator for the Azure Key Vault data plane: Secrets, Keys, and Certificates. It will build on [Azuniverse](https://github.com/monk-eee/azuniverse) for shared runtime, clock, persistence, TLS, identity, and recording plumbing.
+**Run Azure Key Vault clients locally.** Azcipher is a Rust emulator for the Azure Key Vault data plane: Secrets, Keys, and Certificates. It builds on [Azuniverse](https://github.com/monk-eee/azuniverse) for shared platform services.
 
 **Wire compatibility is the goal.** The [conformance manifests](specs/conformance/) distinguish implemented operations, known differences, and scenarios matched against real Azure. A matched scenario does not make an entire operation `exact`.
 
 **Never put real secrets or production keys into Azcipher.** It is a local test tool: payloads are stored unencrypted on disk and the cryptography is not hardened against side channels.
 
-**Current status: five libraries, no runnable emulator.** The [locked workspace](Cargo.toml) contains:
+**Current status: build from source.** The [locked workspace](Cargo.toml) contains five libraries and the `azcipher` binary:
 
 - [azcipher-wire](crates/azcipher-wire/): Key Vault DTOs, `api-version` policy and wire errors, with Oxidizer `data_privacy` and `ohno`. Its [cassette tests](crates/azcipher-wire/tests/cassettes.rs) check wire types, not server operations.
 - [azcipher-crypto](crates/azcipher-crypto/): RSA and EC key generation, JWK import/export, pre-hashed and X.509 message signing, RSA encryption and wrapping, SHA-1 thumbprints and key-use policy checks. `aws-lc-rs` 1.19 supplies native `secp256k1` with `prebuilt-nasm` enabled for the Windows build.
 - [azcipher-cert](crates/azcipher-cert/): policy preparation, `Self` issuance, `Unknown` CSR and `MergeCertificate`, and PFX/PEM import/export using `rcgen`, `x509-parser`, `pem`, `p12-keystore` and the crypto library. Certificates reject `P-256K` even though keys support it.
-- [azcipher-store](crates/azcipher-store/): `VaultStore` and `MemoryVaultStore`, atomic managed certificate families, soft delete and purge sweeps tested with `tick`, and local `AZCB` v1 backup/restore. SQLite is planned.
-- [azcipher-server](crates/azcipher-server/): `VaultService<S: VaultStore>` handles requests without opening a socket. It builds the `401` Bearer challenge, checks role-based permissions, and applies `azcipher.toml` seeds.
+- [azcipher-store](crates/azcipher-store/): `MemoryVaultStore` and `SqliteVaultStore` (`azuniverse-store = "=0.1.0"`), atomic managed certificate families, soft delete, purge sweeps, and local `AZCB` v1 backup/restore.
+- [azcipher-server](crates/azcipher-server/): the `azcipher` CLI and HTTP/HTTPS edge on `arty`, `routerama`, `fundle`, and exact Azuniverse `0.1.0` pins. The transport-independent service builds the `401` challenge, checks role-based permissions, and applies `azcipher.toml` seeds.
 
-There is no runnable HTTP server, CLI or Azcipher release. The [service replay suite](crates/azcipher-server/tests/cassette_replay.rs) drives the in-memory service directly, not over HTTPS.
+There are no release tags or published container images yet. Build locally with Cargo or the [Compose service](compose.yml); see [container setup and release verification](docs/releases.md). `serve` currently requires `--in-memory`; the SQLite adapter is not yet wired to `serve --location`.
 
 [Planned scope](#planned-scope) | [SDK challenge setting](#sdk-challenge-verification) | [Compatibility evidence](#compatibility-evidence) | [Working locally](#working-locally) | [Project docs](#project-docs)
 
 ## Planned scope
 
-The Key Vault data plane will listen on port `10020` over HTTPS (`https://127.0.0.1:10020`, with named vaults at `https://<name>.vault.localhost:10020`), with health, readiness, status, metrics, and optional UI on admin port `10021`. The target API version is `2025-07-01`, also accepting `7.4`, `7.5`, and `7.6` ([specs/versions.json](specs/versions.json)). The runnable binary and `v0.1.0` still need the [Azuniverse server-edge dependencies](docs/conventions.md#pending-work) and their integration.
+The data plane defaults to loopback port `10020`, with admin on `10021`. The target API version is `2025-07-01`, also accepting `7.4`, `7.5`, and `7.6` ([specs/versions.json](specs/versions.json)). The roadmap below is not a compatibility claim.
 
 | Area | Planned behavior (`v0.1.0`–`v0.4.0`) |
 | --- | --- |
@@ -55,9 +55,17 @@ Use these settings only for a trusted loopback endpoint with test credentials. L
 
 The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **17 reviewed Azure cassettes**, **232 recorded baseline exchanges**, **0 matched exchanges**, and **4 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
 
-Offline service replay covers all 17 [cassettes](tests/contracts/cassettes/) containing 232 exchanges. The [official SDK matrix](tests/sdk/README.md) has suites for .NET, Python, JavaScript, Java and Go. All five passed local build or syntax checks and exercised synthetic negative controls; .NET tested untrusted TLS but not the trusted-CA challenge mismatch. None has run end to end against `azcipher serve`. Neither service replay nor SDK fixture checks advance the manifests: [ADR-0009](docs/adr.d/0009-server-routing-auth-and-replay-harness.md) and [ADR-0005](docs/adr.d/0005-publish-operation-level-conformance.md) require evidence at the HTTP boundary, with SDK runs as a separate interoperability gate.
+[Service replay](crates/azcipher-server/tests/cassette_replay.rs) and [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs) exercise the same 17 [cassettes](tests/contracts/cassettes/). Replay tests do not themselves change the published matched-exchange count. The [official SDK matrix](tests/sdk/README.md) has suites for .NET, Python, JavaScript, Java and Go; live five-language end-to-end verification is still outstanding.
 
 ## Working locally
+
+Start the native server with generated TLS and disposable vault data:
+
+```sh
+cargo run --locked -p azcipher-server --bin azcipher -- serve --in-memory --tls-generate
+```
+
+In another terminal, run the same Cargo command with `status --ready` instead of `serve --in-memory --tls-generate`. The CLI also provides `doctor`, `reset --yes`, `conformance export`, and `env`.
 
 The documentation and evidence audits need Python 3.10+ in an isolated environment (`venv` or `uv run`) and require no Azure account or Rust toolchain:
 
@@ -79,7 +87,7 @@ The [repository CI workflow](.github/workflows/ci.yml) runs the audits and calls
 | [Architecture decision records](docs/adr.d/README.md) | Design choices, alternatives, and verification criteria |
 | [Convention adoption](docs/conventions.md) | What was adopted from [Azuifer](https://github.com/monk-eee/azuifer) and [Azuniverse](https://github.com/monk-eee/azuniverse), and what remains pending |
 | [Azure contracts](docs/compatibility/azure-contracts.md) | Sanitized recordings, nondeterministic signature checks, and wire discrepancy rules |
-| [Releases](docs/releases.md) | Planned native archives, GHCR Azure Linux image, SBOM, and provenance (`v0.4.0`) |
+| [Releases](docs/releases.md) | Build the container locally; preview six native archives, checksums and SBOM before tagging |
 | [Contributing](CONTRIBUTING.md) | Design workflow, DCO sign-off, validation commands, and pre-commit hooks |
 | [Changelog](CHANGELOG.md) | Unreleased notes and future release history |
 | [Code of conduct](CODE_OF_CONDUCT.md) | Community standards and private conduct reporting |
