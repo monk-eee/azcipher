@@ -121,6 +121,75 @@ impl VaultKey {
         }
     }
 
+    /// Public key payload bytes for X.509 `SubjectPublicKeyInfo` BIT STRING encoding:
+    /// DER `RSAPublicKey` for RSA keys, or uncompressed SEC1 point (`0x04 || x || y`) for EC keys.
+    pub fn public_key_der(&self) -> &[u8] {
+        match &self.material {
+            Material::Rsa(key) => key.public_key_der(),
+            Material::Ec(key) => key.public_key_der(),
+        }
+    }
+
+    /// Hashes `message` once with `alg`'s SHA-2 digest and signs it in Key Vault's native format
+    /// (PKCS#1 v1.5 or PSS for RSA, fixed-width IEEE P1363 `r || s` for ECDSA).
+    pub fn sign_message(
+        &self,
+        alg: SignatureAlgorithm,
+        message: &[u8],
+    ) -> Result<Vec<u8>, CryptoError> {
+        let alg = self.signature_algorithm("", &format!("{alg:?}"), Some(alg))?;
+        let hashed = digest::digest(digest_algorithm(alg), message);
+        match &self.material {
+            Material::Rsa(key) => key.sign(alg, hashed.as_ref()),
+            Material::Ec(key) => key.sign(alg, hashed.as_ref()),
+        }
+    }
+
+    /// Hashes `message` once with `alg`'s SHA-2 digest and verifies a Key Vault native signature.
+    pub fn verify_message(
+        &self,
+        alg: SignatureAlgorithm,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<bool, CryptoError> {
+        let alg = self.signature_algorithm("", &format!("{alg:?}"), Some(alg))?;
+        let hashed = digest::digest(digest_algorithm(alg), message);
+        match &self.material {
+            Material::Rsa(key) => key.verify(alg, hashed.as_ref(), signature),
+            Material::Ec(key) => key.verify(alg, hashed.as_ref(), signature),
+        }
+    }
+
+    /// Hashes `message` once and signs it for X.509 certificates and PKCS#10 CSRs:
+    /// PKCS#1 v1.5 for RSA (`RS256`/`RS384`/`RS512`) or canonical ASN.1 DER for ECDSA.
+    pub fn sign_x509_message(
+        &self,
+        alg: SignatureAlgorithm,
+        message: &[u8],
+    ) -> Result<Vec<u8>, CryptoError> {
+        let alg = self.signature_algorithm("", &format!("{alg:?}"), Some(alg))?;
+        let hashed = digest::digest(digest_algorithm(alg), message);
+        match &self.material {
+            Material::Rsa(key) => key.sign(alg, hashed.as_ref()),
+            Material::Ec(key) => key.sign_x509(alg, hashed.as_ref()),
+        }
+    }
+
+    /// Hashes `message` once and verifies an X.509 / PKCS#10 signature (ASN.1 DER for ECDSA).
+    pub fn verify_x509_message(
+        &self,
+        alg: SignatureAlgorithm,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<bool, CryptoError> {
+        let alg = self.signature_algorithm("", &format!("{alg:?}"), Some(alg))?;
+        let hashed = digest::digest(digest_algorithm(alg), message);
+        match &self.material {
+            Material::Rsa(key) => key.verify(alg, hashed.as_ref(), signature),
+            Material::Ec(key) => key.verify_x509(alg, hashed.as_ref(), signature),
+        }
+    }
+
     /// Signs the caller's pre-computed digest. `kid` appears in the incompatibility message.
     pub fn sign(&self, kid: &str, params: &KeySignParameters) -> Result<Base64Url, CryptoError> {
         let alg = self.signature_algorithm(kid, &params.alg, params.algorithm())?;
@@ -249,12 +318,23 @@ fn incompatible(
     ))
 }
 
-/// Wraps a caller digest whose length [`SignatureAlgorithm::check_digest`] has already checked.
-pub(crate) fn import_digest(alg: SignatureAlgorithm, bytes: &[u8]) -> Result<Digest, CryptoError> {
-    let algorithm = match alg.digest_len() {
+/// Computes the 20-byte SHA-1 certificate thumbprint (`x5t` in Azure Key Vault bundles).
+pub fn sha1_thumbprint(der: &[u8]) -> [u8; 20] {
+    let hashed = digest::digest(&digest::SHA1_FOR_LEGACY_USE_ONLY, der);
+    let mut out = [0u8; 20];
+    out.copy_from_slice(hashed.as_ref());
+    out
+}
+
+fn digest_algorithm(alg: SignatureAlgorithm) -> &'static digest::Algorithm {
+    match alg.digest_len() {
         32 => &digest::SHA256,
         48 => &digest::SHA384,
         _ => &digest::SHA512,
-    };
-    Digest::import_less_safe(bytes, algorithm).map_err(backend("digest import"))
+    }
+}
+
+/// Wraps a caller digest whose length [`SignatureAlgorithm::check_digest`] has already checked.
+pub(crate) fn import_digest(alg: SignatureAlgorithm, bytes: &[u8]) -> Result<Digest, CryptoError> {
+    Digest::import_less_safe(bytes, digest_algorithm(alg)).map_err(backend("digest import"))
 }

@@ -235,3 +235,62 @@ fn incompatible_algorithms_use_the_recorded_prefix() {
         assert!(error.message().starts_with(&prefix), "{}", error.message());
     }
 }
+
+#[test]
+fn message_and_x509_signing_round_trip_across_rsa_and_ec() {
+    use azcipher_crypto::sha1_thumbprint;
+    use azcipher_wire::SignatureAlgorithm::{
+        ES256, ES256K, ES384, ES512, PS256, RS256, RS384, RS512,
+    };
+
+    let rsa_key = rsa(2048);
+    assert_eq!(rsa_key.public_key_der().first(), Some(&0x30));
+    for alg in [RS256, RS384, RS512, PS256] {
+        let sig = rsa_key.sign_message(alg, MESSAGE).unwrap();
+        assert!(rsa_key.verify_message(alg, MESSAGE, &sig).unwrap());
+        assert!(!rsa_key.verify_message(alg, b"tampered", &sig).unwrap());
+    }
+    let x509_rsa = rsa_key.sign_x509_message(RS256, MESSAGE).unwrap();
+    assert!(
+        rsa_key
+            .verify_x509_message(RS256, MESSAGE, &x509_rsa)
+            .unwrap()
+    );
+    assert!(
+        !rsa_key
+            .verify_x509_message(RS256, b"tampered", &x509_rsa)
+            .unwrap()
+    );
+
+    for (curve, alg, expected_point_len) in [
+        ("P-256", ES256, 65),
+        ("P-384", ES384, 97),
+        ("P-521", ES512, 133),
+        ("P-256K", ES256K, 65),
+    ] {
+        let key = ec(curve);
+        assert_eq!(key.public_key_der().first(), Some(&0x04));
+        assert_eq!(key.public_key_der().len(), expected_point_len);
+
+        let native = key.sign_message(alg, MESSAGE).unwrap();
+        assert!(key.verify_message(alg, MESSAGE, &native).unwrap());
+        assert!(!key.verify_message(alg, b"tampered", &native).unwrap());
+
+        let der = key.sign_x509_message(alg, MESSAGE).unwrap();
+        assert_eq!(der.first(), Some(&0x30), "{curve} X.509 sig must be DER");
+        assert!(key.verify_x509_message(alg, MESSAGE, &der).unwrap());
+        assert!(!key.verify_x509_message(alg, b"tampered", &der).unwrap());
+    }
+
+    assert!(rsa_key.sign_x509_message(ES256, MESSAGE).is_err());
+    assert!(ec("P-256").sign_x509_message(RS256, MESSAGE).is_err());
+
+    // RFC 3174 SHA-1("abc")
+    assert_eq!(
+        sha1_thumbprint(b"abc"),
+        [
+            0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e, 0x25, 0x71, 0x78, 0x50,
+            0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d,
+        ]
+    );
+}
