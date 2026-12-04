@@ -203,7 +203,7 @@ fn verification(curve: KeyCurve) -> &'static EcdsaVerificationAlgorithm {
     }
 }
 
-const fn field_len(curve: KeyCurve) -> usize {
+pub(crate) const fn field_len(curve: KeyCurve) -> usize {
     match curve {
         KeyCurve::P256 | KeyCurve::P256K => 32,
         KeyCurve::P384 => 48,
@@ -211,7 +211,7 @@ const fn field_len(curve: KeyCurve) -> usize {
     }
 }
 
-fn pad(bytes: &[u8], width: usize) -> Option<Vec<u8>> {
+pub(crate) fn pad(bytes: &[u8], width: usize) -> Option<Vec<u8>> {
     let mut padded = vec![0; width.checked_sub(bytes.len())?];
     padded.extend_from_slice(bytes);
     Some(padded)
