@@ -170,6 +170,12 @@ impl<S: VaultStore> VaultService<S> {
         call: &Call,
         name: &ObjectName,
     ) -> Outcome<VaultResponse> {
+        let view = self.rotate(call, name).await?;
+        request::json(200, &key_bundle(call, &view)?)
+    }
+
+    /// Appends the rotated version; shared by `POST /keys/{name}/rotate` and the policy pass.
+    pub(crate) async fn rotate(&self, call: &Call, name: &ObjectName) -> Outcome<ObjectView> {
         let current = run(self
             .store
             .get(&call.vault, ObjectKind::Key, name, None, call.now)
@@ -210,8 +216,7 @@ impl<S: VaultStore> VaultService<S> {
             tags: current.record.tags.clone(),
             verb: "rotate",
         };
-        let view = self.append_key(call, name, &key, version).await?;
-        request::json(200, &key_bundle(call, &view)?)
+        self.append_key(call, name, &key, version).await
     }
 
     pub(crate) async fn get_rotation_policy(

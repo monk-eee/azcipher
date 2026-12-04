@@ -23,6 +23,10 @@ azcipher-cert = { path = "crates/azcipher-cert" }
 azcipher-crypto = { path = "crates/azcipher-crypto" }
 azcipher-store = { path = "crates/azcipher-store" }
 azcipher-wire = { path = "crates/azcipher-wire" }
+# Exact published platform pins (ADR-0002, ADR-0010); never git dependencies.
+azuniverse-clock = { version = "=0.1.0", default-features = false }
+azuniverse-faults = { version = "=0.1.0", default-features = false }
+azuniverse-seed = { version = "=0.1.0", default-features = false }
 base64 = "0.23"
 # The safe `Sensitive` wrapper only; the classification proc-macro emits `unsafe` (ADR-0006).
 data_privacy = { version = "0.13", default-features = false }
@@ -34,8 +38,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Dev-only: a controlled clock samples command timestamps in tests (ADR-0007).
 tick = { version = "0.10", default-features = false }
-# `azcipher.toml` seed parsing only; no TOML is ever written.
-toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
 x509-parser = { version = "=0.18.1", default-features = false }
 
 [workspace.lints.rust]

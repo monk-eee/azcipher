@@ -4,7 +4,9 @@
 //! with the same `VaultRequest` the HTTP edge will build, then checks every recorded field
 //! (status, error and inner codes, message prefixes, top-level members, attribute key sets,
 //! identifiers, paging) against the cassette. A cassette passes only when every recorded step
-//! was asserted or explicitly excused with a reason.
+//! was asserted or explicitly excused with a reason. The ADR-0010 modules (`seeding`,
+//! `seed_platform`, `faults`, `lifecycle`) drive the same entry point for seeding, fault
+//! injection and shared-clock behaviour that no cassette records.
 
 #![allow(
     clippy::unwrap_used,
@@ -19,11 +21,17 @@ mod support;
 mod auth;
 #[path = "cassette_replay/certificates.rs"]
 mod certificates;
+#[path = "cassette_replay/faults.rs"]
+mod faults;
 #[path = "cassette_replay/keys.rs"]
 mod keys;
+#[path = "cassette_replay/lifecycle.rs"]
+mod lifecycle;
 #[path = "cassette_replay/rbac.rs"]
 mod rbac;
 #[path = "cassette_replay/secrets.rs"]
 mod secrets;
+#[path = "cassette_replay/seed_platform.rs"]
+mod seed_platform;
 #[path = "cassette_replay/seeding.rs"]
 mod seeding;

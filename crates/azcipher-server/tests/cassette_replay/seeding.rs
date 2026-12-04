@@ -3,7 +3,7 @@
 //! [ADR-0010]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0010-seeding-fault-injection-and-sdk-matrix.md
 
 use crate::support::*;
-use azcipher_server::{AuthzMode, Seed, SeedReport, ServiceConfig, VaultSku};
+use azcipher_server::{ApplyReport as SeedReport, AuthzMode, Seed, ServiceConfig, VaultSku};
 use serde_json::json;
 
 const SEED: &str = r#"

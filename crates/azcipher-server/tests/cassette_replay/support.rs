@@ -1,6 +1,6 @@
 //! Replay harness: a frozen-clock service, request helpers, and cassette expectations.
 
-use azcipher_server::{ServiceConfig, VaultRequest, VaultResponse, VaultService};
+use azcipher_server::{ServiceConfig, TestClock, VaultRequest, VaultResponse, VaultService};
 use azcipher_store::{MemoryVaultStore, RetentionDays, UnixMillis};
 use azcipher_wire::{Base64, Base64Url};
 use serde_json::{Value, json};
@@ -8,9 +8,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::pin;
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, UNIX_EPOCH};
-use tick::{ClockControl, SimpleClock};
+use tick::ClockControl;
 
 pub const HOST: &str = "127.0.0.1:10020";
 pub const BASE: &str = "https://127.0.0.1:10020";
@@ -44,7 +45,8 @@ pub fn bearer(claims: &Value) -> String {
 pub struct Harness {
     pub service: VaultService<MemoryVaultStore>,
     control: ClockControl,
-    clock: SimpleClock,
+    /// The shared platform clock the service samples, running on `control`'s time.
+    pub clock: TestClock,
     pub authorization: Option<String>,
 }
 
@@ -57,9 +59,11 @@ impl Harness {
     pub fn with(config: ServiceConfig) -> Self {
         let store = MemoryVaultStore::new(RetentionDays::new(7).unwrap());
         let control = ClockControl::new_at(UNIX_EPOCH + Duration::from_millis(T0 as u64));
-        let clock = control.to_simple_clock();
+        let clock = TestClock::controlled(&control);
         Self {
-            service: VaultService::new(store, config).unwrap(),
+            service: VaultService::new(store, config)
+                .unwrap()
+                .with_clock(Arc::new(clock.clone())),
             control,
             clock,
             authorization: Some(bearer(
@@ -69,7 +73,7 @@ impl Harness {
     }
 
     pub fn now(&self) -> UnixMillis {
-        UnixMillis::from_system_time(self.clock.system_time()).unwrap()
+        self.service.now()
     }
 
     pub fn now_seconds(&self) -> i64 {

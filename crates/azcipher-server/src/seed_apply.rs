@@ -4,24 +4,28 @@
 //! checked against this vault's SKU and the certificate policy rules before anything is
 //! written. An entry that already exists is `Unchanged` before any material is generated,
 //! even if the file now differs; operator changes are never overwritten. Tombstoned, pending,
-//! and certificate-owned names are rejected rather than recovered or adopted. On a store or
-//! issuance failure the applier stops at that entry and reports what it completed; each
-//! certificate family commits as a unit.
+//! and certificate-owned names are rejected rather than recovered or adopted. The planned
+//! entries then run through the platform `azuniverse-seed` [`apply_all`] with a product
+//! [`SeedApplier`]: on a store or issuance failure it stops at that entry and reports its index
+//! and what it completed; each certificate family commits as a unit.
 //!
 //! [ADR-0010]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0010-seeding-fault-injection-and-sdk-matrix.md
 
 use crate::VaultService;
-use crate::auth::AuthzMode;
+use crate::auth::{AuthzMode, KeyVaultRole};
 use crate::dispatch::Call;
 use crate::error::{Failure, Outcome, run};
 use crate::request::is_not_found;
-use crate::seed::{Seed, SeedReport, certificate_policy, key_params};
+use crate::seed::{Seed, certificate_policy, key_params};
 use azcipher_cert::PreparedPolicy;
 use azcipher_store::{UnixMillis, VaultStore};
 use azcipher_wire::{
-    CertificateCreateParameters, Domain, ObjectKind, ObjectName, SecretSetParameters, VaultName,
+    CertificateCreateParameters, Domain, KeyCreateParameters, ObjectKind, ObjectName,
+    SecretSetParameters, VaultName,
 };
+use azuniverse_seed::{ApplyError, ApplyOutcome, ApplyReport, SeedApplier, apply_all};
 use ohno::{AppError, app_err, bail};
+use std::fmt;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Plan {
@@ -113,8 +117,12 @@ impl<S: VaultStore> VaultService<S> {
         )
     }
 
-    /// Applies `seed` to its vault at `now`, bypassing authentication and RBAC.
-    pub async fn apply_seed(&self, seed: &Seed, now: UnixMillis) -> Result<SeedReport, AppError> {
+    /// Validates the whole seed and plans every entry; nothing is written.
+    async fn plan_seed(
+        &self,
+        seed: &Seed,
+        now: UnixMillis,
+    ) -> Result<(Call, Vec<SeedEntry>), AppError> {
         seed.validate()?;
         if seed.sku()? != self.sku {
             bail!("[vault].sku: does not match the configured vault SKU");
@@ -190,71 +198,183 @@ impl<S: VaultStore> VaultService<S> {
             certificates.push((name, plan));
         }
 
-        let mut report = SeedReport::default();
-        let failed = |at: String, report: SeedReport| {
-            move |failure: Failure| {
-                app_err!(
-                    "{at}: {failure} (completed before failure: created {}, unchanged {}, \
+        let mut entries = Vec::new();
+        for (index, (entry, (name, plan))) in seed.secrets.iter().zip(secrets).enumerate() {
+            let op = match plan {
+                Plan::Unchanged => Op::Unchanged,
+                Plan::Create => Op::Secret(
+                    name,
+                    SecretSetParameters {
+                        value: entry.value.clone(),
+                        content_type: entry.content_type.clone(),
+                        attributes: None,
+                        tags: entry.tags.clone(),
+                    },
+                ),
+            };
+            entries.push(SeedEntry::new(format!("[[secrets]][{index}]"), op));
+        }
+        for (index, (entry, (name, plan))) in seed.keys.iter().zip(keys).enumerate() {
+            let op = match plan {
+                Plan::Unchanged => Op::Unchanged,
+                Plan::Create => Op::Key(name, key_params(entry)),
+            };
+            entries.push(SeedEntry::new(format!("[[keys]][{index}]"), op));
+        }
+        for (index, (entry, (name, plan))) in seed.certificates.iter().zip(certificates).enumerate()
+        {
+            let op = match plan {
+                Plan::Unchanged => Op::Unchanged,
+                Plan::Create => Op::Certificate(
+                    name,
+                    Box::new(CertificateCreateParameters {
+                        policy: Some(certificate_policy(entry)),
+                        attributes: None,
+                        tags: None,
+                    }),
+                ),
+            };
+            entries.push(SeedEntry::new(format!("[[certificates]][{index}]"), op));
+        }
+        for (index, entry) in seed.rbac.iter().enumerate() {
+            let op = if self.authz == AuthzMode::Off {
+                Op::Skipped
+            } else {
+                Op::Rbac(entry.oid.clone(), entry.roles()?)
+            };
+            entries.push(SeedEntry::new(format!("[[rbac]][{index}]"), op));
+        }
+        Ok((call, entries))
+    }
+
+    /// Validates and plans the whole seed, then applies it at `now` in table order through the
+    /// platform [`apply_all`], bypassing authentication and RBAC. Call it once, before
+    /// readiness, with exclusive access to the store.
+    ///
+    /// # Errors
+    ///
+    /// [`SeedFailure::Invalid`] when the file or its targets are rejected (nothing is
+    /// written); [`SeedFailure::Apply`] with the failing index and the counts completed
+    /// before it when a store or issuance step fails.
+    pub async fn apply_seed(
+        &self,
+        seed: &Seed,
+        now: UnixMillis,
+    ) -> Result<ApplyReport, SeedFailure> {
+        let (call, entries) = self
+            .plan_seed(seed, now)
+            .await
+            .map_err(SeedFailure::Invalid)?;
+        let mut applier = SeedRun {
+            service: self,
+            call,
+        };
+        apply_all(&mut applier, &entries)
+            .await
+            .map_err(SeedFailure::Apply)
+    }
+}
+
+/// One planned write; `Unchanged` entries were found live and generate no material.
+enum Op {
+    Unchanged,
+    Skipped,
+    Secret(ObjectName, SecretSetParameters),
+    Key(ObjectName, KeyCreateParameters),
+    Certificate(ObjectName, Box<CertificateCreateParameters>),
+    Rbac(String, Vec<KeyVaultRole>),
+}
+
+/// A validated, planned seed entry and the table location its diagnostics name.
+pub(crate) struct SeedEntry {
+    at: String,
+    op: Op,
+}
+
+impl SeedEntry {
+    fn new(at: String, op: Op) -> Self {
+        Self { at, op }
+    }
+}
+
+/// Why one entry failed: its table location and a typed cause, never a value.
+#[derive(Debug)]
+pub struct SeedEntryError {
+    pub at: String,
+    pub cause: String,
+}
+
+impl fmt::Display for SeedEntryError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.at, self.cause)
+    }
+}
+
+impl std::error::Error for SeedEntryError {}
+
+/// A seed that was rejected before writing, or stopped at its first failing entry.
+#[derive(Debug)]
+pub enum SeedFailure {
+    Invalid(AppError),
+    Apply(ApplyError<SeedEntryError>),
+}
+
+impl fmt::Display for SeedFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(error) => error.fmt(formatter),
+            Self::Apply(error) => {
+                let done = error.completed;
+                write!(
+                    formatter,
+                    "{} (seed entry {}; completed before failure: created {}, unchanged {}, \
                      skipped {})",
-                    report.created,
-                    report.unchanged,
-                    report.skipped
+                    error.source, error.index, done.created, done.unchanged, done.skipped
                 )
             }
+        }
+    }
+}
+
+impl std::error::Error for SeedFailure {}
+
+struct SeedRun<'a, S> {
+    service: &'a VaultService<S>,
+    call: Call,
+}
+
+impl<S: VaultStore> SeedApplier for SeedRun<'_, S> {
+    type Entry = SeedEntry;
+    type Error = SeedEntryError;
+
+    async fn apply(&mut self, entry: &SeedEntry) -> Result<ApplyOutcome, SeedEntryError> {
+        let failed = |cause: String| SeedEntryError {
+            at: entry.at.clone(),
+            cause,
         };
-        for (index, (entry, (name, plan))) in seed.secrets.iter().zip(&secrets).enumerate() {
-            if *plan == Plan::Unchanged {
-                report.unchanged += 1;
-                continue;
-            }
-            let params = SecretSetParameters {
-                value: entry.value.clone(),
-                content_type: entry.content_type.clone(),
-                attributes: None,
-                tags: entry.tags.clone(),
-            };
-            self.set_secret(&call, name, params)
+        let (service, call) = (self.service, &self.call);
+        let written = match &entry.op {
+            Op::Unchanged => return Ok(ApplyOutcome::Unchanged),
+            Op::Skipped => return Ok(ApplyOutcome::Skipped),
+            Op::Secret(name, params) => service
+                .set_secret(call, name, params.clone())
                 .await
-                .map_err(failed(format!("[[secrets]][{index}]"), report))?;
-            report.created += 1;
-        }
-        for (index, (entry, (name, plan))) in seed.keys.iter().zip(&keys).enumerate() {
-            if *plan == Plan::Unchanged {
-                report.unchanged += 1;
-                continue;
-            }
-            self.create_key(&call, name, &key_params(entry))
+                .map(drop),
+            Op::Key(name, params) => service.create_key(call, name, params).await.map(drop),
+            Op::Certificate(name, params) => service
+                .create_certificate(call, name, CertificateCreateParameters::clone(params))
                 .await
-                .map_err(failed(format!("[[keys]][{index}]"), report))?;
-            report.created += 1;
-        }
-        for (index, (entry, (name, plan))) in
-            seed.certificates.iter().zip(&certificates).enumerate()
-        {
-            if *plan == Plan::Unchanged {
-                report.unchanged += 1;
-                continue;
+                .map(drop),
+            Op::Rbac(oid, roles) => {
+                return match service.assign_roles(oid, roles.iter().copied()) {
+                    Ok(true) => Ok(ApplyOutcome::Created),
+                    Ok(false) => Ok(ApplyOutcome::Unchanged),
+                    Err(error) => Err(failed(error.to_string())),
+                };
             }
-            let params = CertificateCreateParameters {
-                policy: Some(certificate_policy(entry)),
-                attributes: None,
-                tags: None,
-            };
-            self.create_certificate(&call, name, params)
-                .await
-                .map_err(failed(format!("[[certificates]][{index}]"), report))?;
-            report.created += 1;
-        }
-        for entry in &seed.rbac {
-            if self.authz == AuthzMode::Off {
-                report.skipped += 1;
-            } else if self.assign_roles(&entry.oid, entry.roles()?)? {
-                report.created += 1;
-            } else {
-                report.unchanged += 1;
-            }
-        }
-        Ok(report)
+        };
+        written.map_err(|failure| failed(failure.to_string()))?;
+        Ok(ApplyOutcome::Created)
     }
 }
 
