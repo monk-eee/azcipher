@@ -1,0 +1,19 @@
+[package]
+name = "azcipher-wire"
+description = "Azure Key Vault data-plane wire types: validated names, api-version policy, JSON DTOs, and structured errors."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+data_privacy.workspace = true
+ohno.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

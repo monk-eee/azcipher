@@ -1,8 +1,18 @@
 # Grouped dependency maintenance aligned with Azuifer and Azuniverse.
-# Add weekly grouped Cargo minor/patch updates when the Cargo workspace lands,
-# and monthly Docker / SDK test dependency groups when Dockerfile and SDK suites land.
+# Every ecosystem folds its minor and patch bumps into one pull request; a major bump
+# arrives on its own so it gets a real review. Add monthly Docker and SDK test dependency
+# groups when the Dockerfile and SDK suites land.
 version: 2
 updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
