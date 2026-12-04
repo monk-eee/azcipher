@@ -261,10 +261,10 @@ The same setting applies to `KeyClient`, `CryptographyClient`, and `CertificateC
 | Role | Allowed operations |
 | --- | --- |
 | Key Vault Secrets User | Get and list secrets, including `GET /deletedsecrets` |
-| Key Vault Secrets Officer | All secret operations except purge |
-| Key Vault Crypto User | Get/list keys; sign, verify, encrypt, decrypt, wrap, unwrap |
-| Key Vault Crypto Officer | All key operations except purge |
-| Key Vault Certificates Officer | All certificate operations except purge |
+| Key Vault Secrets Officer | All secret operations, including purge (`secrets/*`) |
+| Key Vault Crypto User | Get, list, update, and backup keys; sign, verify, encrypt, decrypt, wrap, unwrap |
+| Key Vault Crypto Officer | All key and rotation-policy operations, including purge (`keys/*`, `keyrotationpolicies/*`) |
+| Key Vault Certificates Officer | All certificate, issuer, and contact operations, including purge (`certificates/*`, `certificatecas/*`, `certificatecontacts/write`) |
 | Key Vault Administrator | All operations, including purge |
 
 ## 10. Configuration and CLI

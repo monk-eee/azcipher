@@ -1,0 +1,406 @@
+{
+  "schema_version": 1,
+  "source": "azure",
+  "domain": "certificates",
+  "case": "certificates-versions-and-paging",
+  "api_version": "2025-07-01",
+  "exchanges": [
+    {
+      "step": "get_cert_schema_v_7_4",
+      "method": "GET",
+      "path": "/certificates/w3-cert-a",
+      "status": 200,
+      "api_version": "7.4",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "sid",
+          "x5t"
+        ],
+        "has_cer": true,
+        "policy_keys": [
+          "attributes",
+          "id",
+          "issuer",
+          "key_props",
+          "lifetime_actions",
+          "secret_props",
+          "x509_props"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "get_cert_schema_v_7_5",
+      "method": "GET",
+      "path": "/certificates/w3-cert-a",
+      "status": 200,
+      "api_version": "7.5",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "sid",
+          "x5t"
+        ],
+        "has_cer": true,
+        "policy_keys": [
+          "attributes",
+          "id",
+          "issuer",
+          "key_props",
+          "lifetime_actions",
+          "secret_props",
+          "x509_props"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "get_cert_schema_v_7_6",
+      "method": "GET",
+      "path": "/certificates/w3-cert-a",
+      "status": 200,
+      "api_version": "7.6",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "sid",
+          "x5t"
+        ],
+        "has_cer": true,
+        "policy_keys": [
+          "attributes",
+          "id",
+          "issuer",
+          "key_props",
+          "lifetime_actions",
+          "secret_props",
+          "x509_props"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "get_cert_schema_v_2025_07_01",
+      "method": "GET",
+      "path": "/certificates/w3-cert-a",
+      "status": 200,
+      "api_version": "2025-07-01",
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_bundle",
+        "top_keys": [
+          "attributes",
+          "cer",
+          "id",
+          "kid",
+          "pending",
+          "policy",
+          "sid",
+          "x5t"
+        ],
+        "has_cer": true,
+        "policy_keys": [
+          "attributes",
+          "id",
+          "issuer",
+          "key_props",
+          "lifetime_actions",
+          "secret_props",
+          "x509_props"
+        ],
+        "attributes": {
+          "keys": [
+            "created",
+            "enabled",
+            "exp",
+            "nbf",
+            "recoverableDays",
+            "recoveryLevel",
+            "updated"
+          ],
+          "enabled": true,
+          "recoveryLevel": "CustomizedRecoverable+Purgeable",
+          "recoverableDays": 7,
+          "has_created": true,
+          "has_updated": true,
+          "has_nbf": true,
+          "has_exp": true
+        }
+      }
+    },
+    {
+      "step": "w3_list_certificates_page_1",
+      "method": "GET",
+      "path": "/certificates?maxresults=1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "item_count": 1,
+        "has_next_link": true,
+        "next_link_pattern": "https://vault.example:443/certificates?api-version=2025-07-01&$skiptoken=<token>&maxresults=1"
+      }
+    },
+    {
+      "step": "w3_list_certificates_page_2",
+      "method": "GET",
+      "path": "/certificates?maxresults=1&$skiptoken=<token>",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "cert_list",
+        "top_keys": [
+          "nextLink",
+          "value"
+        ],
+        "item_count": 1,
+        "has_next_link": false
+      }
+    },
+    {
+      "step": "list_certificates_maxresults_0",
+      "method": "GET",
+      "path": "/certificates?maxresults=0",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "invalid maxresults"
+      }
+    },
+    {
+      "step": "list_certificates_maxresults_26",
+      "method": "GET",
+      "path": "/certificates?maxresults=26",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "invalid maxresults"
+      }
+    },
+    {
+      "step": "list_certificates_maxresults_alpha",
+      "method": "GET",
+      "path": "/certificates?maxresults=abc",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "invalid maxresults"
+      }
+    },
+    {
+      "step": "list_certificates_invalid_skiptoken",
+      "method": "GET",
+      "path": "/certificates?$skiptoken=not-a-valid-token",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "BadParameter",
+        "has_message": true,
+        "message_sample": "Invalid skip token"
+      }
+    },
+    {
+      "step": "restore_certificate_conflict_active",
+      "method": "POST",
+      "path": "/certificates/restore",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-cache",
+        "pragma": "no-cache",
+        "expires": "-1",
+        "has_request_id": true,
+        "has_service_version": true,
+        "has_region": true
+      },
+      "body": {
+        "kind": "error",
+        "top_keys": [
+          "error"
+        ],
+        "code": "Conflict",
+        "has_message": true,
+        "message_sample": "There was a conflict restoring the certificate 'https://vault.example/certificates/w3-cert-a/<version>'. This can happen if either: a second certificate with the same name was crea"
+      }
+    }
+  ]
+}

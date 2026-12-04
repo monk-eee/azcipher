@@ -2,9 +2,9 @@
   "service": "certificates",
   "api_version": "2025-07-01",
   "live_azure_evidence": {
-    "cassettes": 4,
+    "cassettes": 5,
     "matched_exchanges": 0,
-    "target_exchanges": 50,
+    "target_exchanges": 61,
     "wire_discrepancies": 0
   },
   "operations": [
