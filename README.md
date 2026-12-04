@@ -12,7 +12,14 @@
 
 **Never put real secrets or production keys into Azcipher.** It is a local test tool: payloads are stored unencrypted on disk and the cryptography is not hardened against side channels.
 
-**Current status: wire types, not a server.** The [Cargo workspace](Cargo.toml) and [lockfile](Cargo.lock) contain one crate, [azcipher-wire](crates/azcipher-wire/), which uses Oxidizer's `data_privacy` and `ohno` and forbids unsafe code. Its [integration tests](crates/azcipher-wire/tests/cassettes.rs) check wire types against the scrubbed Azure cassettes; they do not replay requests against a server. The crypto, certificate, store, and server crates are still planned. There are no releases.
+**Current status: four libraries, no runnable emulator.** The [locked workspace](Cargo.toml) contains:
+
+- [azcipher-wire](crates/azcipher-wire/): Key Vault DTOs, `api-version` policy and wire errors, with Oxidizer `data_privacy` and `ohno`. Its [cassette tests](crates/azcipher-wire/tests/cassettes.rs) check wire types, not server operations.
+- [azcipher-crypto](crates/azcipher-crypto/): RSA and EC key generation, JWK import/export, pre-hashed and X.509 message signing, RSA encryption and wrapping, SHA-1 thumbprints and key-use policy checks. `aws-lc-rs` 1.19 supplies native `secp256k1` with `prebuilt-nasm` enabled for the Windows build.
+- [azcipher-cert](crates/azcipher-cert/): policy preparation, `Self` issuance, `Unknown` CSR and `MergeCertificate`, and PFX/PEM import/export using `rcgen`, `x509-parser`, `pem`, `p12-keystore` and the crypto library. Certificates reject `P-256K` even though keys support it.
+- [azcipher-store](crates/azcipher-store/): `VaultStore` and `MemoryVaultStore`, atomic managed certificate families, soft delete and purge sweeps tested with `tick`, and local `AZCB` v1 backup/restore. SQLite is planned.
+
+There is no `azcipher-server` crate, runnable CLI or release. [ADR-0009](docs/adr.d/0009-server-routing-auth-and-replay-harness.md) proposes how to serve and test these libraries together.
 
 [Planned scope](#planned-scope) | [SDK challenge setting](#sdk-challenge-verification) | [Compatibility evidence](#compatibility-evidence) | [Working locally](#working-locally) | [Project docs](#project-docs)
 
@@ -66,7 +73,7 @@ The [repository CI workflow](.github/workflows/ci.yml) runs the audits and calls
 
 | Start here | What you'll find |
 | --- | --- |
-| [Onboarding](ONBOARDING.md) | Mental model, planned crate layout, and first contribution steps |
+| [Onboarding](ONBOARDING.md) | Mental model, workspace layout, and first contribution steps |
 | [Product specification](docs/specs/azcipher.md) | Target scope, storage schema, cryptography, auth, and roadmap |
 | [Architecture decision records](docs/adr.d/README.md) | Design choices, alternatives, and verification criteria |
 | [Convention adoption](docs/conventions.md) | What was adopted from [Azuifer](https://github.com/monk-eee/azuifer) and [Azuniverse](https://github.com/monk-eee/azuniverse), and what remains pending |
