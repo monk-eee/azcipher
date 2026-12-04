@@ -78,8 +78,9 @@ impl Policy {
 
 /// All versions of one name, in insertion order, with an explicit current pointer.
 /// Timestamps can tie and version identifiers are random, so neither is an ordering.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct History {
+    #[serde(with = "crate::serde_str")]
     pub name: ObjectName,
     pub versions: Vec<VersionRecord>,
     pub current: usize,

@@ -7,15 +7,16 @@
 //! ([`StoreError`]) from Key Vault domain errors ([`azcipher_wire::KeyVaultError`]); only the
 //! server chooses the HTTP response.
 //!
-//! [`MemoryVaultStore`] is the first backend. A SQLite backend over a published
-//! `azuniverse-store` follows the same contract.
+//! [`MemoryVaultStore`] and [`SqliteVaultStore`] implement the same domain transitions.
 //!
 //! Payloads, including backups, are stored unencrypted ([ADR-0004]).
 //!
 //! [ADR-0004]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md
 //! [ADR-0007]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0007-vault-store-and-backup-format.md
 
+mod backend;
 mod backup;
+mod commands;
 mod error;
 mod family;
 mod memory;
@@ -23,6 +24,7 @@ mod model;
 mod paging;
 mod render;
 mod serde_str;
+mod sqlite;
 mod state;
 mod time;
 
@@ -34,6 +36,7 @@ pub use model::{
     PendingOperation, Policy, VersionPatch, VersionRecord,
 };
 pub use paging::{PageRequest, StorePage};
+pub use sqlite::SqliteVaultStore;
 pub use time::{RetentionDays, UnixMillis};
 
 use azcipher_wire::{
