@@ -387,6 +387,7 @@ dependencies = [
  "azuniverse-identity",
  "azuniverse-runtime",
  "azuniverse-seed",
+ "azuniverse-store",
  "azuniverse-tls",
  "clap",
  "data_privacy",

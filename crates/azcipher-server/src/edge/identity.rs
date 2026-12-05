@@ -48,6 +48,11 @@ impl JwksAuth {
         issuers: Vec<String>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, AppError> {
+        Self::new(&Self::read_file(path)?, issuers, clock)
+    }
+
+    /// The raw `--jwks-file` document, at most 1 MiB.
+    pub fn read_file(path: &Path) -> Result<Vec<u8>, AppError> {
         use std::io::Read as _;
         let file = std::fs::File::open(path).into_app_err("could not open --jwks-file")?;
         let mut document = Vec::new();
@@ -57,7 +62,7 @@ impl JwksAuth {
         if document.len() as u64 > MAX_JWKS_FILE_BYTES {
             return Err(app_err!("--jwks-file is larger than 1 MiB"));
         }
-        Self::new(&document, issuers, clock)
+        Ok(document)
     }
 
     /// The verified caller for an `Authorization` header, or `None` to challenge.

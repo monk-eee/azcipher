@@ -1,5 +1,6 @@
 //! Drives the built `azcipher` binary: `doctor`, `conformance export`, `env`, `reset`, serve
-//! refusals, and `serve` readiness, health and data-plane answers over HTTP and HTTPS.
+//! refusals, `serve` readiness, health and data-plane answers over HTTP and HTTPS, and SQLite
+//! persistence across two `serve` processes.
 
 #![allow(
     clippy::unwrap_used,
@@ -205,8 +206,13 @@ fn serve_refuses_unsafe_or_unsupported_configurations() {
             "--purge-protection is not implemented",
         ),
         (
-            &["serve", "--insecure-http", "--location", "unused"],
-            "pass --in-memory",
+            &[
+                "serve",
+                "--in-memory",
+                "--insecure-http",
+                "--managed-identity",
+            ],
+            "--managed-identity requires --auth jwks",
         ),
         (
             &["serve", "--in-memory", "--insecure-http", "--auth", "jwks"],
@@ -234,10 +240,14 @@ struct Server {
 
 impl Server {
     fn start(extra: &[&str]) -> Self {
+        Self::spawn(&["--in-memory"], extra)
+    }
+
+    fn spawn(storage: &[&str], extra: &[&str]) -> Self {
         let mut child = Command::new(BIN)
+            .arg("serve")
+            .args(storage)
             .args([
-                "serve",
-                "--in-memory",
                 "--port",
                 "0",
                 "--admin-port",
@@ -446,4 +456,134 @@ fn serve_with_tls_generate_exports_the_local_ca_and_answers_https() {
     let (success, log) = server.stop();
     assert!(success, "{log}");
     assert!(log.contains("azcipher.tls.ca"), "{log}");
+}
+
+/// One authorized `--auth basic` request to `server`'s default vault over plain HTTP.
+fn vault(server: &Server, method: &str, path: &str, body: Option<&str>) -> String {
+    let body = body.unwrap_or_default();
+    request(
+        server.data,
+        None,
+        &format!(
+            "{method} {path}?api-version=7.6 HTTP/1.1\r\nhost: 127.0.0.1:10020\r\n\
+             authorization: {TOKEN}\r\ncontent-type: application/json\r\n\
+             content-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        ),
+    )
+}
+
+fn json_body(response: &str) -> Value {
+    serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+}
+
+#[test]
+fn serve_with_location_persists_vault_state_across_processes_without_reseeding() {
+    let location = scratch("persist");
+    let seed = location.join("azcipher.toml");
+    std::fs::write(
+        &seed,
+        "[vault]\nname = \"default\"\n\n[[secrets]]\nname = \"seeded\"\nvalue = \"seed-value\"\n\n\
+         [[keys]]\nname = \"seeded-key\"\nkty = \"EC\"\ncurve = \"P-256\"\n\n\
+         [[certificates]]\nname = \"seeded-cert\"\nsubject = \"CN=seeded.local\"\n",
+    )
+    .unwrap();
+    let storage = [
+        "--location",
+        location.to_str().unwrap(),
+        "--seed",
+        seed.to_str().unwrap(),
+    ];
+    let persisted = [
+        "/secrets/seeded",
+        "/keys/seeded-key",
+        "/certificates/seeded-cert",
+        "/secrets/runtime",
+        "/certificates/made",
+        "/keys/made",
+        "/secrets/made",
+        "/deletedsecrets/doomed",
+    ];
+
+    let first = Server::spawn(&storage, &["--insecure-http"]);
+    let put = vault(
+        &first,
+        "PUT",
+        "/secrets/runtime",
+        Some(r#"{"value":"runtime-value"}"#),
+    );
+    assert!(put.starts_with("HTTP/1.1 200"), "{put}");
+    let policy = r#"{"policy":{"issuer":{"name":"Self"},"x509_props":{"subject":"CN=made"}}}"#;
+    let created = vault(&first, "POST", "/certificates/made/create", Some(policy));
+    assert!(created.starts_with("HTTP/1.1 202"), "{created}");
+    for (method, body) in [
+        ("PUT", Some(r#"{"value":"doomed-value"}"#)),
+        ("DELETE", None),
+    ] {
+        let response = vault(&first, method, "/secrets/doomed", body);
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    }
+    let before: Vec<Value> = persisted
+        .iter()
+        .map(|path| {
+            let response = vault(&first, "GET", path, None);
+            assert!(response.starts_with("HTTP/1.1 200"), "{path}: {response}");
+            json_body(&response)
+        })
+        .collect();
+    let (success, log) = first.stop();
+    assert!(success, "{log}");
+    assert!(log.contains("seed applied created=3 unchanged=0"), "{log}");
+    assert!(location.join("azcipher.sqlite3").is_file());
+
+    let second = Server::spawn(&storage, &["--insecure-http"]);
+    let busy = azcipher(
+        &[
+            &[
+                "serve",
+                "--insecure-http",
+                "--port",
+                "0",
+                "--admin-port",
+                "0",
+            ][..],
+            &storage,
+        ]
+        .concat(),
+    );
+    assert!(!busy.status.success());
+    assert!(
+        stderr(&busy).contains("is another azcipher using it?"),
+        "{}",
+        stderr(&busy)
+    );
+    for (path, earlier) in persisted.iter().zip(&before) {
+        let response = vault(&second, "GET", path, None);
+        assert!(response.starts_with("HTTP/1.1 200"), "{path}: {response}");
+        assert_eq!(&json_body(&response), earlier, "{path}");
+    }
+    let versions = json_body(&vault(&second, "GET", "/secrets/seeded/versions", None));
+    assert_eq!(versions["value"].as_array().unwrap().len(), 1, "{versions}");
+    let status: Value = serde_json::from_str(&stdout(&azcipher(&[
+        "status",
+        "--json",
+        "--admin-url",
+        &second.admin_url,
+    ])))
+    .unwrap();
+    assert_eq!(status["storage"], "sqlite");
+    let (success, log) = second.stop();
+    assert!(success, "{log}");
+    assert!(log.contains("seed applied created=0 unchanged=3"), "{log}");
+    for secret in ["seed-value", "runtime-value", "doomed-value"] {
+        assert!(!log.contains(secret), "{log}");
+    }
+
+    let doctor = stdout(&azcipher(&[
+        "doctor",
+        "--location",
+        location.to_str().unwrap(),
+    ]));
+    assert!(doctor.contains("storage: SQLite at "), "{doctor}");
+    assert!(!doctor.contains("not created yet"), "{doctor}");
 }

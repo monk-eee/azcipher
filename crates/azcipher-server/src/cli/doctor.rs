@@ -5,7 +5,7 @@
 //!
 //! [ADR-0004]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md
 
-use super::{CA_CERTIFICATE_FILE, Cli};
+use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
 use crate::telemetry::UNENCRYPTED_AT_REST_WARNING;
 use ohno::AppError;
 use std::net::{SocketAddr, TcpListener};
@@ -81,12 +81,15 @@ pub fn run(cli: &Cli) -> Result<ExitCode, AppError> {
     println!("WARNING: {UNENCRYPTED_AT_REST_WARNING}");
     let location = cli.location();
     let in_memory = cli.runtime.in_memory.unwrap_or(false);
+    let store = location.join(STORE_FILE);
     println!(
         "storage: {} (location {})",
         if in_memory {
-            "in memory"
+            "in memory".to_owned()
+        } else if store.is_file() {
+            format!("SQLite at {}", store.display())
         } else {
-            "persistent (SQLite store pending, ADR-0007)"
+            format!("SQLite at {} (not created yet)", store.display())
         },
         location.display()
     );

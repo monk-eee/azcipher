@@ -6,7 +6,7 @@
 //! socket and every response parsed back from HTTP.
 
 use azcipher_server::edge::runtime::{RuntimeOptions, Workers};
-use azcipher_server::edge::{BackgroundServer, EdgeConfig, Platform};
+use azcipher_server::edge::{BackgroundServer, EdgeConfig, EdgeService, EdgeStore, Platform};
 use azcipher_server::{ServiceConfig, TestClock, VaultRequest, VaultResponse, VaultService};
 use azcipher_store::{MemoryVaultStore, RetentionDays, UnixMillis};
 use azcipher_wire::{Base64, Base64Url};
@@ -53,7 +53,7 @@ pub fn bearer(claims: &Value) -> String {
 }
 
 pub struct Harness {
-    pub service: Arc<VaultService<MemoryVaultStore>>,
+    pub service: Arc<EdgeService>,
     control: ClockControl,
     /// The shared platform clock the service samples, running on `control`'s time.
     pub clock: TestClock,
@@ -69,7 +69,7 @@ impl Harness {
 
     /// Seven-day retention, as in every recording (`recoverableDays: 7`).
     pub fn with(config: ServiceConfig) -> Self {
-        let store = MemoryVaultStore::new(RetentionDays::new(7).unwrap());
+        let store = EdgeStore::from(MemoryVaultStore::new(RetentionDays::new(7).unwrap()));
         let control = ClockControl::new_at(UNIX_EPOCH + Duration::from_millis(T0 as u64));
         let clock = TestClock::controlled(&control);
         let service = Arc::new(
@@ -170,7 +170,7 @@ pub struct HttpDriver {
 }
 
 impl HttpDriver {
-    pub fn start(service: Arc<VaultService<MemoryVaultStore>>) -> Self {
+    pub fn start(service: Arc<EdgeService>) -> Self {
         let (server_tls, client_tls) = tls_identity();
         Self::start_with(
             Platform::assemble(service, None),

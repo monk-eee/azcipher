@@ -161,8 +161,10 @@ async function certificates(client, keyClient, secretClient) {
   await family(imported);
 
   const pendingName = `${name}-pending`;
-  const poller = await client.beginCreateCertificate(pendingName, { ...policy, issuerName: "Unknown" });
-  const { csr, status } = poller.getOperationState().certificateOperation;
+  await client.beginCreateCertificate(pendingName, { ...policy, issuerName: "Unknown" });
+  // The create poller's public state omits the operation in this SDK; the operation poller has it.
+  const operation = await client.getCertificateOperation(pendingName);
+  const { csr, status } = operation.getOperationState().certificateOperation;
   assert.equal(status, "inProgress");
   assert.ok(csr?.length);
   const helper = fileURLToPath(new URL("../python/sign_csr.py", import.meta.url));

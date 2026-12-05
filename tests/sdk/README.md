@@ -1,11 +1,40 @@
 # Official SDK interoperability matrix
 
-These are client suites for `azcipher serve --in-memory --tls-generate --auth jwks`.
-They are intended to run as the `v0.1.0` through `v0.3.0` server features land.
-**None of the five suites has run end to end against an Azcipher binary.** A
-successful restore, compile, or negative-control fixture is not a passing gate.
-Even a passing gate proves SDK interoperability, not live-Azure wire conformance
+These are client suites for `azcipher serve --in-memory --auth jwks --managed-identity`
+over HTTPS. All five have run end to end against the compiled `azcipher` binary
+(see [observed results](#observed-results)). A successful restore, compile, or
+negative-control fixture alone is not a passing gate. Even a passing gate proves
+SDK interoperability, not live-Azure wire conformance
 ([ADR-0005](../../docs/adr.d/0005-publish-operation-level-conformance.md)).
+
+## Start the vault
+
+`--managed-identity` serves an App Service token endpoint on the admin listener
+and makes `--auth jwks` trust the tokens it mints. The token-endpoint header
+secret comes from `AZCIPHER_IDENTITY_HEADER`. It is never a flag or log entry.
+Read the three endpoint lines from standard output:
+
+```sh
+export IDENTITY_HEADER="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+AZCIPHER_IDENTITY_HEADER="$IDENTITY_HEADER" azcipher serve --in-memory --tls-generate \
+  --auth jwks --managed-identity --location "$RUNNER_TEMP/vault" \
+  --port 0 --admin-port 0 --shutdown-on-stdin-eof
+# azcipher data plane: https://127.0.0.1:PORT          -> AZCIPHER_URL
+# azcipher admin: http://127.0.0.1:ADMIN
+# azcipher identity endpoint: http://127.0.0.1:ADMIN/metadata/identity/oauth2/token
+#                                                       -> IDENTITY_ENDPOINT
+```
+
+`--tls-generate` exports the public CA as `$RUNNER_TEMP/vault/azcipher-ca.pem`.
+Its `azuniverse-tls` 0.1.0 server leaf has no Authority Key Identifier.
+Python 3.13+ `ssl.create_default_context()` and urllib3 2.3+ enable
+`VERIFY_X509_STRICT`, so the Python SDK rejects that leaf. For the Python row,
+serve an RFC 5280-complete identity with `--tls-cert CHAIN.pem --tls-key KEY.pem`
+instead. The CA must have `basicConstraints=CA:TRUE` and `keyUsage=keyCertSign`.
+The leaf needs `subjectKeyIdentifier`, `authorityKeyIdentifier`,
+`extendedKeyUsage=serverAuth` and `subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1,DNS:*.vault.localhost`.
+Use that CA as `CA`. The driver's own probe clears only `VERIFY_X509_STRICT`.
+Chain, expiry and host-name checks still apply.
 
 ## Set up the runner
 
@@ -28,7 +57,7 @@ and `challenge`. For `tls`, use a fresh test process whose trust includes an
 
 | SDK | Trusted settings for the client process |
 | --- | --- |
-| .NET | Install the CA in the disposable runner's OS root store. There is no portable .NET CA variable. Run `tls` on a runner that lacks this CA. |
+| .NET | `SSL_CERT_FILE="$CA"`: the suite then trusts only those PEM roots for vault TLS (custom root trust; chain and host-name validation still apply). Without it, install the CA in the disposable runner's OS root store. |
 | Python | `REQUESTS_CA_BUNDLE="$CA"` for synchronous Requests. |
 | Node | `NODE_EXTRA_CA_CERTS="$CA"` **before** starting Node. Its other roots must not include the development CA. |
 | Java | `keytool -importcert -noprompt -alias azcipher -file "$CA" -keystore "$STORE" -storetype JKS -storepass:env STORE_PASSWORD` with a temporary store, then `JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$STORE -Djavax.net.ssl.trustStoreType=JKS"`. Use a private temporary directory and a store containing only the public CA. |
@@ -85,3 +114,41 @@ for the SDK option names and
 for the release gates. Archive only language/runtime, resolved package
 versions, vault API version, gate, control and result, never HTTP traces or
 fixture material. Destroy the runner and its temporary trust stores afterward.
+
+## Observed results
+
+Run on 2026-12-05 against a debug build of this branch, on Windows 11 x64 with
+one fresh `--in-memory` vault per language. Each row used the driver above:
+the `401` probe, the App Service token `GET`, and then the SDK suite. Every
+positive row recorded at least one verified token request. Both negative
+controls recorded none. Gates are cumulative.
+
+| SDK (vault API) | Toolchain | Resolved packages | `v0.1.0` | `v0.2.0` | `v0.3.0` | challenge | tls |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| .NET (`7.4`) | .NET 8 (SDK 10.0.404) | Azure.Identity 1.21.0; KeyVault Secrets/Keys/Certificates 4.7.0 | pass | pass | pass | pass | pass |
+| Python (`7.5`) | CPython 3.14 venv | azure-identity 1.27.1; azure-keyvault-secrets/keys/certificates 4.12.0; azure-core 1.41.0 | pass\* | pass\* | pass\* | pass\* | pass |
+| JavaScript (`7.4`) | Node 26.13.0 | @azure/identity 4.14.1; keyvault-secrets 4.12.0; keyvault-keys 4.11.0; keyvault-certificates 4.11.0 | pass | pass | **fail** | pass | pass |
+| Java (`7.4`) | Microsoft JDK 21.0.13, Maven 3.9.16 | azure-identity 1.19.0; keyvault-secrets 4.13.1; keyvault-keys 4.13.0; keyvault-certificates 4.11.1 | pass | pass | pass | pass | pass |
+| Go (`7.5`) | Go 1.26.11 | azidentity 1.15.0; azsecrets 1.5.1; azkeys 1.6.0; azcertificates 1.5.0; azcore 1.24.0 | pass | pass | pass | pass | pass |
+
+\* With an openssl-issued `--tls-cert` identity. With `--tls-generate`, the
+Python `positive` and `challenge` rows fail TLS verification ("Missing
+Authority Key Identifier"; see [Start the vault](#start-the-vault)). This needs
+an `azuniverse-tls` fix.
+
+**JavaScript `v0.3.0` gap:** `CertificateClient.getCertificateOperation`
+first sends `GET /certificates/{name}/` while the only version is still
+pending (`Unknown` issuer, before merge). Azcipher answers `404
+CertificateNotFound`. No recording covers that state yet. Capture a live
+recording before Azcipher returns a pending certificate bundle there.
+
+Live runs found and fixed these wire defects:
+
+- `cer` is standard base64, not base64url.
+- Empty path segments are ignored, for the .NET certificates SDK's
+  `/certificates//{name}/import`.
+- Percent-encoded query names are decoded, for JavaScript's `api%2Dversion`.
+- `public_exponent: 0`, Java's unset value, selects 65537.
+
+They also found certificate-name collisions in the .NET and Java suites. The
+certificate stage reused the keys stage's `{name}-import`.

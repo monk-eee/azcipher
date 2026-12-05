@@ -154,7 +154,7 @@ impl CertificateRequest {
             kid: Some(self.kid.clone()),
             sid: Some(self.sid.clone()),
             x5t: Some(Base64Url::new(sha1_thumbprint(der).to_vec())),
-            cer: Some(Base64Url::new(der.clone())),
+            cer: Some(Base64::new(der.clone())),
             policy: Some(self.policy.clone()),
             attributes: attributes.clone(),
             tags: None,

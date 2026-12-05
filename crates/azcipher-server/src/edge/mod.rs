@@ -11,15 +11,17 @@
 pub mod admin;
 pub mod data;
 pub mod identity;
+pub mod msi;
 pub mod runtime;
 pub mod serve;
+pub mod store;
 
-use crate::{Clock, VaultService};
+use crate::Clock;
 use admin::AdminPlane;
-use azcipher_store::MemoryVaultStore;
 pub use azuniverse_runtime::{HealthRegistry, Readiness, Shutdown};
 use data::{DataPlane, EdgeMetrics};
 use identity::JwksAuth;
+use msi::ManagedIdentity;
 use ohno::{AppError, IntoAppError as _, app_err};
 use runtime::{JoinHandle, RuntimeOptions};
 use serde_json::{Map, Value};
@@ -29,14 +31,13 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use tokio_rustls::rustls::ServerConfig;
 
-/// The service `azcipher serve` runs until the SQLite `VaultStore` lands (ADR-0007).
-pub type MemoryService = VaultService<MemoryVaultStore>;
+pub use store::{EdgeService, EdgeStore};
 
 /// Shared services, built in dependency order and checked at compile time by `fundle`.
 #[fundle::bundle]
 pub struct Platform {
     clock: Arc<dyn Clock>,
-    service: Arc<MemoryService>,
+    service: Arc<EdgeService>,
     jwks: Option<Arc<JwksAuth>>,
     metrics: Arc<EdgeMetrics>,
     readiness: Readiness,
@@ -44,7 +45,7 @@ pub struct Platform {
 }
 
 impl Platform {
-    pub fn service(&self) -> &Arc<MemoryService> {
+    pub fn service(&self) -> &Arc<EdgeService> {
         &self.service
     }
 
@@ -53,7 +54,7 @@ impl Platform {
     }
 
     /// A platform around `service`, sharing its clock, with `--auth jwks` validation if given.
-    pub fn assemble(service: Arc<MemoryService>, jwks: Option<Arc<JwksAuth>>) -> Self {
+    pub fn assemble(service: Arc<EdgeService>, jwks: Option<Arc<JwksAuth>>) -> Self {
         Self::builder()
             .service(|_| Arc::clone(&service))
             .clock(|x| x.service().clock())
@@ -74,6 +75,8 @@ pub struct EdgeConfig {
     pub tls: Option<ServerConfig>,
     /// Extra `/status` fields; never secrets.
     pub status: Map<String, Value>,
+    /// `--managed-identity`: served on the admin listener.
+    pub identity: Option<Arc<ManagedIdentity>>,
 }
 
 /// Bound listeners and their serving tasks.
@@ -116,6 +119,7 @@ pub async fn start(
         Arc::clone(&platform.clock),
         status,
     );
+    let admin_plane = admin_plane.with_identity(config.identity);
     admin_plane.set_admin_url(admin_url.clone());
     let data_plane = DataPlane::new(
         Arc::clone(&platform.service),

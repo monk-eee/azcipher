@@ -19,8 +19,9 @@ pub struct CertificateBundle {
     pub sid: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x5t: Option<Base64Url>,
+    /// DER certificate: standard padded base64 (`format: byte`), unlike base64url `x5t`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cer: Option<Base64Url>,
+    pub cer: Option<Base64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -262,6 +263,32 @@ mod tests {
             [0x30, 0x82, 0x01, 0xfb]
         );
         assert_eq!(serde_json::to_value(&operation).unwrap(), body);
+    }
+
+    #[test]
+    fn bundle_cer_is_standard_base64_and_x5t_is_base64url() {
+        let bundle = CertificateBundle {
+            id: "https://127.0.0.1:10020/certificates/c/0123".to_owned(),
+            attributes: Attributes::default(),
+            kid: None,
+            sid: None,
+            x5t: Some(Base64Url::new(vec![0xfb, 0xff])),
+            cer: Some(Base64::new(vec![0x30, 0xfb, 0xff])),
+            content_type: None,
+            tags: None,
+            policy: None,
+            pending: None,
+        };
+        let body = serde_json::to_value(&bundle).unwrap();
+        assert_eq!(body["cer"], "MPv/");
+        assert_eq!(body["x5t"], "-_8");
+        let mut url_safe = body.clone();
+        url_safe["cer"] = json!("MPv_");
+        assert_eq!(
+            serde_json::from_value::<CertificateBundle>(body).unwrap(),
+            bundle
+        );
+        assert!(serde_json::from_value::<CertificateBundle>(url_safe).is_err());
     }
 
     #[test]

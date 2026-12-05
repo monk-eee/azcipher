@@ -1,9 +1,11 @@
 //! `azcipher serve`: one [`VaultService`] behind the `arty` data-plane and admin listeners.
 
-use super::{CA_CERTIFICATE_FILE, Cli};
+use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
 use crate::edge::identity::JwksAuth;
-use crate::edge::runtime::{self, RuntimeOptions};
-use crate::edge::{self, EdgeConfig, Platform, Shutdown};
+use crate::edge::msi::{MANAGED_IDENTITY_PATH, ManagedIdentity};
+use crate::edge::runtime::{self, RuntimeOptions, StorePool};
+use crate::edge::store::STORE_READERS;
+use crate::edge::{self, EdgeConfig, EdgeService, EdgeStore, Platform, Shutdown};
 use crate::telemetry::{self, LineProcessor};
 use crate::{
     AuthMode, AuthzMode, Clock, FaultConfig, Seed, ServiceConfig, SystemClock, VaultService,
@@ -14,7 +16,8 @@ use azuniverse_runtime::{LogSettings, RuntimeConfig, RuntimeDefaults, shutdown_o
 use azuniverse_tls::{Settings, TlsOptions};
 use clap::{Args, ValueEnum};
 use ohno::{AppError, IntoAppError as _, app_err};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -43,6 +46,11 @@ pub struct ServeArgs {
     /// Accepted token issuer (`--auth jwks`); repeatable.
     #[arg(long = "jwks-issuer", value_name = "URL")]
     pub jwks_issuers: Vec<String>,
+    /// Serve an App Service managed-identity endpoint on the admin listener and trust its
+    /// tokens (`--auth jwks`). Callers present the `AZCIPHER_IDENTITY_HEADER` value as
+    /// `X-IDENTITY-HEADER`.
+    #[arg(long)]
+    pub managed_identity: bool,
     /// Optional Key Vault RBAC from token roles and `[[rbac]]` seed entries.
     #[arg(long, value_enum, default_value_t = AuthzArg::Off)]
     pub authz: AuthzArg,
@@ -91,6 +99,10 @@ pub enum AuthzArg {
     Roles,
 }
 
+/// Environment variable holding the `--managed-identity` header secret (never a flag, so it
+/// stays out of process listings).
+pub const IDENTITY_HEADER_ENV: &str = "AZCIPHER_IDENTITY_HEADER";
+
 /// Everything `serve` resolved before the runtime starts.
 struct Plan {
     config: RuntimeConfig,
@@ -99,8 +111,17 @@ struct Plan {
     clock: Arc<dyn Clock>,
     tls: Option<Settings>,
     location: PathBuf,
-    jwks: Option<(PathBuf, Vec<String>)>,
+    /// The SQLite store directory; `None` is `--in-memory`.
+    storage: Option<PathBuf>,
+    jwks: Option<Jwks>,
     seed: Option<Seed>,
+}
+
+/// `--auth jwks` trust: an optional JWKS file, its issuers, and the local managed identity.
+struct Jwks {
+    file: Option<PathBuf>,
+    issuers: Vec<String>,
+    identity: Option<Arc<ManagedIdentity>>,
 }
 
 fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
@@ -132,12 +153,6 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
             "--purge-protection is not implemented yet; purge is always allowed after delete"
         ));
     }
-    if config.location.is_some() {
-        return Err(app_err!(
-            "persistent storage under --location needs the SQLite vault store (ADR-0007), which \
-             has not landed yet; pass --in-memory"
-        ));
-    }
     let tls = Settings::resolve(
         TlsOptions {
             cert: args.tls_cert.clone(),
@@ -158,22 +173,43 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         }
         _ => {}
     }
-    let jwks = match args.auth {
-        AuthArg::Jwks => {
-            let file = args
-                .jwks_file
-                .clone()
-                .ok_or_else(|| app_err!("--auth jwks requires --jwks-file"))?;
-            if args.jwks_issuers.is_empty() {
-                return Err(app_err!("--auth jwks requires at least one --jwks-issuer"));
-            }
-            Some((file, args.jwks_issuers.clone()))
-        }
-        _ => None,
-    };
     let clock: Arc<dyn Clock> = match config.test_clock.to_clock() {
         Some(clock) => Arc::new(clock),
         None => Arc::new(SystemClock),
+    };
+    let jwks = match args.auth {
+        AuthArg::Jwks => {
+            let identity = if args.managed_identity {
+                let header = std::env::var(IDENTITY_HEADER_ENV).map_err(|_| {
+                    app_err!("--managed-identity requires {IDENTITY_HEADER_ENV} in the environment")
+                })?;
+                let base_url = format!("http://{}", config.admin_addr);
+                Some(Arc::new(ManagedIdentity::new(
+                    &base_url,
+                    &header,
+                    Arc::clone(&clock),
+                )?))
+            } else {
+                None
+            };
+            if args.jwks_file.is_none() && identity.is_none() {
+                return Err(app_err!(
+                    "--auth jwks requires --jwks-file or --managed-identity"
+                ));
+            }
+            if args.jwks_file.is_some() && args.jwks_issuers.is_empty() {
+                return Err(app_err!("--jwks-file requires at least one --jwks-issuer"));
+            }
+            Some(Jwks {
+                file: args.jwks_file.clone(),
+                issuers: args.jwks_issuers.clone(),
+                identity,
+            })
+        }
+        _ if args.managed_identity => {
+            return Err(app_err!("--managed-identity requires --auth jwks"));
+        }
+        _ => None,
     };
     let seed = config.seed.as_deref().map(Seed::load).transpose()?;
     let service = ServiceConfig {
@@ -200,6 +236,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
     Ok(Plan {
         retention: RetentionDays::new(args.soft_delete_days)
             .ok_or_else(|| app_err!("--soft-delete-days must be 7 to 90"))?,
+        storage: config.location.clone(),
         config,
         service,
         clock,
@@ -256,7 +293,7 @@ fn prepare_tls(
     Ok(prepared.config)
 }
 
-fn status_fields(plan: &Plan) -> Map<String, Value> {
+fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
     let mut fields = Map::new();
     let mut vaults = vec![Value::from(plan.service.default_vault.clone())];
     vaults.extend(plan.service.vaults.iter().cloned().map(Value::from));
@@ -273,7 +310,14 @@ fn status_fields(plan: &Plan) -> Map<String, Value> {
         "authz".into(),
         format!("{:?}", plan.service.authz).to_lowercase().into(),
     );
-    fields.insert("storage".into(), "memory".into());
+    fields.insert("storage".into(), storage.into());
+    fields.insert(
+        "managed_identity".into(),
+        plan.jwks
+            .as_ref()
+            .is_some_and(|jwks| jwks.identity.is_some())
+            .into(),
+    );
     fields.insert("encrypted_at_rest".into(), false.into());
     fields.insert("tls".into(), plan.tls.is_some().into());
     fields.insert("fault_injection".into(), plan.config.fault_injection.into());
@@ -284,24 +328,39 @@ fn status_fields(plan: &Plan) -> Map<String, Value> {
     fields
 }
 
+/// The `--auth jwks` validator over the `--jwks-file` keys and the managed identity's key.
+fn jwks_auth(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
+    let mut keys = Vec::new();
+    let mut issuers = jwks.issuers.clone();
+    if let Some(file) = &jwks.file {
+        let document: Value = serde_json::from_slice(&JwksAuth::read_file(file)?)
+            .map_err(|_| app_err!("invalid JWKS in --jwks-file"))?;
+        match document.get("keys").and_then(Value::as_array) {
+            Some(found) if !found.is_empty() => keys.extend(found.iter().cloned()),
+            _ => return Err(app_err!("invalid JWKS in --jwks-file: no keys")),
+        }
+    }
+    if let Some(identity) = &jwks.identity {
+        if let Some(found) = identity.jwks().get("keys").and_then(Value::as_array) {
+            keys.extend(found.iter().cloned());
+        }
+        issuers.push(identity.issuer());
+    }
+    JwksAuth::new(
+        json!({ "keys": keys }).to_string().as_bytes(),
+        issuers,
+        clock,
+    )
+}
+
 pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
     let plan = plan(cli, args)?;
     install_logging(&plan.config.log)?;
-    telemetry::record(telemetry::UnencryptedAtRest {
-        storage: "memory".to_owned(),
-    });
-    let store = MemoryVaultStore::new(plan.retention);
-    let service = Arc::new(
-        VaultService::new(store, plan.service.clone())?.with_clock(Arc::clone(&plan.clock)),
-    );
     let jwks = match &plan.jwks {
-        Some((file, issuers)) => Some(Arc::new(JwksAuth::from_file(
-            file,
-            issuers.clone(),
-            Arc::clone(&plan.clock),
-        )?)),
+        Some(jwks) => Some(Arc::new(jwks_auth(jwks, Arc::clone(&plan.clock))?)),
         None => None,
     };
+    let identity = plan.jwks.as_ref().and_then(|jwks| jwks.identity.clone());
     let options = RuntimeOptions {
         monitor: args.monitor,
         ..RuntimeOptions::default()
@@ -309,66 +368,126 @@ pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
     let data = cli.data_addr();
     let admin = plan.config.admin_addr;
     let stdin_eof = args.shutdown_on_stdin_eof;
-    runtime::block_on(options, move || async move {
-        let platform = Platform::assemble(service, jwks);
-        if let Some(seed) = plan.seed.clone() {
-            let service = Arc::clone(platform.service());
-            let report = runtime::spawn_blocking(move || {
-                runtime::wait(service.apply_seed(&seed, service.now()))
-                    .map_err(|failure| app_err!("seed failed: {failure}"))
-            })?
-            .await
-            .into_app_err("seed task failed")??;
-            telemetry::record(telemetry::SeedApplied {
-                created: report.created as u64,
-                unchanged: report.unchanged as u64,
-            });
-        }
-        let tls = match plan.tls.as_ref() {
-            Some(settings) => {
-                let (settings, location, vaults) = (
-                    clone_settings(settings),
-                    plan.location.clone(),
-                    plan.service.vaults.clone(),
-                );
-                Some(
-                    runtime::spawn_blocking(move || prepare_tls(&settings, &location, &vaults))?
-                        .await
-                        .into_app_err("TLS task failed")??,
-                )
+    let pool = match plan.storage {
+        Some(_) => Some(StorePool::start("azcipher-store", STORE_READERS + 1)?),
+        None => None,
+    };
+    let store_pool = pool.as_ref();
+    let result = runtime::block_on(options, move || async move {
+        let store = match (&plan.storage, store_pool) {
+            (Some(directory), Some(pool)) => {
+                EdgeStore::open_sqlite(directory, STORE_FILE, plan.retention, pool).await?
             }
-            None => None,
+            _ => EdgeStore::from(MemoryVaultStore::new(plan.retention)),
         };
-        let shutdown = Shutdown::new();
-        let config = EdgeConfig {
-            data: Some(data),
-            admin: Some(admin),
-            tls,
-            status: status_fields(&plan),
-        };
-        let started = edge::start(&platform, config, &shutdown).await?;
-        for (listener, url) in [("data", &started.data_url), ("admin", &started.admin_url)] {
-            telemetry::record(telemetry::Listening {
-                listener,
-                url: url.clone(),
-            });
+        telemetry::record(telemetry::UnencryptedAtRest {
+            storage: store.kind().to_owned(),
+        });
+        let service = Arc::new(
+            VaultService::new(store, plan.service.clone())?.with_clock(Arc::clone(&plan.clock)),
+        );
+        let served = serve(
+            &plan,
+            Arc::clone(&service),
+            jwks,
+            identity,
+            data,
+            admin,
+            stdin_eof,
+        )
+        .await;
+        // Every listener has drained; release the SQLite lock unless a straggler holds the
+        // service (each committed write is already durable).
+        if let Ok(service) = Arc::try_unwrap(service) {
+            service
+                .into_store()
+                .close()
+                .await
+                .map_err(|error| app_err!("could not close the vault store: {error}"))?;
         }
-        // Scripts read these two lines to find ephemeral ports.
-        println!("azcipher data plane: {}", started.data_url);
-        println!("azcipher admin: {}", started.admin_url);
-        platform.readiness().set_ready(true);
-        drop(runtime::spawn(maintenance(
-            Arc::clone(platform.service()),
-            shutdown.clone(),
-        ))?);
-        let signals = shutdown.clone();
-        drop(runtime::spawn(async move {
-            let _ = shutdown_on_signal(signals, stdin_eof).await;
-        })?);
-        started.join().await?;
-        telemetry::record(telemetry::Stopped);
-        Ok(())
-    })?
+        served
+    });
+    if let Some(pool) = pool {
+        pool.stop()?;
+    }
+    result?
+}
+
+async fn serve(
+    plan: &Plan,
+    service: Arc<EdgeService>,
+    jwks: Option<Arc<JwksAuth>>,
+    identity: Option<Arc<ManagedIdentity>>,
+    data: SocketAddr,
+    admin: SocketAddr,
+    stdin_eof: bool,
+) -> Result<(), AppError> {
+    let platform = Platform::assemble(service, jwks);
+    if let Some(seed) = plan.seed.clone() {
+        let service = Arc::clone(platform.service());
+        let report = runtime::spawn_blocking(move || {
+            runtime::wait(service.apply_seed(&seed, service.now()))
+                .map_err(|failure| app_err!("seed failed: {failure}"))
+        })?
+        .await
+        .into_app_err("seed task failed")??;
+        telemetry::record(telemetry::SeedApplied {
+            created: report.created as u64,
+            unchanged: report.unchanged as u64,
+        });
+    }
+    let tls = match plan.tls.as_ref() {
+        Some(settings) => {
+            let (settings, location, vaults) = (
+                clone_settings(settings),
+                plan.location.clone(),
+                plan.service.vaults.clone(),
+            );
+            Some(
+                runtime::spawn_blocking(move || prepare_tls(&settings, &location, &vaults))?
+                    .await
+                    .into_app_err("TLS task failed")??,
+            )
+        }
+        None => None,
+    };
+    let shutdown = Shutdown::new();
+    let config = EdgeConfig {
+        data: Some(data),
+        admin: Some(admin),
+        tls,
+        status: status_fields(plan, platform.service().store().kind()),
+        identity: identity.clone(),
+    };
+    let started = edge::start(&platform, config, &shutdown).await?;
+    for (listener, url) in [("data", &started.data_url), ("admin", &started.admin_url)] {
+        telemetry::record(telemetry::Listening {
+            listener,
+            url: url.clone(),
+        });
+    }
+    // Scripts read these lines to find ephemeral ports.
+    println!("azcipher data plane: {}", started.data_url);
+    println!("azcipher admin: {}", started.admin_url);
+    if identity.is_some() {
+        println!(
+            "azcipher identity endpoint: {}{MANAGED_IDENTITY_PATH}",
+            started.admin_url
+        );
+    }
+    platform.readiness().set_ready(true);
+    let maintained = runtime::spawn(maintenance(
+        Arc::clone(platform.service()),
+        shutdown.clone(),
+    ))?;
+    let signals = shutdown.clone();
+    drop(runtime::spawn(async move {
+        let _ = shutdown_on_signal(signals, stdin_eof).await;
+    })?);
+    let joined = started.join().await;
+    let _ = maintained.await;
+    telemetry::record(telemetry::Stopped);
+    joined
 }
 
 /// `Settings` holds a zeroizing password and is not `Clone`; rebuild it for the blocking task.
@@ -387,7 +506,7 @@ fn clone_settings(settings: &Settings) -> Settings {
 }
 
 /// Purge sweeps and due key rotations on the shared clock, each pass on the blocking pool.
-async fn maintenance(service: Arc<edge::MemoryService>, shutdown: Shutdown) {
+async fn maintenance(service: Arc<EdgeService>, shutdown: Shutdown) {
     loop {
         tokio::select! {
             () = tokio::time::sleep(MAINTENANCE_INTERVAL) => {}

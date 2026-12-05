@@ -76,7 +76,7 @@ final class MatrixTest {
                     stage = "certificates";
                     CertificateClient certs = new CertificateClientBuilder().vaultUrl(url).credential(credential)
                         .serviceVersion(CertificateServiceVersion.V7_4).disableChallengeResourceVerification().buildClient();
-                    certificates(certs, keys, secrets, name);
+                    certificates(certs, keys, secrets, name + "-cert");
                     pass(stage);
                 }
             }

@@ -150,7 +150,7 @@ fn certificates_lifecycle() {
         Some(json!({"x5c": x5c})),
     );
     cassette.check("merge_certificate", &merged);
-    assert_eq!(b64url(merged.str("/cer")), b64(&x5c[0]));
+    assert_eq!(b64(merged.str("/cer")), b64(&x5c[0]));
     let completed = harness.send("GET", &format!("{merge}/pending"), None);
     assert_eq!(completed.str("/status"), "completed");
     let again = harness.send(

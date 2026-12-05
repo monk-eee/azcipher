@@ -184,6 +184,11 @@ impl<S: VaultStore> VaultService<S> {
         &self.store
     }
 
+    /// The store, for an orderly close once nothing else serves requests.
+    pub fn into_store(self) -> S {
+        self.store
+    }
+
     pub fn sku(&self) -> VaultSku {
         self.sku
     }

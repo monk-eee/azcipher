@@ -27,6 +27,7 @@ azuniverse-faults.workspace = true
 azuniverse-identity.workspace = true
 azuniverse-runtime.workspace = true
 azuniverse-seed.workspace = true
+azuniverse-store.workspace = true
 azuniverse-tls.workspace = true
 clap.workspace = true
 data_privacy.workspace = true

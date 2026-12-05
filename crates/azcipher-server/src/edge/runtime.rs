@@ -205,6 +205,48 @@ where
     }))
 }
 
+/// A second, small `arty` runtime whose blocking pool runs only SQLite store work.
+///
+/// Offloaded requests, seeding and maintenance wait for store reads from the serving runtime's
+/// blocking pool. `arty` forbids a blocking thread from waiting on its own pool (it would
+/// deadlock once the pool is full), so the store schedules its reads here instead.
+pub struct StorePool {
+    scheduler: Scheduler,
+    runtime: Runtime,
+}
+
+impl StorePool {
+    /// One async worker and at most `threads` blocking threads named `<name>-blocking-*`.
+    /// Call off any `arty` worker.
+    pub fn start(name: &'static str, threads: usize) -> Result<Self, AppError> {
+        let runtime = Runtime::builder()
+            .name(name)
+            .workers(WorkersPolicy::exactly(1))
+            .blocking_pool(BlockingPoolPolicy::shared().max(threads.max(1)))
+            .monitor(MonitorPolicy::disabled())
+            .build()
+            .into_app_err("could not start the store runtime")?;
+        let scheduler = runtime
+            .scheduler()
+            .block_on(|cx| async move { cx.scheduler().clone() })
+            .into_app_err("could not reach the store runtime")?;
+        Ok(Self { scheduler, runtime })
+    }
+
+    /// Schedules blocking work on this pool from any thread.
+    pub fn spawner(&self) -> Spawner {
+        Spawner::new_arty(self.scheduler.clone())
+    }
+
+    /// Lets started store work finish and joins the pool. Call off any `arty` worker.
+    pub fn stop(self) -> Result<(), AppError> {
+        drop(self.scheduler);
+        self.runtime
+            .stop()
+            .into_app_err("the store runtime stopped abnormally")
+    }
+}
+
 /// Drives `future` to completion on the current (blocking-pool) thread, parking between polls.
 /// Use only inside [`spawn_blocking`], never on an async worker.
 pub fn wait<F: Future>(future: F) -> F::Output {
