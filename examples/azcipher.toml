@@ -1,0 +1,24 @@
+[vault]
+name = "default"
+sku = "premium"
+
+[[secrets]]
+name = "sample-message"
+value = "synthetic example only"
+content_type = "text/plain"
+
+[[keys]]
+name = "cmk"
+kty = "RSA"
+size = 3072
+ops = ["wrapKey", "unwrapKey"]
+
+[[certificates]]
+name = "sample-tls"
+subject = "CN=sample.localhost"
+san_dns = ["sample.localhost"]
+validity_months = 1
+
+[[rbac]]
+oid = "00000000-0000-0000-0000-000000000001"
+roles = ["Key Vault Secrets User"]
