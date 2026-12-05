@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 
-The [memory and SQLite store implementations](../../crates/azcipher-store/src/) and [store tests](../../crates/azcipher-store/tests/) establish the storage boundary. This does not certify persistence through `azcipher serve --location` or an upgrade between released versions.
+The [memory and SQLite stores](../../crates/azcipher-store/src/) share the [store tests](../../crates/azcipher-store/tests/). `azcipher serve --location` opens `SqliteVaultStore`; a [binary restart test](../../crates/azcipher-server/tests/cli.rs) reads back persisted state without reseeding. This does not certify upgrades between released versions.
 
 ## Context
 

@@ -20,7 +20,7 @@
 - [azcipher-store](crates/azcipher-store/): `MemoryVaultStore` and `SqliteVaultStore` (`azuniverse-store = "=0.1.0"`), atomic managed certificate families, soft delete, purge sweeps, and local `AZCB` v1 backup/restore.
 - [azcipher-server](crates/azcipher-server/): the `azcipher` CLI and HTTP/HTTPS edge on `arty`, `routerama`, `fundle`, and exact Azuniverse `0.1.0` pins. The transport-independent service builds the `401` challenge, checks role-based permissions, and applies `azcipher.toml` seeds.
 
-There are no release tags or published container images yet. Build locally with Cargo or the [Compose service](compose.yml); see [container setup and release verification](docs/releases.md). `serve` currently requires `--in-memory`; the SQLite adapter is not yet wired to `serve --location`.
+Use `serve --location ./data` to persist the vault in SQLite across restarts, or `--in-memory` for a disposable vault. Build with Cargo or [Compose](compose.yml). The [setup action](action.yml) installs tagged archives; no release tag or container image has been published yet. See the [release guide](docs/releases.md) and [local integration examples](examples/).
 
 [Planned scope](#planned-scope) | [SDK challenge setting](#sdk-challenge-verification) | [Compatibility evidence](#compatibility-evidence) | [Working locally](#working-locally) | [Project docs](#project-docs)
 
@@ -49,13 +49,13 @@ Current Azure Key Vault SDKs check that the `resource` in the `401 WWW-Authentic
 | Java | Call `.disableChallengeResourceVerification()` on the secret, key, cryptography, or certificate client builder. |
 | Go | Set `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions`, or `azcertificates.ClientOptions`. Crypto uses `azkeys.Client`. |
 
-Use these settings only for a trusted loopback endpoint with test credentials. Leave TLS verification on. [ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md) links the client APIs and the five identity libraries' App Service paths. End-to-end token acquisition and a successful retry against `azcipher-server` remain pending for `v0.1.0`.
+Use these settings only for a trusted loopback endpoint with test credentials. Leave TLS verification on. All five SDKs obtained local tokens with `--managed-identity` and completed the secrets gate under `--auth jwks` ([ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md)).
 
 ## Compatibility evidence
 
-The [conformance manifests](specs/conformance/) currently record **0 of 55 recognized operations implemented**, **17 reviewed Azure cassettes**, **232 recorded baseline exchanges**, **0 matched exchanges**, and **4 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
+The [conformance manifests](specs/conformance/) record **53 of 55 recognized operations implemented**, **17 reviewed Azure cassettes**, **232 recorded baseline exchanges**, **199 matched exchanges**, and **4 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
 
-[Service replay](crates/azcipher-server/tests/cassette_replay.rs) and [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs) exercise the same 17 [cassettes](tests/contracts/cassettes/). Replay tests do not themselves change the published matched-exchange count. The [official SDK matrix](tests/sdk/README.md) has suites for .NET, Python, JavaScript, Java and Go; live five-language end-to-end verification is still outstanding.
+[Service replay](crates/azcipher-server/tests/cassette_replay.rs) and [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs) exercise the same 199 domain exchanges and 33 shared auth/RBAC exchanges. Release Key and Get Random Bytes are unsupported. The [official SDK matrix](tests/sdk/README.md#observed-results) passed 24 of 25 checks: JavaScript failed the pending-only certificate read, and Python required a supplied TLS certificate with an Authority Key Identifier.
 
 ## Working locally
 

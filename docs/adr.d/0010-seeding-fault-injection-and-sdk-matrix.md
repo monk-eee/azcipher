@@ -1,10 +1,10 @@
 # ADR-0010: Seeding, fault injection and the official SDK matrix
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
-A second startup must not replace a fixture's key or invalidate a certificate that a client already trusts. A retry test must be able to reproduce a transient failure without making ordinary deletes transient. Neither test tells us whether an official SDK can trust the local CA, answer a vault challenge and use a local identity. These are separate gates in the [product roadmap](../specs/azcipher.md#14-delivery-roadmap), not implemented server features.
+A second startup must not replace a fixture's key or invalidate a certificate that a client already trusts. A retry test must be able to reproduce a transient failure without making ordinary deletes transient. Neither test tells us whether an official SDK can trust the local CA, answer a vault challenge and use a local identity. These are separate gates in the [product roadmap](../specs/azcipher.md#14-delivery-roadmap).
 
 ## Decision and scope
 
@@ -43,11 +43,11 @@ Keep a deleted history until `now >= scheduled_purge_at`; a sweep must recheck i
 
 ### Five SDK suites, one loopback service
 
-The proposed layout is `tests/sdk/{dotnet,python,js,java,go}/`, one locked, official Key Vault + Identity SDK test project per directory. Start a fresh in-memory vault with loopback HTTPS, `--tls-generate`, an admitted vault API version and `--auth jwks`. Export the Azuniverse development **CA**, not a leaf or private key. The options below are [source-verified in ADR-0003](0003-key-vault-auth-and-challenge-verification.md); the trust setup is for isolated test processes, not a global developer-machine change. Keep chain and hostname validation on.
+The [SDK suites](../../tests/sdk/) use one locked, official Key Vault + Identity SDK project per language. Start a fresh in-memory vault with loopback HTTPS, an admitted API version and `--auth jwks --managed-identity`. Trust the development **CA**, not a leaf or private key. The options below are [source-verified in ADR-0003](0003-key-vault-auth-and-challenge-verification.md); the trust setup is for isolated test processes, not a global developer-machine change. Keep chain and hostname validation on.
 
-| Planned directory | Trusted loopback challenge override | Test CA trust |
+| Directory | Trusted loopback challenge override | Test CA trust |
 | --- | --- | --- |
-| `dotnet` | `DisableChallengeResourceVerification = true` on each client options object, including remote crypto | Install CA in the disposable runner's OS trust store (no portable .NET CA environment variable) |
+| `dotnet` | `DisableChallengeResourceVerification = true` on each client options object, including remote crypto | The suite loads `SSL_CERT_FILE` into its custom root store |
 | `python` | `verify_challenge_resource=False` on each client constructor | `REQUESTS_CA_BUNDLE` points to the PEM CA for the synchronous Requests transport |
 | `js` | `{ disableChallengeResourceVerification: true }` in Node client options | Set `NODE_EXTRA_CA_CERTS` to the PEM CA before starting Node |
 | `java` | `.disableChallengeResourceVerification()` on each builder | Import the CA using `keytool` into a temporary trust store; set `JAVA_TOOL_OPTIONS` with `-Djavax.net.ssl.trustStore=<path>` for the test JVM |
@@ -55,7 +55,7 @@ The proposed layout is `tests/sdk/{dotnet,python,js,java,go}/`, one locked, offi
 
 For **every language**, use a fresh process and explicit system-assigned managed-identity credential, not a default credential chain. Supply only the local `IDENTITY_ENDPOINT` and `IDENTITY_HEADER` identity configuration; exclude competing identity selectors and block external traffic. Assert a `401` Bearer challenge for `https://vault.azure.net`, an App Service token GET (`api-version=2019-08-01`, that `resource`, correct `X-IDENTITY-HEADER`), then an authenticated vault retry accepted against local JWKS. Compare header values in memory only. Use separate fresh clients to prove the default challenge check rejects the mismatch even with a trusted CA, and the override cannot make an untrusted CA work.
 
-| Planned gate (all five languages, cumulative) | Observable client scenarios |
+| Gate (all five languages, cumulative) | Observable client scenarios |
 | --- | --- |
 | `v0.1.0` secrets | Challenge and identity checks above; set two versions, get both, page names/versions, delete, recover, backup, purge and restore |
 | `v0.2.0` keys | Create/import, fetch, rotate and list distinct versions; remote sign/verify, encrypt/decrypt and wrap/unwrap; reject a disallowed operation |
@@ -70,6 +70,8 @@ Record language, resolved package versions, vault API version and scenario resul
 - One REST client or five clients with TLS validation disabled would miss language-specific challenge and trust failures. Maintaining five dependency locks costs more. Even five passing suites establish only SDK interoperability, not Azure wire parity.
 
 ## Verification criteria
+
+The [replay scenarios](../../crates/azcipher-server/tests/cassette_replay/) exercise memory seeding, clock transitions and fault rules; the [CLI test](../../crates/azcipher-server/tests/cli.rs) reopens a seeded SQLite vault without reseeding. The [five-SDK binary run](../../tests/sdk/README.md#observed-results) passed 24 of 25 checks. JavaScript `v0.3.0` fails on the unrecorded pending-only certificate read. Python 3.13+ strict TLS still needs a supplied leaf with an Authority Key Identifier until `azuniverse-tls` supplies one. Neither gap is waived by accepting this decision.
 
 1. Seed a fresh vault, restart on the same store and compare version IDs, public JWK, certificate bytes, backing IDs and RBAC membership. Repeat with a changed value: original state survives. Invalid final input writes nothing; a forced mid-apply store error reports the failing index and prior counts, leaves later entries absent and prevents readiness. Scan diagnostics, including malformed TOML errors, for a synthetic secret sentinel.
 2. With a fixed seed replay the same ordered requests twice and compare statuses, inner codes, `Retry-After`, and final histories. A one-hit rule fails the first eligible mutation without writing; retry succeeds once. Repeat with faults off and verify the ordinary lifecycle. Drive retries explicitly with SDK auto-retry disabled in fault assertions.

@@ -1,6 +1,6 @@
 # ADR-0005: Publish operation-level Key Vault conformance manifests and sanitized recordings
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
@@ -22,7 +22,7 @@ Rules:
 - `exact` is forbidden unless backed by reviewed, passing live Azure Key Vault differential recordings for that operation, `api-version`, and auth mode.
 - Recordings are sanitized through `azuniverse-testkit` before writing to disk so secret values, private keys, tokens, and real vault/tenant identifiers never enter the repository.
 - Nondeterministic signatures (RSA-PSS, ECDSA) are never compared byte-for-byte; replay harnesses check format/length and cryptographically verify with the public key.
-- `azcipher conformance export` (JSON and Markdown) will render directly from these manifests once the CLI lands.
+- `azcipher conformance export` renders JSON and Markdown from the manifests embedded at build time. The [CLI tests](../../crates/azcipher-server/tests/cli.rs) run both formats and reject an `exact` fixture without matched exchanges.
 
 ## Alternatives and consequences
 
@@ -33,4 +33,4 @@ Rules:
 
 - `python scripts/audit-docs.py` verifies that all three manifests parse, contain zero `exact` entries without live evidence, and match the operation, cassette, exchange, and wire-discrepancy counts stated in [README.md](../../README.md) and [docs/compatibility/azure-contracts.md](../compatibility/azure-contracts.md).
 - `python scripts/audit-wire-discrepancies.py` validates [docs/compatibility/wire-discrepancies.json](../compatibility/wire-discrepancies.json) and rejects missing evidence or invalid categories.
-- Once implemented, `azcipher conformance export --format markdown` matches the manifests and rejects unverified `exact` entries.
+- The [exporter](../../crates/azcipher-server/src/cli/conformance.rs) rejects `exact` when its domain has no matched evidence. Reviewing whether evidence covers the specific operation, version and auth mode remains a human check.

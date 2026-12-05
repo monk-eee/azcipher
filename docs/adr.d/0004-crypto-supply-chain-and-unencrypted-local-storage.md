@@ -1,6 +1,6 @@
 # ADR-0004: Cryptography crate supply chain and unencrypted local storage boundary
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
@@ -24,7 +24,7 @@ Azcipher will need real RSA and EC operations for Key Vault sign/verify, encrypt
 
 [PR #6](https://github.com/monk-eee/azcipher/pull/6) exercised the crypto backend; [PR #8](https://github.com/monk-eee/azcipher/pull/8) added message/X.509 signing and SHA-1 thumbprints. Both passed fmt, Clippy (`-D warnings`) and tests on Linux, macOS and Windows CI runners. The separate Linux cargo-deny job passed on both locked graphs with zero advisory or license ignores in [deny.toml](../../deny.toml).
 
-Keep this decision **Proposed**: native CI jobs do not prove six-target release cross-compilation, in particular `aarch64` Linux and Windows. There is no `azcipher doctor` binary to test yet.
+The [Release dry-run at `4e9c44e`](https://github.com/monk-eee/azcipher/actions/runs/47443158204) built all six native archives and the bundle, including Arm64 Linux and Windows MSVC. These were native builds, not a cross-compiler test; image and publication jobs were skipped. The [CLI tests](../../crates/azcipher-server/tests/cli.rs) exercise the unencrypted-storage warning and shared-location check alongside the [README warning](../../README.md) and [startup warning](../../crates/azcipher-server/src/telemetry.rs).
 
 - Cross-compile spike log demonstrates either green builds for all six release targets with `aws-lc-rs` and zero `deny.toml` ignores, or documents concrete toolchain failures that trigger a superseding ADR.
 - Property tests verify sign→verify, encrypt→decrypt, and wrap→unwrap round trips across every supported algorithm and key size, and `azcipher doctor` tests verify warning behavior for shared `--location` paths.

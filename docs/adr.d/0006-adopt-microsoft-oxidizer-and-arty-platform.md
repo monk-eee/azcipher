@@ -1,6 +1,6 @@
 # ADR-0006: Build Azcipher on Microsoft Oxidizer and `arty`
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
@@ -30,6 +30,7 @@ Microsoft Oxidizer and `arty` are non-negotiable platform foundations for every 
 
 ## Verification criteria
 
-- Once the Cargo workspace lands, `cargo metadata --locked --no-deps --format-version 1` confirms `arty`, `anyspawn`, `rallocator`, `observed`, `routerama`, `ohno`, `fundle`, `data_privacy`, and `tick` are wired at the planned boundaries, zero library crates (`azcipher-wire`, `azcipher-crypto`, `azcipher-cert`, `azcipher-store`) depend directly on `tokio`, and production dependencies contain zero `axum`, `reqwest`, or `anyhow`.
+- The [runtime](../../crates/azcipher-server/src/edge/runtime.rs) uses `arty` workers and a separate `StorePool` for blocking store work. The [edge tests](../../crates/azcipher-server/tests/http_replay/edge.rs) check request and blocking thread identities. Inspect direct dependency boundaries with `cargo metadata --locked --no-deps --format-version 1`.
+- The [Release dry-run](https://github.com/monk-eee/azcipher/actions/runs/47443158204) built the `arty`/`routerama`/`fundle` binary on six native targets at `4e9c44e`. That build predates live SQLite wiring; it is neither six-target runtime evidence for subsequent changes nor a published image.
 - `cargo deny --all-features --locked check` passes with zero license or git-source exceptions under `unsafe_code = "forbid"`.
 - Linux builds and release smoke checks target `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, and `mcr.microsoft.com/azurelinux/distroless/base:3.0`.
