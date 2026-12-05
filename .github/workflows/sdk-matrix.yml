@@ -1,0 +1,119 @@
+name: SDK matrix
+
+on:
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'tests/sdk/**'
+      - '.github/workflows/sdk-matrix.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'tests/sdk/**'
+      - '.github/workflows/sdk-matrix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build azcipher
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - run: cargo build --locked --bin azcipher
+      - run: target/debug/azcipher --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azcipher-linux-debug
+          path: target/debug/azcipher
+          retention-days: 1
+          if-no-files-found: error
+
+  sdk:
+    name: SDK (${{ matrix.sdk }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [dotnet, python, js, java, go]
+    env:
+      SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: azcipher-linux-debug
+          path: ${{ runner.temp }}/azcipher-bin
+      - name: Install azcipher
+        run: |
+          chmod +x "$RUNNER_TEMP/azcipher-bin/azcipher"
+          "$RUNNER_TEMP/azcipher-bin/azcipher" --version
+      # Every row needs Python for the driver, and the CSR signer in the v0.3.0 gate.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.sdk == 'python' && '3.13' || '3.12' }}
+      - if: matrix.sdk == 'dotnet'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+      - if: matrix.sdk == 'js'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - if: matrix.sdk == 'java'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: matrix.sdk == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/sdk/go/go.mod
+          cache-dependency-path: tests/sdk/go/go.sum
+      - name: Report toolchain
+        run: |
+          python --version
+          openssl version
+          case "$SDK" in
+            dotnet) dotnet --version ;;
+            js) node --version; npm --version ;;
+            java) java -version; mvn -v ;;
+            go) go version ;;
+          esac
+      - name: Restore and build the ${{ matrix.sdk }} suite
+        run: python tests/sdk/run_matrix.py --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher" --sdk "$SDK" --venv "$RUNNER_TEMP/sdk-venv" --prepare-only
+      - name: Run ${{ matrix.sdk }} rows (blocking)
+        run: |
+          gates=v0.1.0,v0.2.0,v0.3.0
+          if [ "$SDK" = js ]; then gates=v0.1.0,v0.2.0; fi
+          python tests/sdk/run_matrix.py --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher" --sdk "$SDK" --venv "$RUNNER_TEMP/sdk-venv" --gates "$gates" --controls challenge,tls
+      # Tracked gap (tests/sdk/README.md): JS getCertificateOperation reads a pending-only
+      # certificate, which awaits a live recording. Fails this job if the gap closes.
+      - name: Track JS v0.3.0 pending-certificate gap (expected to fail)
+        if: matrix.sdk == 'js'
+        run: python tests/sdk/run_matrix.py --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher" --sdk js --gates v0.3.0 --controls= --expect-failure
+      # azuniverse-tls `--tls-generate` identities, on SDKs that accept their leaf (no AKI).
+      - name: Run v0.1.0 and tls control with --tls-generate
+        if: matrix.sdk != 'python'
+        run: python tests/sdk/run_matrix.py --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher" --sdk "$SDK" --venv "$RUNNER_TEMP/sdk-venv" --gates v0.1.0 --controls tls --tls generate
