@@ -60,13 +60,17 @@ pub struct VaultKey {
 
 impl VaultKey {
     /// Creates a key for `POST /keys/{name}/create`. RSA keys default to 2048 bits and EC
-    /// keys to `P-256` (emulator-chosen); only the public exponent 65537 is supported.
+    /// keys to `P-256` (emulator-chosen); only the public exponent 65537 is supported, and an
+    /// exponent of `0` (the Java SDK's unset value) selects it.
     pub fn generate(params: &KeyCreateParameters, sku: VaultSku) -> Result<Self, CryptoError> {
         let kty = params.key_type()?;
         sku.admit(kty)?;
         let material = if kty.is_rsa() {
             let size = params.rsa_key_size()?;
-            if let Some(exponent) = params.public_exponent.filter(|&exponent| exponent != 65537) {
+            if let Some(exponent) = params
+                .public_exponent
+                .filter(|&exponent| exponent != 0 && exponent != 65537)
+            {
                 return Err(KeyVaultError::bad_parameter(format!(
                     "Unsupported public exponent: {exponent}. Only 65537 is supported."
                 ))

@@ -27,7 +27,7 @@ pub const DATA_PORT: u16 = 10020;
 pub const ADMIN_PORT: u16 = 10021;
 /// Data directory when neither `--location` nor `--in-memory` is given.
 pub const DEFAULT_LOCATION: &str = ".azcipher";
-/// The SQLite store `--location` will hold (ADR-0007); `reset` removes it and its side files.
+/// The SQLite store under `--location` (ADR-0007); `reset` removes it and its side files.
 pub const STORE_FILE: &str = "azcipher.sqlite3";
 /// The public local-CA certificate `--tls-generate` writes for client trust stores.
 pub const CA_CERTIFICATE_FILE: &str = "azcipher-ca.pem";

@@ -1,4 +1,5 @@
-//! The admin listener: `/healthz`, `/readyz`, `/status` and `/metrics` ([spec §9]).
+//! The admin listener: `/healthz`, `/readyz`, `/status` and `/metrics` ([spec §9]), plus the
+//! `--managed-identity` token endpoint.
 //!
 //! Health and readiness use `azuniverse-runtime`'s [`HealthRegistry`] and [`Readiness`] (the
 //! `process_health`-shaped boundary of [ADR-0006]) and keep its response contract. The
@@ -9,6 +10,7 @@
 //! [ADR-0006]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md
 
 use super::data::EdgeMetrics;
+use super::msi::{MANAGED_IDENTITY_PATH, ManagedIdentity};
 use super::serve::{Body, Handler};
 use crate::Clock;
 use azuniverse_runtime::{HealthRegistry, Readiness};
@@ -45,6 +47,8 @@ pub struct AdminPlane {
     status: Map<String, Value>,
     /// Set once the listener is bound.
     admin_url: OnceLock<String>,
+    /// `--managed-identity`: the App Service token endpoint.
+    identity: Option<Arc<ManagedIdentity>>,
 }
 
 impl AdminPlane {
@@ -63,7 +67,15 @@ impl AdminPlane {
             started: Instant::now(),
             status,
             admin_url: OnceLock::new(),
+            identity: None,
         }
+    }
+
+    /// Also serves `GET` [`MANAGED_IDENTITY_PATH`] for `identity`.
+    #[must_use]
+    pub fn with_identity(mut self, identity: Option<Arc<ManagedIdentity>>) -> Self {
+        self.identity = identity;
+        self
     }
 
     pub fn set_admin_url(&self, url: String) {
@@ -120,16 +132,36 @@ impl AdminPlane {
 
 impl Handler for AdminPlane {
     async fn call(self: Arc<Self>, request: Request<Incoming>) -> Response<Body> {
-        let (status, content_type, body) =
-            self.route(request.method().as_str(), request.uri().path());
-        let mut response = Response::new(Full::new(Bytes::from(body)));
-        *response.status_mut() = status;
-        response.headers_mut().insert(
-            hyper::header::CONTENT_TYPE,
-            hyper::header::HeaderValue::from_static(content_type),
-        );
-        response
+        let (method, uri) = (request.method(), request.uri());
+        if let Some(identity) = &self.identity
+            && method == hyper::Method::GET
+            && uri.path() == MANAGED_IDENTITY_PATH
+        {
+            let header = request
+                .headers()
+                .get("x-identity-header")
+                .and_then(|value| value.to_str().ok());
+            let (status, body) = identity.answer(uri.query(), header);
+            let mut response = respond(status, "application/json", body);
+            response.headers_mut().insert(
+                hyper::header::CACHE_CONTROL,
+                hyper::header::HeaderValue::from_static("no-store"),
+            );
+            return response;
+        }
+        let (status, content_type, body) = self.route(method.as_str(), uri.path());
+        respond(status, content_type, body)
     }
+}
+
+fn respond(status: StatusCode, content_type: &'static str, body: String) -> Response<Body> {
+    let mut response = Response::new(Full::new(Bytes::from(body)));
+    *response.status_mut() = status;
+    response.headers_mut().insert(
+        hyper::header::CONTENT_TYPE,
+        hyper::header::HeaderValue::from_static(content_type),
+    );
+    response
 }
 
 #[cfg(test)]

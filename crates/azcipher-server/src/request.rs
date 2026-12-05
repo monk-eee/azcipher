@@ -223,8 +223,9 @@ pub(crate) fn body<T: DeserializeOwned>(bytes: &[u8]) -> Outcome<T> {
     serde_json::from_slice(bytes).map_err(|_| KeyVaultError::invalid_property("").into())
 }
 
-/// The path split into segments (a trailing `/` addresses the latest version) and the
-/// query parameters Key Vault reads.
+/// The path split into segments and the query parameters Key Vault reads. Empty segments are
+/// dropped, as Key Vault does: a trailing `/` addresses the latest version, and the .NET
+/// certificates SDK imports via `/certificates//{name}/import`.
 #[derive(Debug, Default)]
 pub(crate) struct Target {
     pub segments: Vec<String>,
@@ -238,22 +239,21 @@ impl Target {
         let (path, query) = path_and_query
             .split_once('?')
             .unwrap_or((path_and_query, ""));
-        let mut segments: Vec<String> = path
-            .trim_start_matches('/')
+        let segments: Vec<String> = path
             .split('/')
+            .filter(|segment| !segment.is_empty())
             .map(str::to_owned)
             .collect();
-        if segments.last().is_some_and(String::is_empty) {
-            segments.pop();
-        }
         let mut target = Self {
             segments,
             ..Self::default()
         };
         for pair in query.split('&').filter(|pair| !pair.is_empty()) {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            let value = Some(value.to_owned());
-            match key {
+            // The JavaScript SDK sends `api%2Dversion`; undecodable text is kept verbatim.
+            let decoded = |text: &str| percent_decode(text).unwrap_or_else(|| text.to_owned());
+            let value = Some(decoded(value));
+            match decoded(key).as_str() {
                 "api-version" => target.api_version = value,
                 "maxresults" => target.max_results = value,
                 "$skiptoken" => target.skip_token = value,
@@ -279,6 +279,23 @@ impl Target {
     }
 }
 
+/// Decodes `%XX` escapes in a URL query component; `None` if an escape or the UTF-8 is invalid.
+pub(crate) fn percent_decode(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut input = text.bytes();
+    while let Some(byte) = input.next() {
+        bytes.push(match byte {
+            b'%' => {
+                let high = char::from(input.next()?).to_digit(16)?;
+                let low = char::from(input.next()?).to_digit(16)?;
+                u8::try_from(high * 16 + low).ok()?
+            }
+            other => other,
+        });
+    }
+    String::from_utf8(bytes).ok()
+}
+
 /// `true` when a failure is a Key Vault not-found error (object, pending operation, issuer).
 pub(crate) fn is_not_found(failure: &Failure) -> bool {
     matches!(failure, Failure::Wire(error) if error.status() == 404)
@@ -296,6 +313,19 @@ mod tests {
         assert_eq!(target.max_results.as_deref(), Some("2"));
         assert_eq!(target.skip_token.as_deref(), Some("YQ"));
         assert!(Target::parse("/").segments.is_empty());
+        assert_eq!(
+            Target::parse("/certificates//c/import?api-version=7.4").segments,
+            ["certificates", "c", "import"]
+        );
+        let encoded = Target::parse("/secrets/a?api%2Dversion=7.4&maxresults=%32");
+        assert_eq!(encoded.api_version.as_deref(), Some("7.4"));
+        assert_eq!(encoded.max_results.as_deref(), Some("2"));
+        assert_eq!(
+            Target::parse("/secrets?api-version=%zz")
+                .api_version
+                .as_deref(),
+            Some("%zz")
+        );
     }
 
     #[test]

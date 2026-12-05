@@ -242,13 +242,16 @@ fn unsupported_create_parameters_use_the_recorded_rejections() {
         VaultSku::Premium,
     ));
     assert_eq!(exponent.code(), ErrorCode::BadParameter);
-    assert!(
-        generate(
-            json!({"kty": "RSA", "public_exponent": 65537}),
-            VaultSku::Standard
-        )
-        .is_ok()
-    );
+    for exponent in [0, 65537] {
+        assert!(
+            generate(
+                json!({"kty": "RSA", "public_exponent": exponent}),
+                VaultSku::Standard
+            )
+            .is_ok(),
+            "{exponent}"
+        );
+    }
 }
 
 #[test]

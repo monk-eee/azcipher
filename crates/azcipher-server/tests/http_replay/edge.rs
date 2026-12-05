@@ -6,7 +6,7 @@ use azcipher_server::edge::data::{DataPlane, Dispatch, EdgeMetrics};
 use azcipher_server::edge::identity::{JwksAuth, KEY_VAULT_AUDIENCES};
 use azcipher_server::edge::runtime::{self, RuntimeOptions, Workers};
 use azcipher_server::edge::serve::{Listener, serve};
-use azcipher_server::edge::{Platform, Shutdown};
+use azcipher_server::edge::{EdgeStore, Platform, Shutdown};
 use azcipher_server::{
     AuthMode, AuthzMode, MAX_BODY_BYTES, ServiceConfig, TestClock, VaultRequest, VaultResponse,
     VaultService,
@@ -176,7 +176,7 @@ fn jwks_mode_accepts_only_signed_tokens_and_rbac_uses_their_verified_roles() {
     )
     .unwrap();
     let service = VaultService::new(
-        MemoryVaultStore::new(RetentionDays::new(7).unwrap()),
+        EdgeStore::from(MemoryVaultStore::new(RetentionDays::new(7).unwrap())),
         ServiceConfig {
             auth: AuthMode::Jwks,
             authz: AuthzMode::Roles,

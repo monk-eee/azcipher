@@ -1,5 +1,5 @@
-//! Binary wire fields: base64url for JWK members, signatures, `x5t`, `cer`, and backup blobs;
-//! standard base64 for CSRs and `x5c` chains.
+//! Binary wire fields: base64url for JWK members, signatures, `x5t`, and backup blobs;
+//! standard base64 for certificate `cer` values, CSRs and `x5c` chains.
 
 use base64::Engine as _;
 use base64::engine::GeneralPurpose;

@@ -6,8 +6,8 @@
 use crate::error::collection;
 use crate::model::{DeletedView, ObjectView, Payload, Policy};
 use azcipher_wire::{
-    CertificateBundle, CertificateItem, DeletionInfo, JsonWebKey, KeyBundle, KeyItem, ObjectKind,
-    SecretBundle, SecretItem, VaultHost,
+    Base64, CertificateBundle, CertificateItem, DeletionInfo, JsonWebKey, KeyBundle, KeyItem,
+    ObjectKind, SecretBundle, SecretItem, VaultHost,
 };
 
 fn object_url(host: &VaultHost, kind: ObjectKind, name: &str, version: Option<&str>) -> String {
@@ -123,7 +123,7 @@ impl ObjectView {
             kid: Some(object_url(host, ObjectKind::Key, name, version)),
             sid: Some(object_url(host, ObjectKind::Secret, name, version)),
             x5t: Some(material.x5t.clone()),
-            cer: Some(material.cer.clone()),
+            cer: Some(Base64::new(material.cer.as_bytes().to_vec())),
             content_type: None,
             tags: self.record.tags.clone(),
             policy,

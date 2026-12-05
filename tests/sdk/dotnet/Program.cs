@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Azure;
 using Azure.Core;
@@ -27,8 +28,10 @@ internal static class Matrix
             Require(gate is "v0.1.0" or "v0.2.0" or "v0.3.0");
             Require(control is "positive" or "challenge" or "tls");
             var credential = new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
+            var transport = VaultTransport();
             var options = new SecretClientOptions(SecretClientOptions.ServiceVersion.V7_4)
                 { DisableChallengeResourceVerification = control != "challenge" };
+            if (transport is not null) options.Transport = transport;
             options.Retry.MaxRetries = 0;
             options.AddPolicy(new FirstPageSize(), HttpPipelinePosition.PerCall);
             var secrets = new SecretClient(vault, credential, options);
@@ -54,17 +57,20 @@ internal static class Matrix
             if (gate != "v0.1.0")
             {
                 stage = "keys";
-                var keys = new KeyClient(vault, credential, new KeyClientOptions(KeyClientOptions.ServiceVersion.V7_4)
-                    { DisableChallengeResourceVerification = true });
-                await KeysAsync(keys, credential, name);
+                var keyOptions = new KeyClientOptions(KeyClientOptions.ServiceVersion.V7_4)
+                    { DisableChallengeResourceVerification = true };
+                if (transport is not null) keyOptions.Transport = transport;
+                var keys = new KeyClient(vault, credential, keyOptions);
+                await KeysAsync(keys, credential, name, transport);
                 await PassAsync(stage);
                 if (gate == "v0.3.0")
                 {
                     stage = "certificates";
-                    var certs = new CertificateClient(vault, credential,
-                        new CertificateClientOptions(CertificateClientOptions.ServiceVersion.V7_4)
-                            { DisableChallengeResourceVerification = true });
-                    await CertificatesAsync(certs, keys, secrets, name);
+                    var certOptions = new CertificateClientOptions(CertificateClientOptions.ServiceVersion.V7_4)
+                        { DisableChallengeResourceVerification = true };
+                    if (transport is not null) certOptions.Transport = transport;
+                    var certs = new CertificateClient(vault, credential, certOptions);
+                    await CertificatesAsync(certs, keys, secrets, name + "-cert");
                     await PassAsync(stage);
                 }
             }
@@ -96,6 +102,23 @@ internal static class Matrix
             Require(addresses.Length > 0 && addresses.All(IPAddress.IsLoopback));
         }
         return uri;
+    }
+
+    // Windows has no portable CA variable. With SSL_CERT_FILE set, vault TLS trusts only
+    // those PEM roots (as the Go suite does); chain and host-name validation still apply.
+    static HttpClientTransport? VaultTransport()
+    {
+        string? file = Environment.GetEnvironmentVariable("SSL_CERT_FILE");
+        if (string.IsNullOrEmpty(file)) return null;
+        var roots = new X509Certificate2Collection();
+        roots.ImportFromPemFile(file);
+        Require(roots.Count > 0);
+        var policy = new X509ChainPolicy
+            { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
+        policy.CustomTrustStore.AddRange(roots);
+        var handler = new SocketsHttpHandler();
+        handler.SslOptions.CertificateChainPolicy = policy;
+        return new HttpClientTransport(new HttpClient(handler));
     }
 
     static bool IsUntrustedChain(Exception e) =>
@@ -181,7 +204,7 @@ internal static class Matrix
         }
     }
 
-    static async Task KeysAsync(KeyClient keys, TokenCredential credential, string name)
+    static async Task KeysAsync(KeyClient keys, TokenCredential credential, string name, HttpClientTransport? transport)
     {
         var created = (await keys.CreateRsaKeyAsync(new CreateRsaKeyOptions(name) { KeySize = 2048 })).Value;
         var rotated = (await keys.RotateKeyAsync(name)).Value;
@@ -195,6 +218,7 @@ internal static class Matrix
         Require((await keys.GetKeyAsync(imported.Name)).Value.Key.N.SequenceEqual(rsa.ExportParameters(false).Modulus!));
         var options = new CryptographyClientOptions(CryptographyClientOptions.ServiceVersion.V7_4)
             { DisableChallengeResourceVerification = true };
+        if (transport is not null) options.Transport = transport;
         options.AddPolicy(new NoPublicKeyDownload(), HttpPipelinePosition.PerCall);
         CryptographyClient Remote(Uri id)
         {
