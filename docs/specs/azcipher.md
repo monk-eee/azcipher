@@ -30,9 +30,8 @@ Classify each operation, API version, and authentication mode:
 | --- | --- |
 | `exact` | Observed behavior matches real Azure Key Vault for the tested contract. |
 | `compatible` | Normal clients work with a documented, non-material difference. |
-| `known-difference` | The operation is implemented but differs materially; the difference is documented. |
-| `unsupported` | The operation is recognized but not implemented and returns a stable Azure-shaped error. |
-| `not-applicable` | The operation or behavior has no meaningful local equivalent. |
+| `known-difference` | Implemented from docs or SDK behavior, or with a documented divergence from the recorded contract. |
+| `unsupported` | Recognized but not implemented. The recorded rejection can be JSON (Release Key) or HTML (`POST /rng`). |
 
 Store the canonical matrices under [specs/conformance/](../../specs/conformance/) (`secrets.json`, `keys.json`, `certificates.json`) and render them through `azcipher conformance export`. Never claim parity beyond the recorded evidence.
 
@@ -209,10 +208,10 @@ Semantics:
 
 The pure-Rust `rsa` crate carries advisory `RUSTSEC-2023-0071` (Marvin timing attack, no fixed release), which fails `cargo-deny`. Decision order ([ADR-0004](../adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)):
 
-1. **Preferred:** `aws-lc-rs` for RSA keygen, PKCS#1/PSS signing, OAEP and PKCS#1 v1.5 decryption, and NIST ECDSA (`P-256`, `P-384`, `P-521`). A pre-`v0.1.0` spike must confirm cross-compilation across all six release targets.
+1. **Selected:** `aws-lc-rs` 1.19 for RSA and EC operations, including native `secp256k1`. The [release preview](https://github.com/monk-eee/azcipher/actions/runs/47443158204) built the locked binary natively on all six release targets; no tag or image was published.
 2. **Fallback:** `rsa` only if the cross-compile spike fails, with a superseding ADR and a narrowly scoped advisory ignore in [deny.toml](../../deny.toml).
 
-Other crates: `k256` (`P-256K`), `p256`/`p384`/`p521` where needed, `rcgen` and `x509-parser` for certificates, and PFX import/export handling.
+Certificate issuance and import/export use `rcgen`, `x509-parser`, `pem` and `p12-keystore` over the same crypto backend. Certificates reject `P-256K`.
 
 ### Nondeterminism
 
@@ -249,12 +248,12 @@ Current Key Vault SDKs check that the challenge `resource` matches the vault hos
 | Java | `.disableChallengeResourceVerification()` on `SecretClientBuilder`, `KeyClientBuilder`, `CryptographyClientBuilder`, or `CertificateClientBuilder` |
 | Go | `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions` (including crypto), or `azcertificates.ClientOptions` |
 
-See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for pinned sources. The `v0.1.0` end-to-end tests against `azcipher-server` are pending. As an opt-in alternative to the challenge override, the planned hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` with a trusted local CA and `--advertise-host <name>.vault.azure.net`.
+See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for pinned sources. The [five-SDK run](../../tests/sdk/README.md#observed-results) passed all secrets gates and challenge/TLS controls; Python used a supplied certificate with an Authority Key Identifier. JavaScript failed the certificate gate when reading a pending-only name. As an opt-in alternative to the challenge override, the planned hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` with a trusted local CA and `--advertise-host <name>.vault.azure.net`.
 
 ### Token validation and optional RBAC
 
 - `--auth basic` (default): accepts any structurally well-formed JWT. Use synthetic test tokens, not developer login credentials. Tokens must never be logged or stored.
-- `--auth jwks`: verifies locally issued tokens against signing keys from the configured JWKS endpoint. For managed identity, the SDK obtains the token separately via the App Service-style `IDENTITY_ENDPOINT` / `IDENTITY_HEADER` pair from `azuniverse env`. [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) records upstream support; actual token acquisition and acceptance by the server remain untested.
+- `--auth jwks`: verifies locally issued tokens against signing keys. `--managed-identity` exposes an App Service-style endpoint on the admin listener and trusts its issuer. Configure the client with `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`; all five SDKs obtained and used local tokens.
 - `--auth off`: disables token validation for local debugging.
 - `--authz roles` (off by default, `v0.4.0`): enforces minimal RBAC from token `roles` claims or `[[rbac]]` seed entries and returns `403` (`Forbidden` / `ForbiddenByRbac` per recordings). Access policies are not emulated.
 

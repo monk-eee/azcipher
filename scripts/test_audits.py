@@ -62,7 +62,8 @@ class LiveRepositoryAuditsTest(unittest.TestCase):
         self.assertIsNotNone(facts)
         assert facts is not None
         self.assertEqual(facts.total_operations, 55)
-        self.assertEqual(facts.total_implemented, 0)
+        self.assertEqual(facts.total_implemented, 53)
+        self.assertEqual(facts.matched, {"secrets": 44, "keys": 94, "certificates": 61})
         self.assertEqual(facts.total_cassettes, 17)
         self.assertEqual(facts.recorded_exchanges, 232)
 
@@ -112,6 +113,7 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
         manifest_path = self.tmp / "specs" / "conformance" / "secrets.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["operations"][0]["state"] = "exact"
+        manifest["live_azure_evidence"]["matched_exchanges"] = 0
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         _, errors = audit_docs.audit(self.tmp)
         self.assertTrue(any("rated exact without matched live Azure cassette evidence" in e for e in errors))
