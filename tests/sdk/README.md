@@ -115,6 +115,43 @@ for the release gates. Archive only language/runtime, resolved package
 versions, vault API version, gate, control and result, never HTTP traces or
 fixture material. Destroy the runner and its temporary trust stores afterward.
 
+## Run the matrix
+
+[`run_matrix.py`](run_matrix.py) wraps the steps above for one SDK. It needs
+Python 3.10+, `openssl` and the SDK toolchain on `PATH`. For each row it
+starts a fresh `azcipher serve --in-memory --auth jwks --managed-identity` on
+ephemeral loopback ports with a random `AZCIPHER_IDENTITY_HEADER`. It issues a
+disposable openssl CA and an RFC 5280 leaf (SKI, AKI, `serverAuth`, the SANs
+above), so the Python row passes without `--tls-generate`. It configures the
+client trust from the tables above and runs the [driver](python/run_matrix.py).
+The `tls` row trusts a second, unrelated CA. Then it stops the vault, kills
+leftover child processes, and deletes the temporary directory. Child output that
+contains the identity header, a JWT or a PEM private key is redacted and fails
+the row.
+
+```sh
+python run_matrix.py --azcipher ../../target/debug/azcipher --sdk js --prepare-only
+python run_matrix.py --azcipher ../../target/debug/azcipher --sdk js --gates v0.1.0,v0.2.0
+```
+
+`--gates` (default: all three) and `--controls` (default: `challenge,tls`)
+select rows, and an empty value selects none. `--tls generate` serves
+`--tls-generate` identities instead. `--venv DIR` keeps the Python SDK venv
+between `--prepare-only` and a test run. `--expect-failure` tracks a known gap:
+it succeeds only when every selected row fails, so a fixed gap shows up as a
+failure.
+
+[`sdk-matrix.yml`](../../.github/workflows/sdk-matrix.yml) runs this on
+`ubuntu-latest` for pull requests and `main` pushes that touch the crates,
+the lockfiles or this directory, and on manual dispatch. One job builds the
+debug binary. Then one job per SDK restores packages and runs `v0.1.0`,
+`v0.2.0`, `v0.3.0`, `challenge` and `tls` as blocking rows. Each SDK except
+Python also runs `tls` against a `--tls-generate` vault. The toolchains are .NET 8, CPython 3.13 (3.12 drives the
+other rows), Node 22, Temurin 17 with the runner's Maven, and the Go version
+from `go.mod`. JavaScript `v0.3.0` runs as a separate, labeled
+`--expect-failure` step for the gap below. It does not change the suite's
+assertions.
+
 ## Observed results
 
 Run on 2026-12-05 against a debug build of this branch, on Windows 11 x64 with
