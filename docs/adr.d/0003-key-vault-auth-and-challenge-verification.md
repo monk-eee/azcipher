@@ -1,6 +1,6 @@
 # ADR-0003: Key Vault Bearer challenge, localhost SDK settings, and auth modes
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
@@ -42,7 +42,7 @@ The [App Service contract](https://learn.microsoft.com/azure/app-service/overvie
 | Java | [azure-identity](https://github.com/Azure/azure-sdk-for-java/blob/11e59ef81ed69fc307f0a8952a654039c297335a/sdk/identity/azure-identity/src/main/java/com/azure/identity/implementation/IdentityClient.java) passes a resource to MSAL4J; its [App Service source](https://github.com/AzureAD/microsoft-authentication-library-for-java/blob/v1.23.1/msal4j-sdk/src/main/java/com/microsoft/aad/msal4j/AppServiceManagedIdentitySource.java) reads both variables and builds the GET request. |
 | Go | [azidentity](https://github.com/Azure/azure-sdk-for-go/blob/9e08a35cb20db152265fdbef7fcce9bd58c456bc/sdk/azidentity/managed_identity_client.go) delegates source selection and acquisition to [MSAL Go](https://github.com/AzureAD/microsoft-authentication-library-for-go/blob/v1.10.1/apps/managedidentity/managedidentity.go). Both variables select App Service when `IDENTITY_SERVER_THUMBPRINT` is absent. |
 
-For the pending integration test, select the managed-identity credential explicitly in a clean process with only the local test identity configured. A default credential chain succeeding with a developer login would not prove this path. Select a vault API version the emulator admits rather than assuming each SDK's default is supported. Verify that the default challenge policy rejects the mismatched resource, the loopback-configured client retries with a local token, and the server accepts it in JWKS mode without logging token or header values.
+The [five-SDK run](../../tests/sdk/README.md#observed-results) selected managed identity explicitly. All five clients obtained a local token from `--managed-identity` and completed the secrets gate under `--auth jwks`; none acquired a token in the challenge or TLS negative controls. Python used a supplied certificate: the `azuniverse-tls` generated leaf lacks the Authority Key Identifier required by strict Python 3.13+ clients. The SDK results do not exercise `basic` or `off`.
 
 ## Alternatives and consequences
 

@@ -11,12 +11,12 @@ Number records consecutively from `0001`, with no gaps or duplicate numbers. Kee
 | Record | Status |
 | --- | --- |
 | [ADR-0001: Adopt Azuifer and Azuniverse repository conventions](0001-adopt-azuifer-conventions.md) | Accepted |
-| [ADR-0002: Build Azcipher as five Key Vault crates on Azuniverse](0002-build-on-azuniverse-foundation.md) | Proposed |
-| [ADR-0003: Key Vault Bearer challenge, localhost SDK settings, and auth modes](0003-key-vault-auth-and-challenge-verification.md) | Proposed |
-| [ADR-0004: Cryptography crate supply chain and unencrypted local storage boundary](0004-crypto-supply-chain-and-unencrypted-local-storage.md) | Proposed |
-| [ADR-0005: Publish operation-level Key Vault conformance manifests and sanitized recordings](0005-publish-operation-level-conformance.md) | Proposed |
-| [ADR-0006: Build Azcipher on Microsoft Oxidizer and `arty`](0006-adopt-microsoft-oxidizer-and-arty-platform.md) | Proposed |
+| [ADR-0002: Build Azcipher as five Key Vault crates on Azuniverse](0002-build-on-azuniverse-foundation.md) | Accepted |
+| [ADR-0003: Key Vault Bearer challenge, localhost SDK settings, and auth modes](0003-key-vault-auth-and-challenge-verification.md) | Accepted |
+| [ADR-0004: Cryptography crate supply chain and unencrypted local storage boundary](0004-crypto-supply-chain-and-unencrypted-local-storage.md) | Accepted |
+| [ADR-0005: Publish operation-level Key Vault conformance manifests and sanitized recordings](0005-publish-operation-level-conformance.md) | Accepted |
+| [ADR-0006: Build Azcipher on Microsoft Oxidizer and `arty`](0006-adopt-microsoft-oxidizer-and-arty-platform.md) | Accepted |
 | [ADR-0007: VaultStore transactions and local backup format](0007-vault-store-and-backup-format.md) | Accepted |
 | [ADR-0008: Certificate issuance and managed objects](0008-certificate-issuance-and-managed-objects.md) | Accepted |
-| [ADR-0009: Server routing, authorization and cassette replay](0009-server-routing-auth-and-replay-harness.md) | Proposed |
-| [ADR-0010: Seeding, fault injection and the official SDK matrix](0010-seeding-fault-injection-and-sdk-matrix.md) | Proposed |
+| [ADR-0009: Server routing, authorization and cassette replay](0009-server-routing-auth-and-replay-harness.md) | Accepted |
+| [ADR-0010: Seeding, fault injection and the official SDK matrix](0010-seeding-fault-injection-and-sdk-matrix.md) | Accepted |

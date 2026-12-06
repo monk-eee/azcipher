@@ -3,124 +3,124 @@
   "api_version": "2025-07-01",
   "live_azure_evidence": {
     "cassettes": 5,
-    "matched_exchanges": 0,
+    "matched_exchanges": 61,
     "target_exchanges": 61,
     "wire_discrepancies": 0
   },
   "operations": [
     {
       "name": "Create Certificate",
-      "state": "unsupported",
+      "state": "known-difference",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/create). Self issuer completes synchronously; Unknown issuer creates pending CSR; others rejected."
+      "notes": "POST /certificates/{certificate-name}/create. Self issuer completes synchronously; Unknown issuer creates pending CSR; others rejected. The JS v0.3.0 gate fails: GET /certificates/{name} returns 404 while only an Unknown-issuer CSR is pending. No live recording covers that read."
     },
     {
       "name": "Get Certificate Operation",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/pending)."
+      "notes": "GET /certificates/{certificate-name}/pending."
     },
     {
       "name": "Update Certificate Operation",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (PATCH /certificates/{certificate-name}/pending). Supports cancellation."
+      "notes": "PATCH /certificates/{certificate-name}/pending. Supports cancellation."
     },
     {
       "name": "Delete Certificate Operation",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (DELETE /certificates/{certificate-name}/pending)."
+      "notes": "DELETE /certificates/{certificate-name}/pending."
     },
     {
       "name": "Import Certificate",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/import). Creates managed backing key and secret."
+      "notes": "POST /certificates/{certificate-name}/import. Creates managed backing key and secret."
     },
     {
       "name": "Merge Certificate",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/pending/merge). Completes pending Unknown-issuer CSR."
+      "notes": "POST /certificates/{certificate-name}/pending/merge. Completes pending Unknown-issuer CSR."
     },
     {
       "name": "Get Certificate",
-      "state": "unsupported",
+      "state": "known-difference",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/{certificate-version?})."
+      "notes": "GET /certificates/{certificate-name}/{certificate-version?}. The JS v0.3.0 gate fails: GET /certificates/{name} returns 404 while only an Unknown-issuer CSR is pending. No live recording covers that read."
     },
     {
       "name": "Update Certificate",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (PATCH /certificates/{certificate-name}/{certificate-version})."
+      "notes": "PATCH /certificates/{certificate-name}/{certificate-version}."
     },
     {
       "name": "Get Certificates",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (GET /certificates). Paged nextLink."
+      "notes": "GET /certificates. Paged nextLink."
     },
     {
       "name": "Get Certificate Versions",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/versions)."
+      "notes": "GET /certificates/{certificate-name}/versions."
     },
     {
       "name": "Get Certificate Policy",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (GET /certificates/{certificate-name}/policy)."
+      "notes": "GET /certificates/{certificate-name}/policy."
     },
     {
       "name": "Update Certificate Policy",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (PATCH /certificates/{certificate-name}/policy)."
+      "notes": "PATCH /certificates/{certificate-name}/policy."
     },
     {
       "name": "Delete Certificate",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (DELETE /certificates/{certificate-name}). Moves certificate and managed backing objects to deleted_objects."
+      "notes": "DELETE /certificates/{certificate-name}. Moves certificate and managed backing objects to deleted_objects."
     },
     {
       "name": "Get Deleted Certificate",
-      "state": "unsupported",
+      "state": "known-difference",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (GET /deletedcertificates/{certificate-name})."
+      "notes": "GET /deletedcertificates/{certificate-name}. Omits the pending link present in the recorded deleted bundle."
     },
     {
       "name": "Get Deleted Certificates",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (GET /deletedcertificates)."
+      "notes": "GET /deletedcertificates."
     },
     {
       "name": "Recover Deleted Certificate",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (POST /deletedcertificates/{certificate-name}/recover)."
+      "notes": "POST /deletedcertificates/{certificate-name}/recover."
     },
     {
       "name": "Purge Deleted Certificate",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (DELETE /deletedcertificates/{certificate-name})."
+      "notes": "DELETE /deletedcertificates/{certificate-name}."
     },
     {
       "name": "Backup Certificate",
-      "state": "unsupported",
+      "state": "compatible",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (POST /certificates/{certificate-name}/backup)."
+      "notes": "POST /certificates/{certificate-name}/backup. AZCB v1 is a local format, not an Azure-portable backup."
     },
     {
       "name": "Restore Certificate",
-      "state": "unsupported",
+      "state": "known-difference",
       "authorization": ["Bearer"],
-      "notes": "Planned for v0.3.0 (POST /certificates/restore)."
+      "notes": "POST /certificates/restore. AZCB v1 is a local format, not an Azure-portable backup. Returns a pending link absent from the recorded restore response."
     }
   ]
 }

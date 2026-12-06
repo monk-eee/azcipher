@@ -1,16 +1,16 @@
 # ADR-0009: Server routing, authorization and cassette replay
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
-The four libraries can decode a bundle, sign a digest, issue a certificate and commit a vault history. None answers a Key Vault request. The [manifests](../../specs/conformance/) record 0 of 55 recognized operations implemented. The [wire tests](../../crates/azcipher-wire/tests/cassettes.rs) read recorded response projections; they do not exercise request admission, authorization, mutation or HTTP serialization.
+The [wire tests](../../crates/azcipher-wire/tests/cassettes.rs) read recorded response projections. The [service](../../crates/azcipher-server/tests/cassette_replay.rs) and [HTTPS](../../crates/azcipher-server/tests/http_replay.rs) replay drivers exercise admission, authorization and mutation against the same 17 cassettes; the HTTPS driver also exercises serialization. The [manifests](../../specs/conformance/) count domain exchanges once, not once per driver.
 
 ## Decision and scope
 
 ### One service for the CLI, HTTP and tests
 
-In the proposed `azcipher-server` crate, `VaultService<S: VaultStore>` owns Key Vault decisions for all 55 operations, including explicit unsupported outcomes. Supply the vault host, requested version, operation inputs, authentication outcome, vault-scoped roles and sampled time as data. Return a protocol outcome (status, typed body or error, and response metadata such as a challenge), not a framework response. The service uses no sockets, HTTP framework types, CLI parser or wall clock.
+In `azcipher-server`, `VaultService<S: VaultStore>` owns Key Vault decisions for all 55 operations, including explicit unsupported outcomes. Supply the vault host, requested version, operation inputs, authentication outcome, vault-scoped roles and sampled time as data. Return a protocol outcome (status, typed body or error, and response metadata such as a challenge), not a framework response. The service uses no sockets, HTTP framework types, CLI parser or wall clock.
 
 Use `azcipher-wire` for DTOs, `api-version` admission and structured errors. Admit `2025-07-01`, `7.4`, `7.5` and `7.6`; reject missing, malformed or unknown versions with the recorded `400 BadParameter`. Delegate key operations to `azcipher-crypto`, policy/issuance/merge to `azcipher-cert`, and state transitions to `azcipher-store`; publish an issued family in one [store transaction](0007-vault-store-and-backup-format.md). Validate and authorize before mutating state. Do not flatten a failed commit into a successful response.
 
@@ -38,4 +38,4 @@ Putting decisions in handlers would make loopback TLS and platform publication p
 
 1. Enumerate cassette and step IDs, fail on omissions or duplicates, and report mismatches by driver, case and step. Both runs must cover the same 232 baseline exchanges without Azure credentials or external network access; running two drivers does not double the manifest count. Assert the challenge, in-domain purge and cross-domain denial against their recorded responses.
 2. Run the same seed twice and compare version IDs, version counts and managed links. Fail an invalid seed explicitly. Run loopback requests under `arty`, check request task thread identity and show that blocking work does not run on a request worker. Inspect the locked dependency graph for git sources and HTTP dependencies below the edge.
-3. Promote only the operation, version and auth mode exercised. Link passing replay and state assertions, exercise the official .NET, Python, JavaScript, Java and Go SDK matrix, and record material differences in the [wire ledger](../compatibility/wire-discrepancies.json). Apply [ADR-0005](0005-publish-operation-level-conformance.md): no `exact` without reviewed live differential evidence for the claimed contract. A passing DTO test, a service-only replay or one matched scenario does not graduate a whole operation. This proposal changes no manifest.
+3. Promote only the operation, version and auth mode exercised. Link passing replay and state assertions, exercise the official .NET, Python, JavaScript, Java and Go SDK matrix, and record material differences in the [wire ledger](../compatibility/wire-discrepancies.json). Apply [ADR-0005](0005-publish-operation-level-conformance.md): no `exact` without reviewed live differential evidence for the claimed contract. A passing DTO test, a service-only replay or one matched scenario does not graduate a whole operation.

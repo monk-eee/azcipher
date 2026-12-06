@@ -10,7 +10,11 @@ Per-domain manifests live under [specs/conformance/](../../specs/conformance/):
 - [keys.json](../../specs/conformance/keys.json)
 - [certificates.json](../../specs/conformance/certificates.json)
 
-Current totals across all manifests and cassettes: **0 of 55 recognized operations implemented**, **17 reviewed Azure cassettes**, **232 recorded baseline exchanges**, **0 matched exchanges**, and **4 pinned wire discrepancies** in [wire-discrepancies.json](wire-discrepancies.json). The secrets manifest counts the version error recorded on `GET /secrets` in the shared cassette. Documented matches do not contribute to these counts.
+Current totals across all manifests and cassettes: **53 of 55 recognized operations implemented**, **17 reviewed Azure cassettes**, **232 recorded baseline exchanges**, **199 matched exchanges**, and **4 pinned wire discrepancies** in [wire-discrepancies.json](wire-discrepancies.json). The secrets manifest counts the version error recorded on `GET /secrets` as a discrepancy, not as a domain exchange.
+
+[Loopback HTTPS replay](../../crates/azcipher-server/tests/http_replay.rs) checks 44 secrets, 94 keys and 61 certificate exchanges. The three shared auth/RBAC cassettes account for the other 33. Each named step counts once, including composite crypto round trips and unsupported error responses. A match is against the recorded projection, not byte equality: timestamps, generated keys, local URLs, message wording and local-only `AZCB` backup bytes can differ.
+
+The certificate manifest flags two response-shape differences: a deleted certificate omits Azure's `pending` link; a restored certificate includes one that Azure omitted. Create and Get also flag the [JavaScript SDK failure](../../tests/sdk/README.md#observed-results): before an `Unknown` CSR is merged, a latest-version read returns `404` if no issued version exists. Capture that state on Azure before changing the response. No operation is rated `exact`.
 
 ## Reviewed Azure baseline cassettes (`api-version=2025-07-01`)
 
@@ -45,7 +49,7 @@ All cassettes under [tests/contracts/cassettes/](../../tests/contracts/cassettes
 
 ## Recording and sanitization rules
 
-When live recordings begin (using `azuniverse-testkit` against a dedicated disposable Key Vault in the owner's subscription):
+For new live recordings against a dedicated disposable Key Vault in the owner's subscription:
 
 1. **Sanitize before writing to disk:** Never commit real secret values, private JWK components (`d`, `p`, `q`, `dp`, `dq`, `qi`), PFX/PEM private keys, passphrases, bearer tokens, `WWW-Authenticate` tenant IDs, subscription IDs, or private vault hostnames.
 2. **Preserve wire error contracts:** Record exact HTTP status codes and Azure Key Vault JSON error codes (`error.code`, `error.innererror.code`) for missing/unknown `api-version`, not-found, soft-delete conflicts, `ObjectIsBeingDeleted`, RBAC denials, SKU mismatches, and `key_ops` refusals.
