@@ -24,6 +24,11 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 | Isolated local pre-commit hooks | [Hook configuration](../.pre-commit-config.yaml) |
 | Cross-platform CI with SHA-pinned actions and read-only default permissions | [Repository CI](../.github/workflows/ci.yml) |
 | Six native targets, non-root Azure Linux container, SPDX SBOM, checksums and signed provenance | [Release workflow](../.github/workflows/release.yml), [Dockerfile](../Dockerfile), [Compose](../compose.yml), [release gates](releases.md) |
+| Six-target native release dry-run (no publication) | [Successful preview #47443158204](https://github.com/monk-eee/azcipher/actions/runs/47443158204) |
+| Pinned GitHub setup action and release-time Homebrew formula generator | [Setup action](../action.yml), [formula renderer](../packaging/render-homebrew-formula.py) |
+| SQLite server persistence with `serve --location`; disposable storage with `--in-memory` | [CLI and storage options](../README.md#azcipher) |
+| Hosted five-language SDK matrix against the running binary | [SDK workflow](../.github/workflows/sdk-matrix.yml), [matrix runner](../tests/sdk/run_matrix.py), [observed results](../tests/sdk/README.md#observed-results) |
+| Opt-in cross-product integration examples | [Examples](../examples/) |
 | Five libraries in a locked Cargo workspace with `unsafe_code = "forbid"` | [Workspace](../Cargo.toml), [lockfile](../Cargo.lock), [library responsibilities](../ONBOARDING.md#workspace-layout) |
 | PR and `main` Rust checks: fmt, Clippy with warnings denied, and tests on Linux/macOS/Windows; cargo-deny on Linux | [Reusable Rust workflow](../.github/workflows/rust.yml) |
 | Weekly grouped Cargo minor/patch updates and monthly grouped GitHub Actions updates | [Dependabot](../.github/dependabot.yml) |
@@ -39,11 +44,11 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 - **File-size policy (Gate 4):** Replaces Azuifer's older 800-line cliff with the current family standard (matching Azuniverse): an informational review band at `1,000`–`1,999` lines, a hard ceiling at `>= 2,000` lines, and large-file growth alerts (`scripts/audit-file-size.py`), paired with rule-of-three duplication checks and periodic net-negative-LOC passes.
 - **No committed machine-local Cargo target directory:** Azuifer's `.cargo/config.toml` points to a Windows `D:` path. Azcipher keeps builds and CI portable; contributors on Windows configure drive `D:` worktrees and `CARGO_TARGET_DIR` locally.
 - **Crypto supply-chain guardrails:** Explicitly tracks the `aws-lc-rs` vs. `rsa` (`RUSTSEC-2023-0071`) decision in [ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md) and keeps `deny.toml` free of advisory ignores until the cross-compile spike is completed.
-- **Badge scope:** The README badge tracks the repository checks on pushes to `main`, not a release or a published crate.
+- **Badge scope:** The README badges track repository checks and the SDK matrix on pushes to `main`, not a release or a published crate.
 
 ## Pending work
 
-1. **Server persistence:** Connect `serve --location` to `SqliteVaultStore` and exercise restart through the CLI; the live server currently uses memory.
-2. **SDK interoperability:** [Loopback HTTPS replay](../crates/azcipher-server/tests/http_replay.rs) now covers the same 17 cassettes as service replay. Run the [five official SDK suites](../tests/sdk/README.md) against the binary before claiming live SDK results. Bolero fuzzing, coverage, and mutation campaigns remain planned.
-3. **Distribution:** Run a six-target release preview and satisfy the [first-tag prerequisites](releases.md#release-prerequisites). No release tag or published container image exists yet. `cargo-binstall`, Homebrew, and the GitHub setup action remain planned.
+1. **SDK interoperability:** Record the pending-only certificate read against Azure for the JavaScript `v0.3.0` gate. The upstream `azuniverse-tls` Authority Key Identifier (AKI) fix is still pending; the Python suite uses a supplied certificate. See the [SDK results](../tests/sdk/README.md#observed-results).
+2. **Testing and performance:** Bolero fuzzing, benchmarks, coverage and mutation campaigns remain planned.
+3. **Distribution:** Satisfy the [first-tag prerequisites](releases.md#release-prerequisites) before tagging `v0.1.0`. No release tag, container image or Homebrew tap formula has been published.
 4. **Repository hosting:** Enable private vulnerability reporting, protect `main` with required checks, and protect release tags.

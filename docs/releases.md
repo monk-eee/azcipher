@@ -32,8 +32,18 @@ Each archive contains the binary and both licenses. The bundle adds a Cargo SPDX
 
 A `v*` tag push (or an explicit non-dry dispatch on that tag) must match the workspace version. Publication produces a version-only `ghcr.io/monk-eee/azcipher:<version>` image for `linux/amd64` and `linux/arm64`, with BuildKit SBOM and provenance, and uploads the bundle to GitHub Releases. Verify signed build provenance with `gh attestation verify <archive> --repo monk-eee/azcipher` or `gh attestation verify oci://ghcr.io/monk-eee/azcipher:<version> --repo monk-eee/azcipher`. These attestations are not Windows Authenticode signatures or macOS notarization. There is no `latest` tag, Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
 
+### Render the Homebrew formula
+
+The [formula renderer](../packaging/render-homebrew-formula.py) reads the verified bundle's `SHA256SUMS` offline. From the repository root, for a `0.1.0` bundle:
+
+```sh
+python packaging/render-homebrew-formula.py --version v0.1.0 --checksums dist/SHA256SUMS --output azcipher.rb
+```
+
+The version may include or omit the `v` prefix. The formula pins the release URL and digest for each macOS and Linux architecture; Windows ZIPs and the SBOM are not install targets. Omit `--output` to print the same formula to stdout, or use `--repo owner/repo` for a fork. Rendering does not publish anything. No `v*` release tag or Homebrew tap formula has been published yet.
+
 ## Release prerequisites
 
 - Require a successful manual preview, including Linux smoke tests on Debian 12, Ubuntu 24.04 and Azure Linux distroless 3.0, complete lockfile coverage in the SBOM, and checksum verification. Three-OS CI alone does not establish six-target crypto portability ([ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)).
 - Verify live `serve --location` restart and rehearse a SQLite upgrade. Exercise the [five official SDK suites](../tests/sdk/README.md) against the running binary. Packaging does not change the conformance manifests.
-- Protect `v*` tags before publishing. The [GitHub setup action](../action.yml) installs a pinned binary after checksum verification (and attestation verification by default), but no `v*` release tags exist yet; `cargo-binstall` metadata and a release-generated Homebrew formula remain future channels.
+- Protect `v*` tags before publishing. The [GitHub setup action](../action.yml) installs a pinned binary after checksum verification (and attestation verification by default).
