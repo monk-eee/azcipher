@@ -1,8 +1,8 @@
 """Run official SDK matrix rows against a fresh loopback `azcipher` vault per row.
 
-For each row this script creates a disposable RFC 5280 test CA and loopback server
-identity, starts `azcipher serve --in-memory --auth jwks --managed-identity` on
-ephemeral ports with an ephemeral identity header, and runs the row through the
+For each row this script starts `azcipher serve --in-memory --tls-generate --auth jwks
+--managed-identity` on ephemeral ports with an ephemeral identity header, trusts the
+public development CA that `--tls-generate` exports, and runs the row through the
 `python/run_matrix.py` driver. It never prints the identity header, tokens or keys;
 child output that contains them is redacted and fails the row.
 
@@ -47,20 +47,6 @@ subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid:always
 """
 
-LEAF_CONFIG = """[req]
-distinguished_name = dn
-prompt = no
-[dn]
-CN = localhost
-[v3_leaf]
-basicConstraints = critical,CA:FALSE
-keyUsage = critical,digitalSignature
-extendedKeyUsage = serverAuth
-subjectKeyIdentifier = hash
-authorityKeyIdentifier = keyid:always
-subjectAltName = DNS:localhost,IP:127.0.0.1,IP:::1,DNS:*.vault.localhost
-"""
-
 
 def tool(name):
     path = shutil.which(name)
@@ -75,6 +61,7 @@ def openssl(*args):
 
 
 def make_ca(directory, name):
+    """Create a valid CA that does not issue the vault identity, for the `tls` control."""
     directory.mkdir()
     config = directory / "ca.cnf"
     config.write_text(CA_CONFIG.format(name=name), encoding="ascii")
@@ -82,22 +69,6 @@ def make_ca(directory, name):
             "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2",
             "-keyout", str(directory / "ca.key"), "-out", str(directory / "ca.pem"))
     return directory
-
-
-def make_leaf(ca, directory):
-    """Issue a loopback server identity with AKI/SKI, as Python 3.13+ strict X.509 needs."""
-    config = directory / "leaf.cnf"
-    config.write_text(LEAF_CONFIG, encoding="ascii")
-    key, csr, leaf = directory / "leaf.key", directory / "leaf.csr", directory / "leaf.pem"
-    openssl("req", "-new", "-config", str(config), "-newkey", "ec",
-            "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", str(key), "-out", str(csr))
-    openssl("x509", "-req", "-in", str(csr), "-CA", str(ca / "ca.pem"), "-CAkey", str(ca / "ca.key"),
-            "-set_serial", f"0x{secrets.token_hex(16)}", "-days", "2", "-extfile", str(config),
-            "-extensions", "v3_leaf", "-out", str(leaf))
-    chain = directory / "chain.pem"
-    chain.write_text(leaf.read_text(encoding="ascii") + (ca / "ca.pem").read_text(encoding="ascii"),
-                     encoding="ascii")
-    return chain, key
 
 
 class Redactor:
@@ -140,17 +111,12 @@ def kill_tree(process):
 class Vault:
     """One fresh in-memory vault with managed identity, stopped and reaped on exit."""
 
-    def __init__(self, binary, workdir, header, tls, ca):
+    def __init__(self, binary, workdir, header):
         self.lines, self.log = [], []
         self.ready = threading.Event()
         command = [str(binary), "serve", "--in-memory", "--location", str(workdir / "vault"),
-                   "--port", "0", "--admin-port", "0", "--auth", "jwks",
+                   "--port", "0", "--admin-port", "0", "--tls-generate", "--auth", "jwks",
                    "--managed-identity", "--shutdown-on-stdin-eof"]
-        if tls == "generate":
-            command.append("--tls-generate")
-        else:
-            chain, key = make_leaf(ca, workdir)
-            command += ["--tls-cert", str(chain), "--tls-key", str(key)]
         env = {k: v for k, v in os.environ.items() if not k.startswith("AZCIPHER_")}
         env["AZCIPHER_IDENTITY_HEADER"] = header
         self.process = popen_group(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -233,15 +199,11 @@ def python_venv(args, root):
 def run_row(args, root, row, control, gate, command, cwd, trust_variable, venv_python):
     workdir = Path(tempfile.mkdtemp(prefix=f"row-{control}-", dir=root))
     header = secrets.token_urlsafe(32)
-    vault_ca = make_ca(workdir / "ca", "Azcipher SDK matrix test CA")
-    vault = Vault(args.azcipher, workdir, header, args.tls, vault_ca)
+    vault = Vault(args.azcipher, workdir, header)
     redactor = Redactor(header)
     try:
         data_url, identity_url = vault.endpoints()
-        if args.tls == "generate":
-            probe_ca = workdir / "vault" / "azcipher-ca.pem"
-        else:
-            probe_ca = vault_ca / "ca.pem"
+        probe_ca = workdir / "vault" / "azcipher-ca.pem"
         # The tls control trusts an unrelated valid CA; the driver's probe keeps the vault CA.
         client_ca = probe_ca
         if control == "tls":
@@ -295,8 +257,6 @@ def main():
                         help="Comma-separated positive gates to run (empty for none)")
     parser.add_argument("--controls", default=",".join(CONTROLS),
                         help="Comma-separated negative controls to run (empty for none)")
-    parser.add_argument("--tls", choices=("openssl", "generate"), default="openssl",
-                        help="openssl: RFC 5280 identity with AKI (default); generate: --tls-generate")
     parser.add_argument("--prepare", action="store_true",
                         help="Restore and build the SDK suite first (needs network access)")
     parser.add_argument("--prepare-only", action="store_true", help="Prepare the suite and exit")

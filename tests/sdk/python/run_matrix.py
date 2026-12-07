@@ -68,10 +68,6 @@ def run(mode, ca_file, command):
         env.pop(key.lower(), None)
     env.update(NO_PROXY="*", no_proxy="*", AZCIPHER_CONTROL=mode, PYTHONDONTWRITEBYTECODE="1")
     context = ssl.create_default_context(cafile=ca_file)
-    # Python 3.13+ adds VERIFY_X509_STRICT, which rejects the azuniverse-tls 0.1.0
-    # `--tls-generate` leaf for lacking an Authority Key Identifier. Chain, expiry and
-    # host-name verification still apply; SDK transports do not set this flag either.
-    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
     check_challenge(vault, context)
     accepted = []
 

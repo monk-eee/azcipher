@@ -6,23 +6,19 @@ Azcipher. The SDK may wrap locally with the public key; unwrapping requires
 the private key in Azcipher. Azuifer stores the encrypted blob and envelope
 metadata, not the wrapping key. No Azuifer server-side CMK feature is needed.
 
-From the Azcipher repository root, create a one-day loopback TLS identity in a
-private temporary directory and start a native build. This uses a directly
-trusted test certificate: Python 3.13+ can reject the generated Azcipher leaf
-for a missing authority key identifier.
+From the Azcipher repository root, start a native build with a generated
+loopback TLS identity in a private temporary directory. `--tls-generate` exports
+the public development CA; its RFC 5280 leaf passes Python 3.13+ strict X.509
+verification.
 
 ```sh
-tls_dir="$(mktemp -d)"
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
-  -addext 'subjectAltName=IP:127.0.0.1' -addext 'basicConstraints=critical,CA:FALSE' \
-  -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem"
-export AZCIPHER_CA_FILE="$tls_dir/cert.pem"
-azcipher serve --in-memory --tls-cert "$AZCIPHER_CA_FILE" --tls-key "$tls_dir/key.pem" \
+vault_dir="$(mktemp -d)"
+azcipher serve --in-memory --location "$vault_dir" --tls-generate \
   --auth basic --seed examples/azuifer-cmk/azcipher.toml
 ```
 
 In another terminal at the same root, set `AZCIPHER_CA_FILE` to the absolute
-path of the **public** `cert.pem` above. Start Azuifer with a disposable storage
+path of the **public** `$vault_dir/azcipher-ca.pem`. Start Azuifer with a disposable storage
 account key, then run the sample with [uv](https://docs.astral.sh/uv/).
 Use only a private local test machine; neither the plaintext loopback storage
 connection nor the unsigned test identity is for production.
@@ -41,5 +37,5 @@ unset AZUIFER_ACCOUNT_KEY
 Expect `Encrypted blob round trip passed`. The script checks envelope metadata,
 stored length and decrypted bytes, then deletes its unique test container.
 It disables only SDK challenge *resource* verification for loopback; HTTPS
-still verifies the loopback certificate. Stop Azcipher and remove its temporary
-certificate and key when finished.
+still verifies the loopback certificate. Stop Azcipher and remove `$vault_dir`
+when finished.

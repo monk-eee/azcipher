@@ -164,10 +164,8 @@ def benchmark(args):
                 if i == args.startup_runs - 1:
                     rss = rss_mib(pid)
                     if args.tls_generate:
-                        # The generated leaf lacks AKI. Trust only this run's CA, with
-                        # hostname and chain verification but not strict RFC 5280 linting.
-                        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-                        context.load_verify_locations(cafile=str(root / "azcipher-ca.pem"))
+                        # Trust only this run's CA, with Python 3.13+ strict X.509 checks.
+                        context = ssl.create_default_context(cafile=str(root / "azcipher-ca.pem"))
                         client = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=30)
                     else:
                         client = http.client.HTTPConnection("127.0.0.1", port, timeout=30)

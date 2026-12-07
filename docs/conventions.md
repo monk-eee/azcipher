@@ -42,7 +42,7 @@ GitHub also enforces [repository rulesets](https://github.com/monk-eee/azcipher/
 ## Deliberate adaptations
 
 - **Key Vault scope, not Storage scope:** Azcipher's manifests (`secrets.json`, `keys.json`, `certificates.json`), API version policy (`2025-07-01`, `7.4`–`7.6`), and wire-discrepancy services (`secrets`, `keys`, `certificates`, `shared`) model Azure Key Vault data-plane semantics rather than copying Azuifer's Blob/DFS/Files/Queue/Table artifacts.
-- **Built on Azuniverse:** The [workspace](../Cargo.toml) pins the runtime, identity, TLS, clock and store dependencies to `=0.1.0`. `SqliteVaultStore` uses the platform SQLite adapter; the runnable HTTP/HTTPS edge uses `arty`, `routerama` and `fundle`.
+- **Built on Azuniverse:** The [workspace](../Cargo.toml) pins all eight `azuniverse-*` crates (runtime, identity, TLS, clock, store, discovery, faults and seed) to `=0.2.0`. `SqliteVaultStore` uses the platform SQLite adapter; the runnable HTTP/HTTPS edge uses `arty`, `routerama` and `fundle`.
 - **File-size policy (Gate 4):** Replaces Azuifer's older 800-line cliff with the current family standard (matching Azuniverse): an informational review band at `1,000`–`1,999` lines, a hard ceiling at `>= 2,000` lines, and large-file growth alerts (`scripts/audit-file-size.py`), paired with rule-of-three duplication checks and periodic net-negative-LOC passes.
 - **No committed machine-local Cargo target directory:** Azuifer's `.cargo/config.toml` points to a Windows `D:` path. Azcipher keeps builds and CI portable; contributors on Windows configure drive `D:` worktrees and `CARGO_TARGET_DIR` locally.
 - **Crypto supply-chain guardrails:** Explicitly tracks the `aws-lc-rs` vs. `rsa` (`RUSTSEC-2023-0071`) decision in [ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md) and keeps `deny.toml` free of advisory ignores until the cross-compile spike is completed.
@@ -50,6 +50,6 @@ GitHub also enforces [repository rulesets](https://github.com/monk-eee/azcipher/
 
 ## Pending work
 
-1. **SDK interoperability:** Record the pending-only certificate read against Azure for the JavaScript `v0.3.0` gate. The upstream `azuniverse-tls` Authority Key Identifier (AKI) fix is still pending; the Python suite uses a supplied certificate. See the [SDK results](../tests/sdk/README.md#observed-results).
+1. **SDK interoperability:** Record the pending-only certificate read against Azure for the JavaScript `v0.3.0` gate. See the [SDK results](../tests/sdk/README.md#observed-results).
 2. **Testing:** Bolero fuzzing, coverage and mutation campaigns remain planned.
 3. **Distribution:** Satisfy the [first-tag prerequisites](releases.md#release-prerequisites) before tagging `v0.1.0`. No release tag, container image or Homebrew tap formula has been published.
