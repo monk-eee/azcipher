@@ -317,9 +317,14 @@ impl<S: VaultStore> VaultService<S> {
         body: &[u8],
     ) -> Outcome<VaultResponse> {
         let blob: BackupBlob = request::body(body)?;
-        // The digest detects damage, not forgery: refuse key material that could never load.
-        for jwk in backup_key_material(kind, &blob)? {
-            keymat::load(&jwk).map_err(|_| KeyVaultError::malformed_backup_blob())?;
+        // The digest detects damage, not forgery: refuse key material that could never load,
+        // then any `-HSM` version a standard vault cannot hold. Nothing is written either way.
+        let material = backup_key_material(kind, &blob)?;
+        for jwk in &material {
+            keymat::load(jwk).map_err(|_| KeyVaultError::malformed_backup_blob())?;
+        }
+        for jwk in &material {
+            self.sku.admit(jwk.kty)?;
         }
         let view = run(self.store.restore(&call.vault, kind, &blob, call.now).await)?;
         request::json(200, &self.render(call, &view, false).await?)

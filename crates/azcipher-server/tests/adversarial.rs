@@ -109,11 +109,14 @@ struct Fixture {
 
 impl Fixture {
     fn new(auth: AuthMode) -> Self {
-        let store = MemoryVaultStore::new(RetentionDays::new(7).unwrap());
-        let config = ServiceConfig {
+        Self::with_config(ServiceConfig {
             auth,
             ..ServiceConfig::default()
-        };
+        })
+    }
+
+    fn with_config(config: ServiceConfig) -> Self {
+        let store = MemoryVaultStore::new(RetentionDays::new(7).unwrap());
         let fixture = Self {
             service: VaultService::new(store, config).unwrap(),
             token: token(&json!({"oid": "00000000-0000-0000-0000-0000000000aa", "tok": "zz"})),
@@ -707,4 +710,109 @@ fn forged_key_backups_with_unusable_material_are_malformed() {
         200
     );
     assert_eq!(cases, 12);
+}
+
+fn sku_fixture(sku: VaultSku) -> Fixture {
+    Fixture::with_config(ServiceConfig {
+        sku,
+        auth: AuthMode::Basic,
+        ..ServiceConfig::default()
+    })
+}
+
+fn hsm_certificate_policy(issuer: &str) -> Value {
+    json!({"policy": {
+        "key_props": {"kty": "RSA-HSM", "key_size": 2048, "exportable": false},
+        "secret_props": {"contentType": "application/x-pkcs12"},
+        "x509_props": {"subject": "CN=hsm", "validity_months": 12},
+        "issuer": {"name": issuer}
+    }})
+}
+
+/// A standard vault refuses a key or certificate backup holding any `-HSM` key version (older
+/// versions, a certificate's managed key and its pending CSR key included) with the recorded
+/// `403 HardwareKeysNotSupported`, writing no part of the family; premium restores them all.
+#[test]
+fn standard_vaults_refuse_hsm_backups_atomically_and_premium_vaults_restore_them() {
+    let source = sku_fixture(VaultSku::Premium);
+    for (name, body) in [
+        ("older-hsm", json!({"kty": "RSA-HSM"})),
+        ("older-hsm", json!({"kty": "RSA"})),
+        ("ec-hsm", json!({"kty": "EC-HSM", "crv": "P-256"})),
+    ] {
+        source.json("POST", &format!("/keys/{name}/create"), Some(&body));
+    }
+    source.json(
+        "POST",
+        "/certificates/hsm-cert/create",
+        Some(&hsm_certificate_policy("Self")),
+    );
+    // A software certificate whose only `-HSM` key is a pending re-issue's CSR key.
+    for policy in [
+        certificate_policy("Self"),
+        hsm_certificate_policy("Unknown"),
+    ] {
+        source.json("POST", "/certificates/hsm-pending/create", Some(&policy));
+    }
+    let backups: Vec<(&str, &str, Value)> = [
+        ("keys", "older-hsm"),
+        ("keys", "ec-hsm"),
+        ("certificates", "hsm-cert"),
+        ("certificates", "hsm-pending"),
+    ]
+    .into_iter()
+    .map(|(collection, name)| {
+        let blob = source.json("POST", &format!("/{collection}/{name}/backup"), None);
+        (collection, name, blob)
+    })
+    .collect();
+
+    let standard = sku_fixture(VaultSku::Standard);
+    for (collection, name, blob) in &backups {
+        let restored = standard.call("POST", &format!("/{collection}/restore"), Some(blob));
+        let error = restored.json().unwrap();
+        assert_eq!(restored.status, 403, "{name}: {error}");
+        assert_eq!(error["error"]["code"], "Forbidden", "{name}");
+        assert_eq!(
+            error["error"]["innererror"]["code"], "HardwareKeysNotSupported",
+            "{name}"
+        );
+        for family in ["keys", "secrets", "certificates"] {
+            let answer = standard.call("GET", &format!("/{family}/{name}"), None);
+            assert_eq!(answer.status, 404, "{family}/{name} was partly restored");
+        }
+    }
+    // Software material still restores into the standard vault.
+    let bytes = Base64Url::decode(
+        source.json("POST", "/keys/rsa/backup", None)["value"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap()
+    .into_bytes();
+    let renamed = reframe(&bytes, |payload| payload["name"] = json!("software"));
+    let restored = standard.call("POST", "/keys/restore", Some(&json!({"value": renamed})));
+    assert_eq!(restored.status, 200, "{:?}", restored.json());
+
+    let premium = sku_fixture(VaultSku::Premium);
+    for (collection, name, blob) in &backups {
+        let restored = premium.call("POST", &format!("/{collection}/restore"), Some(blob));
+        assert_eq!(restored.status, 200, "{name}: {:?}", restored.json());
+    }
+    for path in [
+        "/keys/older-hsm",
+        "/keys/ec-hsm",
+        "/certificates/hsm-cert",
+        "/certificates/hsm-pending/pending",
+    ] {
+        assert_eq!(premium.call("GET", path, None).status, 200, "{path}");
+    }
+    assert_eq!(
+        standard
+            .call("GET", "/certificates/hsm-pending/pending", None)
+            .status,
+        404
+    );
+    let versions = premium.json("GET", "/keys/older-hsm/versions", None);
+    assert_eq!(versions["value"].as_array().unwrap().len(), 2, "{versions}");
 }

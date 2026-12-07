@@ -7,10 +7,42 @@
 
 use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
 use crate::telemetry::UNENCRYPTED_AT_REST_WARNING;
+use azcipher_wire::AdvertisedHost;
+use clap::Args;
 use ohno::AppError;
-use std::net::{SocketAddr, TcpListener};
+use std::net::{SocketAddr, TcpListener, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+#[derive(Args, Debug, Clone, Default)]
+pub struct DoctorArgs {
+    /// Check that a hosts-file mode name (`serve --advertise-host`) resolves to loopback;
+    /// repeatable.
+    #[arg(long = "advertise-host", value_name = "HOST[:PORT]", value_parser = AdvertisedHost::parse)]
+    pub advertise_hosts: Vec<AdvertisedHost>,
+}
+
+/// Whether `host` reaches this machine, as hosts-file mode needs.
+fn advertised_resolution(host: &AdvertisedHost, port: u16) -> Result<String, String> {
+    let name = host.host();
+    match (name, host.port().unwrap_or(port)).to_socket_addrs() {
+        Ok(found) => {
+            let found: Vec<SocketAddr> = found.collect();
+            if !found.is_empty() && found.iter().all(|address| address.ip().is_loopback()) {
+                Ok(format!("{name} resolves to loopback"))
+            } else {
+                let ips: Vec<String> = found.iter().map(|a| a.ip().to_string()).collect();
+                Err(format!(
+                    "{name} resolves to [{}], not loopback; map it to 127.0.0.1 in the hosts file",
+                    ips.join(", ")
+                ))
+            }
+        }
+        Err(_) => Err(format!(
+            "{name} does not resolve; map it to 127.0.0.1 in the hosts file"
+        )),
+    }
+}
 
 /// Directories other local users can usually read or write.
 fn shared_roots() -> Vec<PathBuf> {
@@ -76,7 +108,7 @@ fn port(address: SocketAddr) -> String {
     }
 }
 
-pub fn run(cli: &Cli) -> Result<ExitCode, AppError> {
+pub fn run(cli: &Cli, args: &DoctorArgs) -> Result<ExitCode, AppError> {
     println!("azcipher {}", env!("CARGO_PKG_VERSION"));
     println!("WARNING: {UNENCRYPTED_AT_REST_WARNING}");
     let location = cli.location();
@@ -121,6 +153,15 @@ pub fn run(cli: &Cli) -> Result<ExitCode, AppError> {
         );
     }
     println!("{warnings} location/bind warning(s)");
+    if args.advertise_hosts.is_empty() {
+        println!("hosts-file mode: off (see `serve --advertise-host`)");
+    }
+    for host in &args.advertise_hosts {
+        match advertised_resolution(host, cli.data_addr().port()) {
+            Ok(line) => println!("hosts-file mode: {line}"),
+            Err(problem) => println!("WARNING: hosts-file mode: {problem}"),
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
 

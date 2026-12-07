@@ -83,7 +83,7 @@ The vault accepts API versions `2025-07-01`, `7.4`, `7.5`, and `7.6` ([version p
 | Storage & Soft Delete | Working | [Disposable `--in-memory` or persistent SQLite WAL (`--location`)](crates/azcipher-server/tests/cli.rs), always-on soft delete, [scheduled purge on the shared clock](crates/azcipher-server/tests/cassette_replay/lifecycle.rs), and [AZCB v1 backup/restore](crates/azcipher-store/tests/backup.rs). |
 | CLI, Seeding, Faults, UI & Family Integration | Working | [CLI](crates/azcipher-server/tests/cli.rs): `serve`, `status`, `doctor`, `reset --yes`, `conformance export`, `env`; masked `/ui` browser, `azcipher.toml` seeding, `--fault-injection`, and [Storage client-side encryption with Azuifer](examples/storage-cse/README.md). |
 
-Hosts-file mode is planned. No `v0.1.0` tag, native release binaries or OCI image have been published; see [release previews and upcoming distribution channels](docs/releases.md).
+Opt-in [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-localhost-sdk-settings) (`--advertise-host <name>.vault.azure.net`) serves a vault on a loopback-mapped Azure name. No `v0.1.0` tag, native release binaries or OCI image have been published; see [release previews and upcoming distribution channels](docs/releases.md).
 
 ## Compatibility evidence
 

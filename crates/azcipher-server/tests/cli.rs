@@ -19,6 +19,10 @@ use tokio_rustls::rustls;
 
 const BIN: &str = env!("CARGO_BIN_EXE_azcipher");
 
+/// Hosts-file mode (`--advertise-host`) through the built binary.
+#[path = "cli/advertise.rs"]
+mod advertise;
+
 fn azcipher(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
 }
@@ -303,12 +307,24 @@ impl Server {
 }
 
 fn request(address: SocketAddr, tls: Option<Arc<rustls::ClientConfig>>, wire: &str) -> String {
+    let name = rustls::pki_types::ServerName::IpAddress(address.ip().into());
+    exchange(address, tls.map(|config| (config, name)), wire)
+}
+
+/// One HTTP/1.1 exchange, over TLS to `name` when given.
+fn exchange(
+    address: SocketAddr,
+    tls: Option<(
+        Arc<rustls::ClientConfig>,
+        rustls::pki_types::ServerName<'static>,
+    )>,
+    wire: &str,
+) -> String {
     let mut tcp = TcpStream::connect(address).unwrap();
     tcp.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     let mut raw = Vec::new();
     match tls {
-        Some(config) => {
-            let name = rustls::pki_types::ServerName::IpAddress(address.ip().into());
+        Some((config, name)) => {
             let connection = rustls::ClientConnection::new(config, name).unwrap();
             let mut stream = rustls::StreamOwned::new(connection, tcp);
             stream.write_all(wire.as_bytes()).unwrap();
@@ -352,6 +368,9 @@ fn serve_over_http_answers_health_status_and_the_data_plane_then_stops_on_stdin_
     assert_eq!(status["ready"], true);
     assert_eq!(status["encrypted_at_rest"], false);
     assert_eq!(status["vaults"], serde_json::json!(["default", "team-a"]));
+    assert_eq!(status["advertise_hosts"], serde_json::json!([]));
+    let foreign = vault_at(&server, "myvault.vault.azure.net", "GET", "/secrets", None);
+    assert!(foreign.starts_with("HTTP/1.1 400"), "{foreign}");
     let summary = stdout(&azcipher(&[&["status"][..], &admin].concat()));
     assert!(summary.contains(": ready, up "), "{summary}");
 
@@ -420,10 +439,8 @@ fn serve_over_http_answers_health_status_and_the_data_plane_then_stops_on_stdin_
     );
 }
 
-#[test]
-fn serve_with_tls_generate_exports_the_local_ca_and_answers_https() {
-    let location = scratch("tls");
-    let server = Server::start(&["--tls-generate", "--location", location.to_str().unwrap()]);
+/// A client that trusts only the local CA `--tls-generate` exported under `location`.
+fn trusting_local_ca(location: &Path) -> Arc<rustls::ClientConfig> {
     let ca = std::fs::read(location.join("azcipher-ca.pem")).unwrap();
     let mut roots = rustls::RootCertStore::empty();
     for certificate in rustls::pki_types::pem::PemObject::pem_slice_iter(&ca) {
@@ -435,14 +452,22 @@ fn serve_with_tls_generate_exports_the_local_ca_and_answers_https() {
         reason = "the server's azuniverse-tls identity uses the same ring provider"
     )]
     let provider = rustls::crypto::ring::default_provider();
-    let client = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    Arc::new(
+        rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth(),
+    )
+}
+
+#[test]
+fn serve_with_tls_generate_exports_the_local_ca_and_answers_https() {
+    let location = scratch("tls");
+    let server = Server::start(&["--tls-generate", "--location", location.to_str().unwrap()]);
     let challenge = request(
         server.data,
-        Some(Arc::new(client)),
+        Some(trusting_local_ca(&location)),
         "GET /keys?api-version=2025-07-01 HTTP/1.1\r\nhost: 127.0.0.1:10020\r\nconnection: close\r\n\r\n",
     );
     assert!(challenge.starts_with("HTTP/1.1 401"), "{challenge}");
@@ -460,12 +485,18 @@ fn serve_with_tls_generate_exports_the_local_ca_and_answers_https() {
 
 /// One authorized `--auth basic` request to `server`'s default vault over plain HTTP.
 fn vault(server: &Server, method: &str, path: &str, body: Option<&str>) -> String {
+    vault_at(server, "127.0.0.1:10020", method, path, body)
+}
+
+/// Like [`vault`], addressed to `host`; `path` may carry its own query.
+fn vault_at(server: &Server, host: &str, method: &str, path: &str, body: Option<&str>) -> String {
     let body = body.unwrap_or_default();
+    let separator = if path.contains('?') { '&' } else { '?' };
     request(
         server.data,
         None,
         &format!(
-            "{method} {path}?api-version=7.6 HTTP/1.1\r\nhost: 127.0.0.1:10020\r\n\
+            "{method} {path}{separator}api-version=7.6 HTTP/1.1\r\nhost: {host}\r\n\
              authorization: {TOKEN}\r\ncontent-type: application/json\r\n\
              content-length: {}\r\nconnection: close\r\n\r\n{body}",
             body.len()

@@ -61,13 +61,13 @@ pub use seed_apply::{SeedEntryError, SeedFailure};
 use crate::error::{Failure, Outcome};
 use crate::faults::FaultInjector;
 use azcipher_store::{UnixMillis, VaultStore};
-use azcipher_wire::{ApiVersionPolicy, KeyVaultError, VaultHost, VaultName};
+use azcipher_wire::{AdvertisedHost, ApiVersionPolicy, KeyVaultError, VaultHost, VaultName};
 use ohno::{AppError, IntoAppError as _, app_err};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
 
 /// Service-wide settings chosen by the CLI (`--sku`, `--auth`, `--authz`, `--vault`,
-/// `--fault-injection`, `--fault-seed`).
+/// `--advertise-host`, `--fault-injection`, `--fault-seed`).
 #[derive(Clone, Debug)]
 pub struct ServiceConfig {
     pub sku: VaultSku,
@@ -77,6 +77,9 @@ pub struct ServiceConfig {
     pub default_vault: String,
     /// Additional vaults addressed as `<name>.vault.localhost`.
     pub vaults: Vec<String>,
+    /// Hosts-file mode names. One whose first label names a `--vault` addresses that vault;
+    /// any other addresses the default vault.
+    pub advertise_hosts: Vec<AdvertisedHost>,
     /// Off unless `--fault-injection` is given.
     pub faults: FaultConfig,
 }
@@ -89,6 +92,7 @@ impl Default for ServiceConfig {
             authz: AuthzMode::default(),
             default_vault: "default".to_owned(),
             vaults: Vec::new(),
+            advertise_hosts: Vec::new(),
             faults: FaultConfig::default(),
         }
     }
@@ -102,6 +106,8 @@ pub struct VaultService<S> {
     authz: AuthzMode,
     default_vault: VaultName,
     vaults: BTreeSet<VaultName>,
+    /// `--advertise-host` names, each routed to a configured vault.
+    advertised: Vec<AdvertisedHost>,
     versions: ApiVersionPolicy,
     /// `[[rbac]]` role assignments by object id.
     assignments: RwLock<BTreeMap<String, BTreeSet<KeyVaultRole>>>,
@@ -119,6 +125,7 @@ impl<S> std::fmt::Debug for VaultService<S> {
             .field("authz", &self.authz)
             .field("default_vault", &self.default_vault)
             .field("vaults", &self.vaults)
+            .field("advertised", &self.advertised)
             .field("fault_injection", &self.faults.is_enabled())
             .finish_non_exhaustive()
     }
@@ -137,6 +144,18 @@ impl<S: VaultStore> VaultService<S> {
                     .into_app_err("invalid --vault name")?,
             );
         }
+        let advertised = config
+            .advertise_hosts
+            .into_iter()
+            .map(|host| {
+                let vault = host
+                    .label()
+                    .parse::<VaultName>()
+                    .ok()
+                    .filter(|name| name != &default_vault && vaults.contains(name));
+                host.with_vault(vault)
+            })
+            .collect();
         Ok(Self {
             store,
             sku: config.sku,
@@ -144,6 +163,7 @@ impl<S: VaultStore> VaultService<S> {
             authz: config.authz,
             default_vault,
             vaults,
+            advertised,
             versions: ApiVersionPolicy::bundled()?,
             assignments: RwLock::new(BTreeMap::new()),
             clock: Arc::new(SystemClock),
