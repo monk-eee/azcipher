@@ -76,6 +76,11 @@ mod offload {
         ImportCertificate { name: &'p str },
         #[route(POST, "/certificates/{name}/pending/merge")]
         MergeCertificate { name: &'p str },
+        // Restores load every private key in the blob before anything is written.
+        #[route(POST, "/keys/restore")]
+        RestoreKey,
+        #[route(POST, "/certificates/restore")]
+        RestoreCertificate,
     }
 }
 
@@ -283,12 +288,15 @@ mod tests {
             ("POST", "/keys/k/0123/unwrapkey"),
             ("POST", "/certificates/c/create"),
             ("POST", "/certificates/c/pending/merge"),
+            ("POST", "/keys/restore"),
+            ("POST", "/certificates/restore"),
         ] {
             assert!(offloaded(method, path), "{method} {path}");
         }
         for (method, path) in [
             ("GET", "/keys/k"),
             ("PUT", "/secrets/s"),
+            ("POST", "/secrets/restore"),
             ("POST", "/keys/k/0123/verify"),
             ("GET", "/certificates/c/pending"),
             ("POST", "/rng"),

@@ -28,7 +28,7 @@ mod sqlite;
 mod state;
 mod time;
 
-pub use backup::{FORMAT_VERSION, MAGIC, MAX_BACKUP_BYTES};
+pub use backup::{FORMAT_VERSION, MAGIC, MAX_BACKUP_BYTES, backup_key_material};
 pub use error::{StoreError, StoreErrorKind, StoreResult};
 pub use memory::{Faults, MemoryVaultStore, SweepReport};
 pub use model::{
