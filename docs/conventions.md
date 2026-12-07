@@ -37,7 +37,7 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 | Evidence-focused PR checklist and governor extension | [PR template](../.github/PULL_REQUEST_TEMPLATE.md), [Governor](../.github/governor.md) |
 | Keep a Changelog format and SemVer prerelease rules | [Changelog](../CHANGELOG.md) |
 
-"Adopted" describes what is in the repository, not the configuration of hosted GitHub settings.
+GitHub also enforces [repository rulesets](https://github.com/monk-eee/azcipher/rules): `main` requires a pull request and seven passing checks (repository audits and Rust checks on each of Linux, macOS and Windows, plus Rust dependencies). A tag ruleset protects `v*`. [Private vulnerability reporting](https://github.com/monk-eee/azcipher/security/advisories/new) is enabled.
 
 ## Deliberate adaptations
 
@@ -53,4 +53,3 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 1. **SDK interoperability:** Record the pending-only certificate read against Azure for the JavaScript `v0.3.0` gate. The upstream `azuniverse-tls` Authority Key Identifier (AKI) fix is still pending; the Python suite uses a supplied certificate. See the [SDK results](../tests/sdk/README.md#observed-results).
 2. **Testing:** Bolero fuzzing, coverage and mutation campaigns remain planned.
 3. **Distribution:** Satisfy the [first-tag prerequisites](releases.md#release-prerequisites) before tagging `v0.1.0`. No release tag, container image or Homebrew tap formula has been published.
-4. **Repository hosting:** Enable private vulnerability reporting, protect `main` with required checks, and protect release tags.

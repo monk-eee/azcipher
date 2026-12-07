@@ -7,36 +7,47 @@
   <img src="assets/azcipher_logo.jpg" alt="Azcipher electric eel mascot holding a cube with a keyhole" width="360">
 </p>
 
-**Run Azure Key Vault clients locally.** Azcipher is a Rust emulator for the Azure Key Vault data plane: Secrets, Keys, and Certificates. It builds on [Azuniverse](https://github.com/monk-eee/azuniverse) for shared platform services.
-
-**Wire compatibility is the goal.** The [conformance manifests](specs/conformance/) distinguish implemented operations, known differences, and scenarios matched against real Azure. A matched scenario does not make an entire operation `exact`.
+**Run your Azure Key Vault SDK against a local vault.** Set and retrieve secrets, sign with keys, and issue test certificates without an Azure account. Build from source with Cargo or [run locally with Docker Compose](docs/releases.md#run-locally-with-compose).
 
 **Never put real secrets or production keys into Azcipher.** It is a local test tool: payloads are stored unencrypted on disk and the cryptography is not hardened against side channels.
 
-**Current status: build from source.** The [locked workspace](Cargo.toml) contains five libraries and the `azcipher` binary:
+## Working locally
 
-- [azcipher-wire](crates/azcipher-wire/): Key Vault DTOs, `api-version` policy and wire errors, with Oxidizer `data_privacy` and `ohno`. Its [cassette tests](crates/azcipher-wire/tests/cassettes.rs) check wire types, not server operations.
-- [azcipher-crypto](crates/azcipher-crypto/): RSA and EC key generation, JWK import/export, pre-hashed and X.509 message signing, RSA encryption and wrapping, SHA-1 thumbprints and key-use policy checks. `aws-lc-rs` 1.19 supplies native `secp256k1` with `prebuilt-nasm` enabled for the Windows build.
-- [azcipher-cert](crates/azcipher-cert/): policy preparation, `Self` issuance, `Unknown` CSR and `MergeCertificate`, and PFX/PEM import/export using `rcgen`, `x509-parser`, `pem`, `p12-keystore` and the crypto library. Certificates reject `P-256K` even though keys support it.
-- [azcipher-store](crates/azcipher-store/): `MemoryVaultStore` and `SqliteVaultStore` (`azuniverse-store = "=0.1.0"`), atomic managed certificate families, soft delete, purge sweeps, and local `AZCB` v1 backup/restore.
-- [azcipher-server](crates/azcipher-server/): the `azcipher` CLI and HTTP/HTTPS edge on `arty`, `routerama`, `fundle`, and exact Azuniverse `0.1.0` pins. The transport-independent service builds the `401` challenge, checks role-based permissions, and applies `azcipher.toml` seeds.
+**Quick start: set and read a secret with the .NET SDK.** From the repository root, use a POSIX shell, the pinned Rust toolchain, OpenSSL and the .NET 10 SDK. Start a disposable HTTPS vault and its local managed identity:
 
-Use `serve --location ./data` to persist the vault in SQLite across restarts, or `--in-memory` for a disposable vault. Build with Cargo or [Compose](compose.yml); no release tag or container image has been published yet. The [setup action](action.yml) and `cargo-binstall` metadata target tagged archives. The [release workflow](docs/releases.md) also renders a Homebrew formula from the verified checksums; it does not publish a tap. See the [local integration examples](examples/).
+```sh
+demo="$(mktemp -d)"
+export IDENTITY_HEADER="$(openssl rand -hex 32)"
+export IDENTITY_ENDPOINT=http://127.0.0.1:10021/metadata/identity/oauth2/token
+export AZCIPHER_CA_FILE="$demo/azcipher-ca.pem"
+AZCIPHER_IDENTITY_HEADER="$IDENTITY_HEADER" cargo run --locked -p azcipher-server --bin azcipher -- \
+  serve --in-memory --location "$demo" --tls-generate --auth jwks --managed-identity &
+```
 
-[Planned scope](#planned-scope) | [SDK challenge setting](#sdk-challenge-verification) | [Compatibility evidence](#compatibility-evidence) | [Working locally](#working-locally) | [Project docs](#project-docs)
+Wait for the server to print its identity endpoint. Save this file as `$demo/Quickstart.cs`. The client trusts the generated public CA for this connection only; it still checks the certificate chain and hostname.
 
-## Planned scope
+```csharp
+#:package Azure.Identity@1.21.0
+#:package Azure.Security.KeyVault.Secrets@4.7.0
+using Azure.Core.Pipeline;
+using Azure.Identity;
+using Azure.Security.KeyVault.Secrets;
+using System.Security.Cryptography.X509Certificates;
 
-The data plane defaults to loopback port `10020`, with admin on `10021`. The target API version is `2025-07-01`, also accepting `7.4`, `7.5`, and `7.6` ([specs/versions.json](specs/versions.json)). The roadmap below is not a compatibility claim.
+var policy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
+policy.CustomTrustStore.ImportFromPemFile(Environment.GetEnvironmentVariable("AZCIPHER_CA_FILE")!);
+using var handler = new SocketsHttpHandler();
+handler.SslOptions.CertificateChainPolicy = policy;
+using var http = new HttpClient(handler);
+var options = new SecretClientOptions(SecretClientOptions.ServiceVersion.V7_4)
+    { DisableChallengeResourceVerification = true, Transport = new HttpClientTransport(http) };
+var client = new SecretClient(new Uri("https://127.0.0.1:10020"), new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned), options);
+await client.SetSecretAsync("greeting", "hello-local");
+if ((await client.GetSecretAsync("greeting")).Value.Value != "hello-local") throw new Exception("Value mismatch");
+Console.WriteLine("Round trip passed");
+```
 
-| Area | Planned behavior (`v0.1.0`–`v0.4.0`) |
-| --- | --- |
-| Secrets (`v0.1.0`) | Set, get (latest or version), update, paged list and versions (`nextLink`), soft delete, get/list deleted, recover, purge, backup, and restore |
-| Keys (`v0.2.0`) | `RSA`, `RSA-HSM`, `EC`, and `EC-HSM` create, import, get, update, list, versions, rotate, rotation policy, soft delete/recover/purge, backup/restore; sign, verify, encrypt, decrypt, wrap, and unwrap; `--sku` and `key_ops` enforcement |
-| Certificates (`v0.3.0`) | Create (`Self` synchronous, `Unknown` pending CSR), pending operation get/cancel/delete, import, merge, get, update, list, versions, policy get/update, managed backing key and secret, soft delete/recover/purge, backup, and restore |
-| Authentication | `401 WWW-Authenticate` Bearer challenge, `--auth off|basic|jwks`, generated local CA/leaf TLS (`--tls-generate`), and optional `--authz roles` (`v0.4.0`). Access policies and Managed HSM are out of scope for `v0.x` |
-| Storage | In-memory or SQLite WAL via `azuniverse-store` with unencrypted local payloads, always-on soft delete, and purge sweeps driven by the shared test clock |
-| Operations | `serve`, `status`, `doctor`, `reset --yes`, `conformance export`, and `env`; idempotent TOML seeding (`azcipher.toml`); opt-in `--test-clock`, `--fault-injection`, events, and Azuifer integration over Key Vault REST |
+In the same shell run `dotnet run --file "$demo/Quickstart.cs"`; expect `Round trip passed`, not the secret value. Browse masked metadata at `http://127.0.0.1:10021/ui`. When finished, bring the server to the foreground with `fg`, press Ctrl-C, then remove the temporary directory and unset `IDENTITY_HEADER`, `IDENTITY_ENDPOINT`, and `AZCIPHER_CA_FILE`.
 
 ## SDK challenge verification
 
@@ -52,36 +63,35 @@ Current Azure Key Vault SDKs check that the `resource` in the `401 WWW-Authentic
 
 Use these settings only for a trusted loopback endpoint with test credentials. Leave TLS verification on. All five SDKs obtained local tokens with `--managed-identity` and completed the secrets gate under `--auth jwks` ([ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md)).
 
+## Part of the Azuniverse family
+
+Azcipher and [Azuifer](https://github.com/monk-eee/azuifer) use the same [Azuniverse](https://github.com/monk-eee/azuniverse) primitives: local CA, `--test-clock`, `--fault-injection`, idempotent seeding (`--seed azcipher.toml`) and SQLite WAL storage (`azuniverse-store`). You can run either emulator on its own.
+
+- **Test a seven-day purge in one session.** Start `cargo run --locked -p azcipher-server --bin azcipher -- serve --location ./clock-demo --tls-generate --auth off --soft-delete-days 7 --test-clock=2026-01-01T00:00:00Z` on a private loopback host. Create and soft-delete a synthetic secret; it is still recoverable. Stop the server and repeat the command against the same SQLite directory with `--test-clock=2026-01-08T00:00:00Z`. After the maintenance sweep, the deleted secret is gone and its name can be reused. Retention defaults to 90 days. There is no HTTP clock-advance endpoint; the [in-process lifecycle tests](crates/azcipher-server/tests/cassette_replay/lifecycle.rs) advance the clock directly to check purge, key expiry and rotation at their deadlines.
+- **Encrypt a blob across two services.** In the [Storage client-side encryption example](examples/storage-cse/README.md), the official Blob SDK encrypts before uploading to Azuifer. Its Key Vault client can wrap the data key locally with the public key, but must call Azcipher over REST to unwrap it. Azuifer stores the encrypted blob, not the private key. The separate [server-side CMK preview](examples/azuifer-cmk/README.md) requires a CMK-capable Storage build; stock Azuifer v0.4.0 does not provide that feature.
+
+## What works today
+
+The vault accepts API versions `2025-07-01`, `7.4`, `7.5`, and `7.6` ([version policy](specs/versions.json)). SDK counts below refer to the five official language suites, not every possible client call.
+
+| Area | Status | What you can use and how it was checked |
+| --- | --- | --- |
+| Secrets | Working | [12/12 operations](specs/conformance/secrets.json), including versioning, recovery and backup/restore. 44/44 exchanges replayed; [5/5 SDKs passed](tests/sdk/README.md#observed-results). |
+| Keys & Cryptography | Working | [22/24 operations](specs/conformance/keys.json), including rotation, signing, encryption and wrapping. Release Key and Get Random Bytes are intentionally unsupported. 94/94 exchanges replayed; [5/5 SDKs passed](tests/sdk/README.md#observed-results). |
+| Certificates | Partial | [19/19 implemented: 15 compatible, 4 known differences](specs/conformance/certificates.json). 61/61 exchanges replayed; [4/5 SDKs passed](tests/sdk/README.md#observed-results). The JavaScript `v0.3.0` pending-only certificate read awaits a live Azure recording. |
+| Auth, TLS & RBAC | Partial | [HTTPS replay](crates/azcipher-server/tests/http_replay.rs) covers the `401` challenge and role checks. Choose `basic`, `jwks` or `off`; use `--managed-identity` with `jwks`, and `--authz roles` for RBAC. Generated TLS works for .NET, JavaScript, Java and Go. [Python 3.13+ strict X.509](tests/sdk/README.md#start-the-vault) needs `--tls-cert` and `--tls-key` pending [monk-eee/azuniverse#29](https://github.com/monk-eee/azuniverse/issues/29). |
+| Storage & Soft Delete | Working | [Disposable `--in-memory` or persistent SQLite WAL (`--location`)](crates/azcipher-server/tests/cli.rs), always-on soft delete, [scheduled purge on the shared clock](crates/azcipher-server/tests/cassette_replay/lifecycle.rs), and [AZCB v1 backup/restore](crates/azcipher-store/tests/backup.rs). |
+| CLI, Seeding, Faults, UI & Family Integration | Working | [CLI](crates/azcipher-server/tests/cli.rs): `serve`, `status`, `doctor`, `reset --yes`, `conformance export`, `env`; masked `/ui` browser, `azcipher.toml` seeding, `--fault-injection`, and [Storage client-side encryption with Azuifer](examples/storage-cse/README.md). |
+
+Hosts-file mode is planned. No `v0.1.0` tag, native release binaries or OCI image have been published; see [release previews and upcoming distribution channels](docs/releases.md).
+
 ## Compatibility evidence
 
 The [conformance manifests](specs/conformance/) record **53 of 55 recognized operations implemented**, **17 reviewed Azure cassettes**, **232 recorded baseline exchanges**, **199 matched exchanges**, and **4 pinned wire discrepancies** in the [wire ledger](docs/compatibility/wire-discrepancies.json).
 
 [Service replay](crates/azcipher-server/tests/cassette_replay.rs) and [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs) exercise the same 199 domain exchanges and 33 shared auth/RBAC exchanges. Release Key and Get Random Bytes are unsupported. The [official SDK matrix](tests/sdk/README.md#observed-results) passed 24 of 25 checks: JavaScript failed the pending-only certificate read, and Python required a supplied TLS certificate with an Authority Key Identifier.
 
-## Working locally
-
-Start the native server with generated TLS and disposable vault data:
-
-```sh
-cargo run --locked -p azcipher-server --bin azcipher -- serve --in-memory --tls-generate
-```
-
-In another terminal, run the same Cargo command with `status --ready` instead of `serve --in-memory --tls-generate`. The CLI also provides `doctor`, `reset --yes`, `conformance export`, and `env`.
-
-Open `http://127.0.0.1:10021/ui` to browse the vault. On the admin listener, `GET /ui` serves the read-only panel and `GET /ui/data.json` returns its masked metadata. Neither endpoint returns secret values or private keys.
-
-The documentation and evidence audits need Python 3.10+ in an isolated environment (`venv` or `uv run`) and require no Azure account or Rust toolchain:
-
-```sh
-python scripts/audit-docs.py
-python scripts/audit-wire-discrepancies.py
-python scripts/audit-file-size.py
-python -m unittest discover -s scripts -p "test_*.py"
-```
-
-The [repository CI workflow](.github/workflows/ci.yml) runs the audits and calls the [Rust workflow](.github/workflows/rust.yml) on PRs and pushes to `main`. Formatting, Clippy (`-D warnings`), and workspace tests run on Linux, macOS, and Windows; cargo-deny checks dependencies on Linux. [Dependabot](.github/dependabot.yml) checks Cargo weekly and groups minor and patch updates.
-
-The hosted [SDK matrix](.github/workflows/sdk-matrix.yml) runs the five official language suites against the built binary when the Rust workspace, SDK tests, or matrix workflow change. To run a suite locally, see the [SDK runner guide](tests/sdk/README.md).
+A matched recording proves that scenario, not every behavior of the operation. See the [SDK runner guide](tests/sdk/README.md) to reproduce a matrix row.
 
 ## Project docs
 

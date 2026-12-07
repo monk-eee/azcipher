@@ -50,4 +50,4 @@ The version may include or omit the `v` prefix. The formula pins the release URL
 
 - Require a successful manual preview, including Linux smoke tests on Debian 12, Ubuntu 24.04 and Azure Linux distroless 3.0, complete lockfile coverage in the SBOM, and checksum verification. Three-OS CI alone does not establish six-target crypto portability ([ADR-0004](adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)).
 - Verify live `serve --location` restart and rehearse a SQLite upgrade. Exercise the [five official SDK suites](../tests/sdk/README.md) against the running binary. Packaging does not change the conformance manifests.
-- Protect `v*` tags before publishing. The [GitHub setup action](../action.yml) installs a pinned binary after checksum verification (and attestation verification by default).
+- The [release-tag ruleset](https://github.com/monk-eee/azcipher/rules) protects `v*` tags. Once a tagged archive is published, the [GitHub setup action](../action.yml) can install the pinned binary after checksum verification (and attestation verification by default).
