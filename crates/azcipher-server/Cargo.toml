@@ -52,3 +52,18 @@ tick = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
+
+# Mirrors the archive names in `.github/workflows/release.yml`: flat archives holding `azcipher`
+# (`.exe` on Windows) and both licences, `.tar.gz` everywhere except `.zip` on Windows MSVC.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/azcipher-{ version }-{ target }.tar.gz"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/azcipher-{ version }-{ target }.zip"
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/azcipher-{ version }-{ target }.zip"
+pkg-fmt = "zip"

@@ -11,13 +11,9 @@ mod common;
 
 use azcipher_store::{PageRequest, Policy, StoreErrorKind, VersionPatch};
 use azcipher_wire::{
-    Attributes, ErrorCode, InnerErrorCode, KeyOperation, KeyRotationPolicy, ObjectKind,
-    RecoveryLevel,
+    Attributes, ErrorCode, InnerErrorCode, KeyOperation, KeyRotationPolicy, RecoveryLevel,
 };
 use common::*;
-
-const SECRET: ObjectKind = ObjectKind::Secret;
-const KEY: ObjectKind = ObjectKind::Key;
 
 contract!(same_millisecond_versions_keep_insertion_order_and_the_latest_pointer);
 fn same_millisecond_versions_keep_insertion_order_and_the_latest_pointer<S: Contract>(
@@ -25,20 +21,22 @@ fn same_millisecond_versions_keep_insertion_order_and_the_latest_pointer<S: Cont
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("tied"));
     // Version 9 sorts after version 1 lexically; insertion order must still win.
-    ok(block_on(store.append(
+    append(
+        &store,
         &v,
         SECRET,
         &n,
         secret_version(9, "first"),
         clock.now(),
-    )));
-    ok(block_on(store.append(
+    );
+    append(
+        &store,
         &v,
         SECRET,
         &n,
         secret_version(1, "second"),
         clock.now(),
-    )));
+    );
 
     let latest = ok(block_on(store.get(&v, SECRET, &n, None, clock.now())));
     assert_eq!(latest.record.version, version(1));
@@ -95,13 +93,14 @@ fn names_are_case_insensitive_and_missing_objects_are_not_found<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v) = (make(), TestClock::at(T0), vault());
-    ok(block_on(store.append(
+    append(
+        &store,
         &v,
         SECRET,
         &name("MixedCase"),
         secret_version(1, "a"),
         clock.now(),
-    )));
+    );
     let view = ok(block_on(store.get(
         &v,
         SECRET,
@@ -140,13 +139,7 @@ fn names_are_case_insensitive_and_missing_objects_are_not_found<S: Contract>(
 contract!(update_patches_in_place_without_a_new_version);
 fn update_patches_in_place_without_a_new_version<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("patched"));
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(1),
-        clock.now(),
-    )));
+    append(&store, &v, KEY, &n, key_version(1), clock.now());
     clock.advance_ms(5_000);
     let patch = VersionPatch {
         attributes: Some(Attributes {
@@ -197,20 +190,22 @@ fn delete_moves_every_version_and_recover_restores_the_same_history<S: Contract>
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("hist"));
-    ok(block_on(store.append(
+    append(
+        &store,
         &v,
         SECRET,
         &n,
         secret_version(1, "one"),
         clock.now(),
-    )));
-    ok(block_on(store.append(
+    );
+    append(
+        &store,
         &v,
         SECRET,
         &n,
         secret_version(2, "two"),
         clock.now(),
-    )));
+    );
     clock.advance_ms(1_000);
 
     let deleted = ok(block_on(store.delete(&v, SECRET, &n, clock.now())));
@@ -288,13 +283,7 @@ fn purge_releases_the_name_and_missing_tombstones_are_not_found<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("gone"));
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(1),
-        clock.now(),
-    )));
+    append(&store, &v, KEY, &n, key_version(1), clock.now());
     ok(block_on(store.delete(&v, KEY, &n, clock.now())));
     ok(block_on(store.purge(&v, KEY, &n, clock.now())));
     for error in [
@@ -304,13 +293,7 @@ fn purge_releases_the_name_and_missing_tombstones_are_not_found<S: Contract>(
     ] {
         assert_eq!(error.code(), ErrorCode::KeyNotFound);
     }
-    let fresh = ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(2),
-        clock.now(),
-    )));
+    let fresh = append(&store, &v, KEY, &n, key_version(2), clock.now());
     assert_eq!(fresh.record.version, version(2));
 }
 
@@ -319,13 +302,7 @@ fn a_tombstone_is_visible_one_millisecond_before_its_deadline_and_absent_at_it<S
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("deadline"));
-    ok(block_on(store.append(
-        &v,
-        SECRET,
-        &n,
-        secret_version(1, "v"),
-        clock.now(),
-    )));
+    append(&store, &v, SECRET, &n, secret_version(1, "v"), clock.now());
     let purge_at = ok(block_on(store.delete(&v, SECRET, &n, clock.now()))).scheduled_purge;
     let before = purge_at.checked_add_millis(-1).unwrap();
 
@@ -368,26 +345,21 @@ fn a_tombstone_is_visible_one_millisecond_before_its_deadline_and_absent_at_it<S
         ErrorCode::SecretNotFound
     );
     // The reserving write reclaims the due tombstone itself.
-    ok(block_on(store.append(
-        &v,
-        SECRET,
-        &n,
-        secret_version(2, "new"),
-        purge_at,
-    )));
+    append(&store, &v, SECRET, &n, secret_version(2, "new"), purge_at);
 }
 
 contract!(the_sweep_alone_honours_the_deadline_and_its_bound);
 fn the_sweep_alone_honours_the_deadline_and_its_bound<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v) = (make(), TestClock::at(T0), vault());
     for raw in ["a", "b", "c"] {
-        ok(block_on(store.append(
+        append(
+            &store,
             &v,
             SECRET,
             &name(raw),
             secret_version(1, raw),
             clock.now(),
-        )));
+        );
         ok(block_on(store.delete(&v, SECRET, &name(raw), clock.now())));
     }
     let purge_at = clock.now().checked_add_millis(90 * DAY_MS).unwrap();
@@ -409,13 +381,7 @@ contract!(sweeps_racing_name_reuse_never_remove_the_winner);
 fn sweeps_racing_name_reuse_never_remove_the_winner<S: Contract>(make: impl Fn() -> S + Sync) {
     let (db, v, n, now) = (make(), vault(), name("race"), TestClock::at(T0).now());
     for action in ["restore", "create", "recover"] {
-        ok(block_on(db.append(
-            &v,
-            SECRET,
-            &n,
-            secret_version(1, "old"),
-            now,
-        )));
+        append(&db, &v, SECRET, &n, secret_version(1, "old"), now);
         let backup = ok(block_on(db.backup(&v, SECRET, &n, now)));
         let due = ok(block_on(db.delete(&v, SECRET, &n, now))).scheduled_purge;
         let barrier = std::sync::Barrier::new(2);
@@ -455,13 +421,14 @@ fn stale_sweeps_never_erase_recovered_or_recreated_histories<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("race"));
-    ok(block_on(store.append(
+    append(
+        &store,
         &v,
         SECRET,
         &n,
         secret_version(1, "kept"),
         clock.now(),
-    )));
+    );
     let first_purge = ok(block_on(store.delete(&v, SECRET, &n, clock.now()))).scheduled_purge;
 
     // Recover wins: a sweep sampled at the old deadline has nothing to remove.
@@ -501,13 +468,7 @@ fn object_is_being_deleted_is_only_an_injected_transient_fault<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("flaky"));
-    ok(block_on(store.append(
-        &v,
-        SECRET,
-        &n,
-        secret_version(1, "v"),
-        clock.now(),
-    )));
+    append(&store, &v, SECRET, &n, secret_version(1, "v"), clock.now());
     ok(block_on(store.delete(&v, SECRET, &n, clock.now())));
 
     store.faults().set_object_is_being_deleted(true);
@@ -549,26 +510,14 @@ fn an_injected_commit_failure_is_a_store_error_and_changes_nothing<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("atomic"));
-    ok(block_on(store.append(
-        &v,
-        SECRET,
-        &n,
-        secret_version(1, "v1"),
-        clock.now(),
-    )));
+    append(&store, &v, SECRET, &n, secret_version(1, "v1"), clock.now());
     store.faults().fail_next_commit();
     let failed = block_on(store.append(&v, SECRET, &n, secret_version(2, "v2"), clock.now()));
     assert_eq!(failed.unwrap_err().kind(), StoreErrorKind::CommitFailed);
     let current = ok(block_on(store.get(&v, SECRET, &n, None, clock.now())));
     assert_eq!(current.record.version, version(1));
     // The fault is one-shot.
-    ok(block_on(store.append(
-        &v,
-        SECRET,
-        &n,
-        secret_version(2, "v2"),
-        clock.now(),
-    )));
+    append(&store, &v, SECRET, &n, secret_version(2, "v2"), clock.now());
 }
 
 contract!(concurrent_creates_of_one_name_all_commit_in_some_order);
@@ -580,15 +529,7 @@ fn concurrent_creates_of_one_name_all_commit_in_some_order<S: Contract>(
     std::thread::scope(|scope| {
         for seed in 1..=8u8 {
             let (store, v, n) = (&store, &v, &n);
-            scope.spawn(move || {
-                ok(block_on(store.append(
-                    v,
-                    SECRET,
-                    n,
-                    secret_version(seed, "v"),
-                    now,
-                )))
-            });
+            scope.spawn(move || append(store, v, SECRET, n, secret_version(seed, "v"), now));
         }
     });
     let versions = ok(block_on(store.list_versions(
@@ -612,13 +553,14 @@ fn lists_page_deterministically_and_reject_foreign_tokens<S: Contract>(
 ) {
     let (store, clock, v) = (make(), TestClock::at(T0), vault());
     for raw in ["c", "A", "b"] {
-        ok(block_on(store.append(
+        append(
+            &store,
             &v,
             SECRET,
             &name(raw),
             secret_version(1, raw),
             clock.now(),
-        )));
+        );
     }
     let request = |token| PageRequest {
         max_results: Some("2".parse().unwrap()),
@@ -671,20 +613,22 @@ fn vaults_are_isolated_and_retention_is_configurable<S: Contract>(make: impl Fn(
     let clock = TestClock::at(T0);
     let other: azcipher_wire::VaultName = "team-b".parse().unwrap();
     let n = name("shared");
-    ok(block_on(store.append(
+    append(
+        &store,
         &vault(),
         SECRET,
         &n,
         secret_version(1, "a"),
         clock.now(),
-    )));
-    ok(block_on(store.append(
+    );
+    append(
+        &store,
         &other,
         SECRET,
         &n,
         secret_version(1, "b"),
         clock.now(),
-    )));
+    );
     let deleted = ok(block_on(store.delete(&vault(), SECRET, &n, clock.now())));
     assert_eq!(
         deleted.scheduled_purge.get() - deleted.deleted.get(),
@@ -709,13 +653,7 @@ fn vaults_are_isolated_and_retention_is_configurable<S: Contract>(make: impl Fn(
 contract!(rotation_policies_are_stored_per_key_name);
 fn rotation_policies_are_stored_per_key_name<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("rotating"));
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(1),
-        clock.now(),
-    )));
+    append(&store, &v, KEY, &n, key_version(1), clock.now());
     assert_eq!(
         ok(block_on(store.get_policy(&v, KEY, &n, clock.now()))),
         None
@@ -732,13 +670,7 @@ fn rotation_policies_are_stored_per_key_name<S: Contract>(make: impl Fn() -> S +
         policy.clone(),
         clock.now(),
     )));
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(2),
-        clock.now(),
-    )));
+    append(&store, &v, KEY, &n, key_version(2), clock.now());
     assert_eq!(
         ok(block_on(store.get_policy(&v, KEY, &n, clock.now()))),
         Some(policy.clone())

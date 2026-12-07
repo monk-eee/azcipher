@@ -1,5 +1,5 @@
-//! The admin listener: `/healthz`, `/readyz`, `/status` and `/metrics` ([spec §9]), plus the
-//! `--managed-identity` token endpoint.
+//! The admin listener: `/healthz`, `/readyz`, `/status`, `/metrics` and the masked `/ui` vault
+//! browser ([spec §9]), plus the `--managed-identity` token endpoint.
 //!
 //! Health and readiness use `azuniverse-runtime`'s [`HealthRegistry`] and [`Readiness`] (the
 //! `process_health`-shaped boundary of [ADR-0006]) and keep its response contract. The
@@ -12,10 +12,13 @@
 use super::data::EdgeMetrics;
 use super::msi::{MANAGED_IDENTITY_PATH, ManagedIdentity};
 use super::serve::{Body, Handler};
+use super::store::EdgeService;
+use super::ui;
 use crate::Clock;
 use azuniverse_runtime::{HealthRegistry, Readiness};
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
+use hyper::header::{self, HeaderValue};
 use hyper::{Request, Response, StatusCode};
 use serde_json::{Map, Value};
 use std::sync::{Arc, OnceLock};
@@ -23,6 +26,8 @@ use std::time::Instant;
 
 const PROMETHEUS: &str = "text/plain; version=0.0.4; charset=utf-8";
 const TEXT: &str = "text/plain; charset=utf-8";
+const HTML: &str = "text/html; charset=utf-8";
+const JSON: &str = "application/json";
 
 #[routerama::resolver]
 enum AdminRoute {
@@ -34,6 +39,10 @@ enum AdminRoute {
     Status,
     #[route(GET, "/metrics")]
     Metrics,
+    #[route(GET, "/ui")]
+    Ui,
+    #[route(GET, "/ui/data.json")]
+    UiData,
 }
 
 /// The admin [`Handler`].
@@ -49,6 +58,8 @@ pub struct AdminPlane {
     admin_url: OnceLock<String>,
     /// `--managed-identity`: the App Service token endpoint.
     identity: Option<Arc<ManagedIdentity>>,
+    /// The service `/ui` summarizes; without it `/ui` is not served.
+    inventory: Option<Arc<EdgeService>>,
 }
 
 impl AdminPlane {
@@ -68,6 +79,7 @@ impl AdminPlane {
             status,
             admin_url: OnceLock::new(),
             identity: None,
+            inventory: None,
         }
     }
 
@@ -75,6 +87,13 @@ impl AdminPlane {
     #[must_use]
     pub fn with_identity(mut self, identity: Option<Arc<ManagedIdentity>>) -> Self {
         self.identity = identity;
+        self
+    }
+
+    /// Also serves the masked `/ui` vault browser over `service`.
+    #[must_use]
+    pub fn with_inventory(mut self, service: Arc<EdgeService>) -> Self {
+        self.inventory = Some(service);
         self
     }
 
@@ -86,7 +105,7 @@ impl AdminPlane {
         self.readiness.is_ready() && self.health.readiness().status.is_serving()
     }
 
-    fn status_body(&self) -> String {
+    fn status_value(&self) -> Value {
         let mut body = self.status.clone();
         body.insert("product".into(), "azcipher".into());
         body.insert("version".into(), env!("CARGO_PKG_VERSION").into());
@@ -100,33 +119,68 @@ impl AdminPlane {
         );
         body.insert("clock_unix_ms".into(), self.clock.now_millis().into());
         body.insert("health".into(), self.health.readiness().to_json());
-        Value::Object(body).to_string()
+        Value::Object(body)
     }
 
-    fn route(&self, method: &str, path: &str) -> (StatusCode, &'static str, String) {
-        match AdminRoute::resolver().resolve(method, path) {
-            Ok(AdminRoute::Healthz) if self.health.liveness().status.is_serving() => {
+    /// The synchronous routes; `/ui` is answered by [`Self::ui`].
+    fn answer(&self, route: Option<AdminRoute>) -> (StatusCode, &'static str, String) {
+        match route {
+            Some(AdminRoute::Healthz) if self.health.liveness().status.is_serving() => {
                 (StatusCode::OK, TEXT, "ok\n".to_owned())
             }
-            Ok(AdminRoute::Healthz) => (
+            Some(AdminRoute::Healthz) => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 TEXT,
                 "unhealthy\n".to_owned(),
             ),
-            Ok(AdminRoute::Readyz) if self.ready() => (StatusCode::OK, TEXT, "ready\n".to_owned()),
-            Ok(AdminRoute::Readyz) => (
+            Some(AdminRoute::Readyz) if self.ready() => {
+                (StatusCode::OK, TEXT, "ready\n".to_owned())
+            }
+            Some(AdminRoute::Readyz) => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 TEXT,
                 "not ready\n".to_owned(),
             ),
-            Ok(AdminRoute::Status) => (StatusCode::OK, "application/json", self.status_body()),
-            Ok(AdminRoute::Metrics) => (
+            Some(AdminRoute::Status) => (StatusCode::OK, JSON, self.status_value().to_string()),
+            Some(AdminRoute::Metrics) => (
                 StatusCode::OK,
                 PROMETHEUS,
                 self.metrics.render(self.started.elapsed().as_secs()),
             ),
-            Err(_) => (StatusCode::NOT_FOUND, TEXT, "not found\n".to_owned()),
+            Some(AdminRoute::Ui | AdminRoute::UiData) | None => {
+                (StatusCode::NOT_FOUND, TEXT, "not found\n".to_owned())
+            }
         }
+    }
+
+    /// The masked vault browser: the HTML page, or its data as JSON.
+    async fn ui(&self, data: bool) -> Response<Body> {
+        let Some(service) = &self.inventory else {
+            return respond(StatusCode::NOT_FOUND, TEXT, "not found\n".to_owned());
+        };
+        let (status, inventory) = (self.status_value(), ui::inventory(service).await);
+        let mut response = if data {
+            let body = serde_json::json!({ "status": status, "inventory": inventory });
+            respond(StatusCode::OK, JSON, body.to_string())
+        } else {
+            let mut page = respond(StatusCode::OK, HTML, ui::render(&status, &inventory));
+            page.headers_mut().insert(
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static(ui::CSP),
+            );
+            page
+        };
+        let headers = response.headers_mut();
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        headers.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
+        headers.insert(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        );
+        response
     }
 }
 
@@ -137,30 +191,34 @@ impl Handler for AdminPlane {
             && method == hyper::Method::GET
             && uri.path() == MANAGED_IDENTITY_PATH
         {
-            let header = request
+            let identity_header = request
                 .headers()
                 .get("x-identity-header")
                 .and_then(|value| value.to_str().ok());
-            let (status, body) = identity.answer(uri.query(), header);
-            let mut response = respond(status, "application/json", body);
-            response.headers_mut().insert(
-                hyper::header::CACHE_CONTROL,
-                hyper::header::HeaderValue::from_static("no-store"),
-            );
+            let (status, body) = identity.answer(uri.query(), identity_header);
+            let mut response = respond(status, JSON, body);
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return response;
         }
-        let (status, content_type, body) = self.route(method.as_str(), uri.path());
-        respond(status, content_type, body)
+        match AdminRoute::resolver().resolve(method.as_str(), uri.path()) {
+            Ok(AdminRoute::Ui) => self.ui(false).await,
+            Ok(AdminRoute::UiData) => self.ui(true).await,
+            route => {
+                let (status, content_type, body) = self.answer(route.ok());
+                respond(status, content_type, body)
+            }
+        }
     }
 }
 
 fn respond(status: StatusCode, content_type: &'static str, body: String) -> Response<Body> {
     let mut response = Response::new(Full::new(Bytes::from(body)));
     *response.status_mut() = status;
-    response.headers_mut().insert(
-        hyper::header::CONTENT_TYPE,
-        hyper::header::HeaderValue::from_static(content_type),
-    );
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     response
 }
 
@@ -170,6 +228,10 @@ mod tests {
     use crate::TestClock;
     use azuniverse_runtime::ComponentReport;
     use std::time::{Duration, UNIX_EPOCH};
+
+    fn route(admin: &AdminPlane, method: &str, path: &str) -> (StatusCode, &'static str, String) {
+        admin.answer(AdminRoute::resolver().resolve(method, path).ok())
+    }
 
     struct Down;
     impl azuniverse_runtime::HealthProbe for Down {
@@ -190,36 +252,35 @@ mod tests {
             Arc::new(clock),
             fields,
         );
-        assert_eq!(admin.route("GET", "/healthz").0, StatusCode::OK);
+        assert_eq!(route(&admin, "GET", "/healthz").0, StatusCode::OK);
         assert_eq!(
-            admin.route("GET", "/readyz").0,
+            route(&admin, "GET", "/readyz").0,
             StatusCode::SERVICE_UNAVAILABLE
         );
         admin.readiness.set_ready(true);
-        assert_eq!(admin.route("GET", "/readyz").2, "ready\n");
+        assert_eq!(route(&admin, "GET", "/readyz").2, "ready\n");
 
-        let status: Value = serde_json::from_str(&admin.route("GET", "/status").2).unwrap();
+        let status: Value = serde_json::from_str(&route(&admin, "GET", "/status").2).unwrap();
         assert_eq!(status["product"], "azcipher");
         assert_eq!(status["data_url"], "https://127.0.0.1:10020");
         assert_eq!(status["clock_unix_ms"], 1_000);
         assert_eq!(status["ready"], true);
 
         assert!(
-            admin
-                .route("GET", "/metrics")
+            route(&admin, "GET", "/metrics")
                 .2
                 .contains("azcipher_requests_total 0")
         );
-        assert_eq!(admin.route("GET", "/ui").0, StatusCode::NOT_FOUND);
-        assert_eq!(admin.route("POST", "/status").0, StatusCode::NOT_FOUND);
+        assert_eq!(route(&admin, "GET", "/ui/other").0, StatusCode::NOT_FOUND);
+        assert_eq!(route(&admin, "POST", "/status").0, StatusCode::NOT_FOUND);
 
         admin.health.register(Arc::new(Down));
         assert_eq!(
-            admin.route("GET", "/healthz").0,
+            route(&admin, "GET", "/healthz").0,
             StatusCode::SERVICE_UNAVAILABLE
         );
         assert_eq!(
-            admin.route("GET", "/readyz").0,
+            route(&admin, "GET", "/readyz").0,
             StatusCode::SERVICE_UNAVAILABLE
         );
     }

@@ -15,6 +15,7 @@ pub mod msi;
 pub mod runtime;
 pub mod serve;
 pub mod store;
+mod ui;
 
 use crate::Clock;
 use admin::AdminPlane;
@@ -119,7 +120,9 @@ pub async fn start(
         Arc::clone(&platform.clock),
         status,
     );
-    let admin_plane = admin_plane.with_identity(config.identity);
+    let admin_plane = admin_plane
+        .with_identity(config.identity)
+        .with_inventory(Arc::clone(&platform.service));
     admin_plane.set_admin_url(admin_url.clone());
     let data_plane = DataPlane::new(
         Arc::clone(&platform.service),
