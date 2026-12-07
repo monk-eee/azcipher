@@ -25,7 +25,9 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 | Cross-platform CI with SHA-pinned actions and read-only default permissions | [Repository CI](../.github/workflows/ci.yml) |
 | Six native targets, non-root Azure Linux container, SPDX SBOM, checksums and signed provenance | [Release workflow](../.github/workflows/release.yml), [Dockerfile](../Dockerfile), [Compose](../compose.yml), [release gates](releases.md) |
 | Six-target native release dry-run (no publication) | [Successful preview #47443158204](https://github.com/monk-eee/azcipher/actions/runs/47443158204) |
-| Pinned GitHub setup action and release-time Homebrew formula generator | [Setup action](../action.yml), [formula renderer](../packaging/render-homebrew-formula.py) |
+| Pinned setup action, six-target `cargo-binstall` metadata and release-bundled Homebrew formula | [Setup action](../action.yml), [server manifest](../crates/azcipher-server/Cargo.toml), [formula generation](releases.md#render-the-homebrew-formula) |
+| Masked vault browser on the admin listener (`GET /ui`, `GET /ui/data.json`) | [Admin-plane decision](adr.d/0002-build-on-azuniverse-foundation.md) |
+| Portable loopback benchmarks for startup, resident memory and request latency | [Harness](../scripts/bench-azcipher.py), [measurement guide](benchmarks.md) |
 | SQLite server persistence with `serve --location`; disposable storage with `--in-memory` | [CLI and storage options](../README.md#azcipher) |
 | Hosted five-language SDK matrix against the running binary | [SDK workflow](../.github/workflows/sdk-matrix.yml), [matrix runner](../tests/sdk/run_matrix.py), [observed results](../tests/sdk/README.md#observed-results) |
 | Opt-in cross-product integration examples | [Examples](../examples/) |
@@ -49,6 +51,6 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 ## Pending work
 
 1. **SDK interoperability:** Record the pending-only certificate read against Azure for the JavaScript `v0.3.0` gate. The upstream `azuniverse-tls` Authority Key Identifier (AKI) fix is still pending; the Python suite uses a supplied certificate. See the [SDK results](../tests/sdk/README.md#observed-results).
-2. **Testing and performance:** Bolero fuzzing, benchmarks, coverage and mutation campaigns remain planned.
+2. **Testing:** Bolero fuzzing, coverage and mutation campaigns remain planned.
 3. **Distribution:** Satisfy the [first-tag prerequisites](releases.md#release-prerequisites) before tagging `v0.1.0`. No release tag, container image or Homebrew tap formula has been published.
 4. **Repository hosting:** Enable private vulnerability reporting, protect `main` with required checks, and protect release tags.
