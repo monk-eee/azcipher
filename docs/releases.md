@@ -30,6 +30,8 @@ Dispatch **Release** with `dry_run: true` (the default) to run Rust checks, buil
 
 Each archive contains the binary and both licenses. The bundle adds a Cargo SPDX JSON SBOM and `SHA256SUMS` for the six archives and SBOM. Verify those seven files from the download directory with `sha256sum --check SHA256SUMS`. After verifying them, the workflow renders `azcipher.rb` from those checksums and checks its syntax with `ruby -c`. Both the preview bundle and the tagged release assets include the formula; the workflow does not publish it to a tap.
 
+The [server manifest](../crates/azcipher-server/Cargo.toml) defines `[package.metadata.binstall]` for these six archives: `cargo-binstall` looks for the binary at the archive root, with ZIP overrides for both Windows targets. Installation from these URLs requires the first published `v*` release tag and its assets.
+
 A `v*` tag push (or an explicit non-dry dispatch on that tag) must match the workspace version. Publication produces a version-only `ghcr.io/monk-eee/azcipher:<version>` image for `linux/amd64` and `linux/arm64`, with BuildKit SBOM and provenance, and uploads the bundle to GitHub Releases. Verify signed build provenance with `gh attestation verify <archive> --repo monk-eee/azcipher` or `gh attestation verify oci://ghcr.io/monk-eee/azcipher:<version> --repo monk-eee/azcipher`. These attestations are not Windows Authenticode signatures or macOS notarization. There is no `latest` tag, Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
 
 ### Render the Homebrew formula

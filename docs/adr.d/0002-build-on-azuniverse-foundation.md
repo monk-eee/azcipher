@@ -18,6 +18,8 @@ Build Azcipher on exact version pins of `azuniverse-*` platform crates and struc
 
 Cross-product integrations (Azuifer customer-managed keys, Storage client-side encryption, App Configuration Key Vault references) remain strictly opt-in over real Key Vault REST APIs. Azcipher never depends on Azuifer crates.
 
+Azcipher serves its read-only vault browser (`GET /ui`) and masked metadata (`GET /ui/data.json`) directly on `AdminPlane` with `routerama` and `arty`. Neither response includes secret values or private keys. `azuniverse-ui = "=0.1.0"` requires `axum 0.8` and returns an `axum` router; mounting it would introduce a second HTTP framework contrary to [ADR-0006](0006-adopt-microsoft-oxidizer-and-arty-platform.md).
+
 ## Alternatives and consequences
 
 - **Single monolithic crate with custom TLS/clock/store plumbing:** Rejected because it duplicates Azuniverse, makes cross-product shared clock and managed-identity scenarios brittle, and mixes HTTP types with pure cryptographic and certificate code.

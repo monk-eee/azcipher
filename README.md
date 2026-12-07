@@ -21,7 +21,7 @@
 - [azcipher-store](crates/azcipher-store/): `MemoryVaultStore` and `SqliteVaultStore` (`azuniverse-store = "=0.1.0"`), atomic managed certificate families, soft delete, purge sweeps, and local `AZCB` v1 backup/restore.
 - [azcipher-server](crates/azcipher-server/): the `azcipher` CLI and HTTP/HTTPS edge on `arty`, `routerama`, `fundle`, and exact Azuniverse `0.1.0` pins. The transport-independent service builds the `401` challenge, checks role-based permissions, and applies `azcipher.toml` seeds.
 
-Use `serve --location ./data` to persist the vault in SQLite across restarts, or `--in-memory` for a disposable vault. Build with Cargo or [Compose](compose.yml). The [setup action](action.yml) installs tagged archives; no release tag or container image has been published yet. See the [release guide](docs/releases.md) and [local integration examples](examples/).
+Use `serve --location ./data` to persist the vault in SQLite across restarts, or `--in-memory` for a disposable vault. Build with Cargo or [Compose](compose.yml); no release tag or container image has been published yet. The [setup action](action.yml) and `cargo-binstall` metadata target tagged archives. The [release workflow](docs/releases.md) also renders a Homebrew formula from the verified checksums; it does not publish a tap. See the [local integration examples](examples/).
 
 [Planned scope](#planned-scope) | [SDK challenge setting](#sdk-challenge-verification) | [Compatibility evidence](#compatibility-evidence) | [Working locally](#working-locally) | [Project docs](#project-docs)
 
@@ -67,6 +67,8 @@ cargo run --locked -p azcipher-server --bin azcipher -- serve --in-memory --tls-
 ```
 
 In another terminal, run the same Cargo command with `status --ready` instead of `serve --in-memory --tls-generate`. The CLI also provides `doctor`, `reset --yes`, `conformance export`, and `env`.
+
+Open `http://127.0.0.1:10021/ui` to browse the vault. On the admin listener, `GET /ui` serves the read-only panel and `GET /ui/data.json` returns its masked metadata. Neither endpoint returns secret values or private keys.
 
 The documentation and evidence audits need Python 3.10+ in an isolated environment (`venv` or `uv run`) and require no Azure account or Rust toolchain:
 
