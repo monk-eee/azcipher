@@ -21,3 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Pinned all eight `azuniverse-*` platform crates to `=0.2.0`. `--tls-generate` now issues an RFC 5280 leaf with Subject and Authority Key Identifiers, so Python 3.13+ clients pass with `VERIFY_X509_STRICT` enabled. The [SDK matrix](tests/sdk/README.md#run-the-matrix) runs all five SDKs against `--tls-generate` and no longer mints an openssl server identity or clears strict X.509 flags.
+
+### Security
+
+- Raised the `serde_json` floor to `1.0.157` for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html). Production builds leave the affected `raw_value` feature off; the [adversarial wire suite](crates/azcipher-wire/tests/adversarial.rs) enables it to show that both advisory payloads are rejected.
