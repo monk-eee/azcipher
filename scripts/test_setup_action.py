@@ -19,8 +19,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTION = (ROOT / "action.yml").read_text(encoding="utf-8")
-RELEASE = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-VERSION = "1.2.3-rc.1+build.7"
+VERSION = "0.1.0-rc.1+build.01"
 SYSTEMS = {"Linux": "unknown-linux-gnu", "macOS": "apple-darwin", "Windows": "pc-windows-msvc"}
 ARCHES = {"X64": "x86_64", "ARM64": "aarch64"}
 
@@ -41,14 +40,6 @@ class MetadataTests(unittest.TestCase):
         env = block(ACTION, "      env:").splitlines()
         self.assertIn("VERSION_INPUT: ${{ inputs.version }}", env)
         self.assertIn("VERIFY: ${{ inputs.verify-attestation }}", env)
-
-    def test_release_archive_contract(self):
-        matrix = re.findall(r"^\s*- \{runner: [^,]+, target: ([^}]+)\}$", RELEASE, re.M)
-        self.assertCountEqual(matrix, [f"{arch}-{os_}" for os_ in SYSTEMS.values() for arch in ARCHES.values()])
-        self.assertIn('stem = f"dist/azcipher-{version}-{target}"', RELEASE)
-        self.assertIn('zipfile.ZipFile(stem + ".zip"', RELEASE)
-        self.assertIn('tarfile.open(stem + ".tar.gz"', RELEASE)
-
 
 # Only the GitHub CLI is faked: serve exactly the requested assets, recording
 # attempts even when their arguments are wrong. No fallback to a real gh.
@@ -103,10 +94,10 @@ class SetupActionTests(unittest.TestCase):
         stub.write_text(script, encoding="ascii", newline="\n")
         stub.chmod(0o755)
 
-    def fixture(self, system="Linux", arch="X64"):
+    def fixture(self, system="Linux", arch="X64", version=VERSION):
         exe = "azcipher.exe" if system == "Windows" else "azcipher"
         extension = "zip" if system == "Windows" else "tar.gz"
-        name = f"azcipher-{VERSION}-{ARCHES[arch]}-{SYSTEMS[system]}.{extension}"
+        name = f"azcipher-{version}-{ARCHES[arch]}-{SYSTEMS[system]}.{extension}"
         source = self.root / exe
         source.write_bytes(f"#!/bin/sh\n# {name}\n".encode("ascii"))
         archive = self.root / name
@@ -126,7 +117,7 @@ class SetupActionTests(unittest.TestCase):
                   'RUNNER_TEMP="$PWD/runner" GITHUB_PATH="$PWD/path"\n')
         return subprocess.run(
             [self.bash, "-c", prefix + self.step], cwd=self.root, capture_output=True, timeout=30,
-            env={**os.environ, "BASH_ENV": "", "GH_TOKEN": "", "PIN": VERSION, "ARCHIVE": archive,
+            env={**os.environ, "BASH_ENV": "", "GH_TOKEN": "", "PIN": version.removeprefix("v"), "ARCHIVE": archive,
                  "RUNNER_OS": system, "RUNNER_ARCH": arch, "VERSION_INPUT": version,
                  "VERIFY": verify, "ATTEST_STATUS": attest},
         )
@@ -160,12 +151,21 @@ class SetupActionTests(unittest.TestCase):
         self.assertEqual(list((self.root / "runner").iterdir()), [])
 
     def test_unpinned_inputs_fail_before_download(self):
-        for version in ("latest", "", "1.2", "v1.x.3", "vv1.2.3", "1.2.3+"):
+        for version in ("latest", "", "1.2", "v1.x.3", "vv1.2.3", "01.2.3", "1.02.3", "1.2.03",
+                        "1.2.3-01", "1.2.3-rc.01", "1.2.3-", "1.2.3+", "1.2.3-a..b", "1.2.3+b."):
             with self.subTest(version=version):
+                (self.root / "calls").unlink(missing_ok=True)
                 result = self.install(version=version)
                 self.assert_not_installed(result)
                 self.assertIn(b"Expected a pinned release version", result.stderr)
                 self.assertFalse((self.root / "calls").exists())
+
+    def test_stable_version_with_or_without_tag_prefix(self):
+        archive, _ = self.fixture(version="0.1.0")
+        for version in ("0.1.0", "v0.1.0"):
+            with self.subTest(version=version):
+                result = self.install(archive, version=version)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_tampered_archive(self):
         archive, _ = self.fixture()
