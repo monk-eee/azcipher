@@ -121,7 +121,8 @@ pub(crate) fn curve(spki: &SubjectPublicKeyInfo<'_>) -> Result<KeyCurve, KeyVaul
         "1.2.840.10045.3.1.7" => Ok(KeyCurve::P256),
         "1.3.132.0.34" => Ok(KeyCurve::P384),
         "1.3.132.0.35" => Ok(KeyCurve::P521),
-        "1.3.132.0.10" => Ok(KeyCurve::P256K),
+        // `secp256k1` (1.3.132.0.10) falls through: certificates reject `P-256K` on import as
+        // well as on issuance (spec §214), even though `P-256K` keys are supported.
         _ => Err(KeyVaultError::bad_parameter(
             "Unsupported certificate curve.",
         )),

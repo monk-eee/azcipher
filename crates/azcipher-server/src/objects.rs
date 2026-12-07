@@ -5,8 +5,9 @@
 use crate::VaultService;
 use crate::dispatch::Call;
 use crate::error::{Failure, Outcome, run};
+use crate::keymat;
 use crate::request::{self, Target, VaultResponse, is_not_found};
-use azcipher_store::{ObjectView, Policy, VaultStore};
+use azcipher_store::{ObjectView, Policy, VaultStore, backup_key_material};
 use azcipher_wire::{
     Attributes, BackupBlob, CertificateBundle, CertificateItem, Deleted, KeyBundle, KeyItem,
     KeyVaultError, ObjectKind, ObjectName, Page, PendingReference, SecretBundle, Tags, next_link,
@@ -316,6 +317,10 @@ impl<S: VaultStore> VaultService<S> {
         body: &[u8],
     ) -> Outcome<VaultResponse> {
         let blob: BackupBlob = request::body(body)?;
+        // The digest detects damage, not forgery: refuse key material that could never load.
+        for jwk in backup_key_material(kind, &blob)? {
+            keymat::load(&jwk).map_err(|_| KeyVaultError::malformed_backup_blob())?;
+        }
         let view = run(self.store.restore(&call.vault, kind, &blob, call.now).await)?;
         request::json(200, &self.render(call, &view, false).await?)
     }

@@ -8,11 +8,11 @@
 //! never log them, write them to cassettes, or promise Azure interoperability.
 
 use crate::error::{StoreError, StoreErrorKind, managed_by_key_vault, restore_conflict};
-use crate::model::{History, ObjectView, PendingOperation, Policy, VersionRecord};
+use crate::model::{History, ObjectView, Payload, PendingOperation, Policy, VersionRecord};
 use crate::state::{Family, Outcome, VaultState, slot, view_current};
 use aws_lc_rs::digest::{SHA256, digest};
 use azcipher_wire::{
-    BackupBlob, Base64Url, KeyVaultError, ObjectKind, ObjectName, ObjectVersion, Secret,
+    BackupBlob, Base64Url, JsonWebKey, KeyVaultError, ObjectKind, ObjectName, ObjectVersion, Secret,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -191,6 +191,29 @@ pub(crate) fn decode(kind: ObjectKind, bytes: &[u8]) -> Result<Restorable, KeyVa
     }
     let payload: BackupV1 = serde_json::from_slice(json).map_err(|_| malformed())?;
     validate(kind, payload).ok_or_else(malformed)
+}
+
+/// Every private JWK a blob would restore: key versions, a certificate's managed key versions,
+/// and its pending CSR key. The store never interprets key material, so a caller that can load
+/// keys checks these before [`crate::VaultStore::restore`]; a forged blob with a valid digest
+/// must not persist material that fails every later key operation. Fails exactly as `restore`
+/// does on a malformed blob.
+pub fn backup_key_material(
+    kind: ObjectKind,
+    blob: &BackupBlob,
+) -> Result<Vec<JsonWebKey>, KeyVaultError> {
+    let restorable = decode(kind, blob.value.expose().as_bytes())?;
+    let histories =
+        std::iter::once(&restorable.history).chain(restorable.family.as_ref().map(|f| &f.key));
+    let mut keys: Vec<JsonWebKey> = histories
+        .flat_map(|history| &history.versions)
+        .filter_map(|record| match &record.payload {
+            Payload::Key(jwk) => Some(jwk.as_ref().clone()),
+            Payload::Secret(_) | Payload::Certificate(_) => None,
+        })
+        .collect();
+    keys.extend(restorable.pending.and_then(|pending| pending.private_key));
+    Ok(keys)
 }
 
 impl VaultState {

@@ -20,7 +20,9 @@ impl VaultHost {
         let authority = raw.to_ascii_lowercase();
         let host = match authority.rsplit_once(':') {
             Some((host, port)) if !host.is_empty() && !port.contains(']') => {
-                if port.parse::<u16>().is_err() {
+                // RFC 3986 `port = *DIGIT`; `u16::from_str` alone also accepts a leading `+`,
+                // which would then be echoed into every returned identifier.
+                if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().is_err() {
                     return Err(unknown_host(raw));
                 }
                 host
@@ -91,6 +93,8 @@ mod tests {
             "10.0.0.1:10020",
             "127.0.0.1:notaport",
             "127.0.0.1:70000",
+            "127.0.0.1:+10020",
+            "localhost:+1",
             "a.vault.localhost:10020",
             "x.y.vault.localhost",
             ".vault.localhost",
