@@ -12,14 +12,10 @@ mod common;
 use azcipher_store::{PageRequest, Payload, StoreErrorKind, VaultStore, VersionPatch};
 use azcipher_wire::{
     Attributes, CertificateOperationStatus, Contact, Contacts, ErrorCode, InnerErrorCode,
-    IssuerBundle, ObjectKind, VaultHost,
+    IssuerBundle, VaultHost,
 };
 use common::*;
 use serde_json::json;
-
-const CERT: ObjectKind = ObjectKind::Certificate;
-const KEY: ObjectKind = ObjectKind::Key;
-const SECRET: ObjectKind = ObjectKind::Secret;
 
 fn host() -> VaultHost {
     VaultHost::parse("127.0.0.1:10020").unwrap()
@@ -35,22 +31,10 @@ fn wal_reopen_preserves_private_family_order_tombstones_and_failed_commits() {
     let now = UnixMillis::new(-123);
     let db = open();
     for seed in [9, 2] {
-        ok(block_on(db.commit_certificate(
-            &v,
-            &n,
-            family(seed),
-            None,
-            now,
-        )));
+        issue(&db, &v, &n, family(seed), now);
     }
     let snapshot = ok(block_on(db.backup(&v, CERT, &n, now)));
-    ok(block_on(db.commit_certificate(
-        &v,
-        &gone,
-        family(4),
-        None,
-        now,
-    )));
+    issue(&db, &v, &gone, family(4), now);
     let tomb = ok(block_on(db.delete(&v, CERT, &gone, now)));
     db.faults().fail_next_commit();
     assert_eq!(
@@ -143,13 +127,7 @@ fn a_committed_family_shares_name_and_version_and_links_its_members<S: Contract>
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("web"));
-    let view = ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
+    let view = issue(&store, &v, &n, family(1), clock.now());
     assert_eq!(
         family_versions(&store, &n, clock.now()),
         [Some(version(1)), Some(version(1)), Some(version(1))]
@@ -196,13 +174,7 @@ fn a_committed_family_shares_name_and_version_and_links_its_members<S: Contract>
     );
     assert_eq!(secret_value(&secret), "synthetic-pfx-1");
 
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(2),
-        None,
-        clock.now(),
-    )));
+    issue(&store, &v, &n, family(2), clock.now());
     assert_eq!(
         family_versions(&store, &n, clock.now()),
         [Some(version(2)), Some(version(2)), Some(version(2))]
@@ -214,13 +186,7 @@ fn direct_writes_to_managed_members_are_forbidden_and_change_nothing<S: Contract
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("guarded"));
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&store, &v, &n, family(1), clock.now());
     let before_key = ok(block_on(store.get(&v, KEY, &n, None, clock.now()))).record;
     let before_secret = ok(block_on(store.get(&v, SECRET, &n, None, clock.now()))).record;
     let disable = || VersionPatch {
@@ -329,13 +295,7 @@ fn certificate_updates_carry_enabled_state_to_the_backing_versions<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("toggle"));
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&store, &v, &n, family(1), clock.now());
     let patch = VersionPatch {
         attributes: Some(Attributes {
             enabled: Some(false),
@@ -360,13 +320,7 @@ fn certificate_updates_carry_enabled_state_to_the_backing_versions<S: Contract>(
 contract!(a_certificate_never_adopts_an_unrelated_key_or_secret);
 fn a_certificate_never_adopts_an_unrelated_key_or_secret<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v) = (make(), TestClock::at(T0), vault());
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &name("taken"),
-        key_version(1),
-        clock.now(),
-    )));
+    append(&store, &v, KEY, &name("taken"), key_version(1), clock.now());
     let error = domain_err(block_on(store.commit_certificate(
         &v,
         &name("taken"),
@@ -380,13 +334,14 @@ fn a_certificate_never_adopts_an_unrelated_key_or_secret<S: Contract>(make: impl
         [None, Some(version(1)), None]
     );
 
-    ok(block_on(store.append(
+    append(
+        &store,
         &v,
         SECRET,
         &name("deleted-secret"),
         secret_version(1, "s"),
         clock.now(),
-    )));
+    );
     ok(block_on(store.delete(
         &v,
         SECRET,
@@ -415,13 +370,7 @@ fn a_failed_family_commit_leaves_all_three_members_unchanged<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("atomic"));
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&store, &v, &n, family(1), clock.now());
     store.faults().fail_next_commit();
     let failed = block_on(store.commit_certificate(&v, &n, family(2), None, clock.now()));
     assert_eq!(failed.unwrap_err().kind(), StoreErrorKind::CommitFailed);
@@ -435,23 +384,11 @@ contract!(concurrent_snapshots_never_see_a_partial_family);
 fn concurrent_snapshots_never_see_a_partial_family<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("observed"));
     let now = clock.now();
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        now,
-    )));
+    issue(&store, &v, &n, family(1), now);
     std::thread::scope(|scope| {
         let writer = scope.spawn(|| {
             for seed in 2..=40u8 {
-                ok(block_on(store.commit_certificate(
-                    &v,
-                    &n,
-                    family(seed),
-                    None,
-                    now,
-                )));
+                issue(&store, &v, &n, family(seed), now);
             }
         });
         // A backup is one snapshot of all three members, so restoring it elsewhere must yield
@@ -554,13 +491,7 @@ fn delete_recover_and_purge_move_the_whole_family_but_not_contacts_or_issuers<S:
 
     ok(block_on(store.delete(&v, CERT, &n, clock.now())));
     ok(block_on(store.purge(&v, CERT, &n, clock.now())));
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(6),
-        clock.now(),
-    )));
+    append(&store, &v, KEY, &n, key_version(6), clock.now());
     assert_eq!(ok(block_on(store.get_contacts(&v, clock.now()))), contacts);
     assert_eq!(
         ok(block_on(store.list_issuers(
@@ -584,13 +515,7 @@ fn completed(seed: u8, now: azcipher_store::UnixMillis) -> azcipher_store::Pendi
 contract!(merge_publishes_only_the_live_uncancelled_request);
 fn merge_publishes_only_the_live_uncancelled_request<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("csr"));
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&store, &v, &n, family(1), clock.now());
     ok(block_on(store.put_pending(
         &v,
         &n,
@@ -703,13 +628,7 @@ fn cancellation_and_deletion_prevent_publication<S: Contract>(make: impl Fn() ->
 contract!(a_new_request_over_a_deleted_certificate_is_rejected);
 fn a_new_request_over_a_deleted_certificate_is_rejected<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("tomb"));
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&store, &v, &n, family(1), clock.now());
     ok(block_on(store.delete(&v, CERT, &n, clock.now())));
     let error = domain_err(block_on(store.put_pending(
         &v,
@@ -777,13 +696,7 @@ fn contacts_and_issuers_follow_their_recorded_lifecycles<S: Contract>(make: impl
 contract!(managed_secret_payload_is_the_bundle_value);
 fn managed_secret_payload_is_the_bundle_value<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("payload"));
-    ok(block_on(store.commit_certificate(
-        &v,
-        &n,
-        family(4),
-        None,
-        clock.now(),
-    )));
+    issue(&store, &v, &n, family(4), clock.now());
     let certificate = ok(block_on(store.get(&v, CERT, &n, None, clock.now())));
     assert!(matches!(
         certificate.record.payload,

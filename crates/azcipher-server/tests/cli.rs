@@ -1,6 +1,6 @@
 //! Drives the built `azcipher` binary: `doctor`, `conformance export`, `env`, `reset`, serve
-//! refusals, `serve` readiness, health and data-plane answers over HTTP and HTTPS, and SQLite
-//! persistence across two `serve` processes.
+//! refusals, `serve` readiness, health and data-plane answers over HTTP and HTTPS, the masked
+//! `/ui` vault browser, and SQLite persistence across two `serve` processes.
 
 #![allow(
     clippy::unwrap_used,
@@ -586,4 +586,122 @@ fn serve_with_location_persists_vault_state_across_processes_without_reseeding()
     ]));
     assert!(doctor.contains("storage: SQLite at "), "{doctor}");
     assert!(!doctor.contains("not created yet"), "{doctor}");
+}
+
+/// Fails if any object in `value` carries a secret value or a private JWK member.
+fn assert_no_secret_fields(value: &Value) {
+    match value {
+        Value::Object(fields) => {
+            for (field, inner) in fields {
+                assert!(
+                    !["value", "d", "p", "q", "dp", "dq", "qi", "k"].contains(&field.as_str()),
+                    "{field} in {value}"
+                );
+                assert_no_secret_fields(inner);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(assert_no_secret_fields),
+        _ => {}
+    }
+}
+
+#[test]
+fn ui_lists_masked_vault_inventory_without_secret_values_or_private_material() {
+    let seed = scratch("ui").join("azcipher.toml");
+    std::fs::write(
+        &seed,
+        "[vault]\nname = \"default\"\n\n[[secrets]]\nname = \"ui-secret\"\n\
+         value = \"ui-only-secret-value-7f3a\"\n\n\
+         [[keys]]\nname = \"ui-key\"\nkty = \"EC\"\ncurve = \"P-256\"\n\n\
+         [[certificates]]\nname = \"ui-cert\"\nsubject = \"CN=ui.local\"\n",
+    )
+    .unwrap();
+    let server = Server::start(&["--insecure-http", "--seed", seed.to_str().unwrap()]);
+    for (method, body) in [
+        ("PUT", Some(r#"{"value":"ui-doomed-value-4c1e"}"#)),
+        ("DELETE", None),
+    ] {
+        let response = vault(&server, method, "/secrets/ui-doomed", body);
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    }
+    // The certificate's managed secret holds its private key (PKCS#12).
+    let bundle = json_body(&vault(&server, "GET", "/secrets/ui-cert", None));
+    let bundle = bundle["value"].as_str().unwrap().to_owned();
+    assert!(bundle.len() > 64, "{bundle}");
+    let certificate = json_body(&vault(&server, "GET", "/certificates/ui-cert", None));
+
+    let admin: SocketAddr = server
+        .admin_url
+        .trim_start_matches("http://")
+        .parse()
+        .unwrap();
+    let get = |path: &str| {
+        request(
+            admin,
+            None,
+            &format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n\r\n"),
+        )
+    };
+    let page = get("/ui");
+    let (head, html) = page.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(head.contains("content-type: text/html"), "{head}");
+    assert!(head.contains("cache-control: no-store"), "{head}");
+    assert!(
+        head.contains("content-security-policy: default-src 'none'; style-src 'unsafe-inline';"),
+        "{head}"
+    );
+    assert!(!head.contains("script-src"), "{head}");
+    for shown in [
+        "ui-secret",
+        "ui-key",
+        "ui-cert",
+        "ui-doomed",
+        "CN=ui.local",
+        "P-256",
+    ] {
+        assert!(html.contains(shown), "{shown} missing from {html}");
+    }
+    assert!(!html.contains("<script"), "{html}");
+
+    let data = get("/ui/data.json");
+    let (head, json) = data.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(head.contains("cache-control: no-store"), "{head}");
+    let data: Value = serde_json::from_str(json).unwrap();
+    assert_no_secret_fields(&data);
+    let vault = &data["inventory"]["vaults"][0];
+    assert_eq!(vault["name"], "default");
+    let find = |kind: &str, name: &str| {
+        vault[kind]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["name"] == name)
+            .unwrap_or_else(|| panic!("{kind}/{name} missing from {vault}"))
+            .clone()
+    };
+    assert_eq!(find("secrets", "ui-secret")["enabled"], true);
+    assert_eq!(find("secrets", "ui-doomed")["deleted"], true);
+    assert_eq!(vault["secrets"]["deleted"], 1);
+    let key = find("keys", "ui-key");
+    assert_eq!((&key["kty"], &key["crv"]), (&"EC".into(), &"P-256".into()));
+    let cert = find("certificates", "ui-cert");
+    assert_eq!(cert["subject"], "CN=ui.local");
+    assert_eq!(cert["x5t"], certificate["x5t"]);
+    assert!(find("secrets", "ui-cert")["managed"] == true);
+
+    let (success, log) = server.stop();
+    assert!(success, "{log}");
+    for response in [&page, &data.to_string()] {
+        for secret in [
+            "ui-only-secret-value-7f3a",
+            "ui-doomed-value-4c1e",
+            &bundle[..64],
+            "PRIVATE KEY",
+            "c2ln",
+        ] {
+            assert!(!response.contains(secret), "{secret} leaked into /ui");
+        }
+    }
 }

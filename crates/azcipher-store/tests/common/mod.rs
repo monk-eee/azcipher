@@ -6,13 +6,14 @@
 )]
 
 use azcipher_store::{
-    CertificateMaterial, IssuedFamily, MemoryVaultStore, NewVersion, Payload, PendingOperation,
-    RetentionDays, StoreResult, UnixMillis,
+    CertificateMaterial, IssuedFamily, MemoryVaultStore, NewVersion, ObjectView, Payload,
+    PendingOperation, RetentionDays, StoreResult, UnixMillis,
 };
 use azcipher_store::{Faults, SqliteVaultStore, VaultStore};
 use azcipher_wire::{
     Attributes, Base64Url, CertificateOperationStatus, CertificatePolicy, IssuerParameters,
-    JsonWebKey, KeyCurve, KeyType, KeyVaultError, ObjectName, ObjectVersion, Secret, VaultName,
+    JsonWebKey, KeyCurve, KeyType, KeyVaultError, ObjectKind, ObjectName, ObjectVersion, Secret,
+    VaultName,
 };
 use azuniverse_store::{DiskLayout, Location, StoreOptions, anyspawn::Spawner};
 use std::future::Future;
@@ -23,6 +24,10 @@ use tick::{ClockControl, SimpleClock};
 
 pub const DAY_MS: i64 = 86_400_000;
 pub const T0: i64 = 1_767_225_600_123;
+
+pub const SECRET: ObjectKind = ObjectKind::Secret;
+pub const KEY: ObjectKind = ObjectKind::Key;
+pub const CERT: ObjectKind = ObjectKind::Certificate;
 
 static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
@@ -45,6 +50,31 @@ pub fn domain_err<T: std::fmt::Debug>(result: StoreResult<T>) -> KeyVaultError {
     result
         .expect("store failure")
         .expect_err("expected a domain error")
+}
+
+/// Appends one version that must commit.
+pub fn append<S: VaultStore + ?Sized>(
+    store: &S,
+    vault: &VaultName,
+    kind: ObjectKind,
+    name: &ObjectName,
+    new: NewVersion,
+    now: UnixMillis,
+) -> ObjectView {
+    ok(block_on(store.append(vault, kind, name, new, now)))
+}
+
+/// Commits a certificate family without a pending operation; it must succeed.
+pub fn issue<S: VaultStore + ?Sized>(
+    store: &S,
+    vault: &VaultName,
+    name: &ObjectName,
+    family: IssuedFamily,
+    now: UnixMillis,
+) -> ObjectView {
+    ok(block_on(
+        store.commit_certificate(vault, name, family, None, now),
+    ))
 }
 
 /// A frozen, controlled `tick` clock that samples command timestamps.

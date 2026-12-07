@@ -198,6 +198,11 @@ impl<S: VaultStore> VaultService<S> {
         &self.default_vault
     }
 
+    /// Every vault this service answers for, the default included.
+    pub fn vaults(&self) -> impl Iterator<Item = &VaultName> {
+        self.vaults.iter()
+    }
+
     /// Adds `[[rbac]]` roles for an object id; assignments only ever grow. Returns whether any
     /// role was new.
     pub fn assign_roles(

@@ -12,15 +12,10 @@ mod common;
 use aws_lc_rs::digest::{SHA256, digest};
 use azcipher_store::{MAX_BACKUP_BYTES, PageRequest, Payload, Policy};
 use azcipher_wire::{
-    BackupBlob, Base64Url, ErrorCode, KeyRotationPolicy, KeyVaultError, ObjectKind, Secret,
-    VaultHost,
+    BackupBlob, Base64Url, ErrorCode, KeyRotationPolicy, KeyVaultError, Secret, VaultHost,
 };
 use common::*;
 use serde_json::{Value, json};
-
-const SECRET: ObjectKind = ObjectKind::Secret;
-const KEY: ObjectKind = ObjectKind::Key;
-const CERT: ObjectKind = ObjectKind::Certificate;
 
 /// An independent framing of the ADR-0007 layout.
 fn frame(format: u8, domain: u8, json: &[u8]) -> Vec<u8> {
@@ -59,20 +54,22 @@ fn assert_malformed(error: KeyVaultError) {
 /// A two-version secret backed up from one store, for restoring elsewhere.
 fn secret_backup<S: Contract>(make: impl Fn() -> S) -> (BackupBlob, TestClock) {
     let (source, clock, v, n) = (make(), TestClock::at(T0), vault(), name("backed"));
-    ok(block_on(source.append(
+    append(
+        &source,
         &v,
         SECRET,
         &n,
         secret_version(9, "older"),
         clock.now(),
-    )));
-    ok(block_on(source.append(
+    );
+    append(
+        &source,
         &v,
         SECRET,
         &n,
         secret_version(1, "newer"),
         clock.now(),
-    )));
+    );
     (
         ok(block_on(source.backup(&v, SECRET, &n, clock.now()))),
         clock,
@@ -141,20 +138,8 @@ fn backup_delete_purge_restore_returns_the_same_key_history_and_policy<S: Contra
     make: impl Fn() -> S + Sync,
 ) {
     let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("rsa"));
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(1),
-        clock.now(),
-    )));
-    ok(block_on(store.append(
-        &v,
-        KEY,
-        &n,
-        key_version(2),
-        clock.now(),
-    )));
+    append(&store, &v, KEY, &n, key_version(1), clock.now());
+    append(&store, &v, KEY, &n, key_version(2), clock.now());
     let policy = Policy::KeyRotation(KeyRotationPolicy {
         id: None,
         lifetime_actions: vec![],
@@ -212,20 +197,8 @@ fn certificate_round_trip_restores_the_whole_family_and_operation<S: Contract>(
     make: impl Fn() -> S + Sync,
 ) {
     let (source, clock, v, n) = (make(), TestClock::at(T0), vault(), name("cert"));
-    ok(block_on(source.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
-    ok(block_on(source.commit_certificate(
-        &v,
-        &n,
-        family(2),
-        None,
-        clock.now(),
-    )));
+    issue(&source, &v, &n, family(1), clock.now());
+    issue(&source, &v, &n, family(2), clock.now());
     ok(block_on(source.put_pending(
         &v,
         &n,
@@ -331,20 +304,8 @@ contract!(a_blob_restored_into_the_wrong_domain_is_malformed);
 fn a_blob_restored_into_the_wrong_domain_is_malformed<S: Contract>(make: impl Fn() -> S + Sync) {
     let (secret, clock) = secret_backup(&make);
     let (source, v) = (make(), vault());
-    ok(block_on(source.append(
-        &v,
-        KEY,
-        &name("k"),
-        key_version(1),
-        clock.now(),
-    )));
-    ok(block_on(source.commit_certificate(
-        &v,
-        &name("c"),
-        family(1),
-        None,
-        clock.now(),
-    )));
+    append(&source, &v, KEY, &name("k"), key_version(1), clock.now());
+    issue(&source, &v, &name("c"), family(1), clock.now());
     let key = ok(block_on(source.backup(&v, KEY, &name("k"), clock.now())));
     let cert = ok(block_on(source.backup(&v, CERT, &name("c"), clock.now())));
 
@@ -379,13 +340,7 @@ fn correctly_checksummed_but_invalid_structures_are_malformed<S: Contract>(
     let (secret, clock) = secret_backup(&make);
     let secret_json = payload(&raw(&secret));
     let source = make();
-    ok(block_on(source.commit_certificate(
-        &vault(),
-        &name("c"),
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&source, &vault(), &name("c"), family(1), clock.now());
     let cert_json = payload(&raw(&ok(block_on(source.backup(
         &vault(),
         CERT,
@@ -475,13 +430,14 @@ fn restore_into_an_active_or_deleted_name_conflicts_without_change<S: Contract>(
 ) {
     let (backup, clock) = secret_backup(&make);
     let (target, v, n) = (make(), vault(), name("backed"));
-    ok(block_on(target.append(
+    append(
+        &target,
         &v,
         SECRET,
         &n,
         secret_version(5, "resident"),
         clock.now(),
-    )));
+    );
     let active = domain_err(block_on(target.restore(&v, SECRET, &backup, clock.now())));
     assert_eq!((active.code(), active.inner()), (ErrorCode::Conflict, None));
     assert!(
@@ -518,24 +474,12 @@ fn restore_into_an_active_or_deleted_name_conflicts_without_change<S: Contract>(
 contract!(certificate_restore_checks_every_family_name);
 fn certificate_restore_checks_every_family_name<S: Contract>(make: impl Fn() -> S + Sync) {
     let (source, clock, v, n) = (make(), TestClock::at(T0), vault(), name("fam"));
-    ok(block_on(source.commit_certificate(
-        &v,
-        &n,
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&source, &v, &n, family(1), clock.now());
     let backup = ok(block_on(source.backup(&v, CERT, &n, clock.now())));
 
     // A standalone key holding one member name blocks the whole restore.
     let target = make();
-    ok(block_on(target.append(
-        &v,
-        KEY,
-        &n,
-        key_version(4),
-        clock.now(),
-    )));
+    append(&target, &v, KEY, &n, key_version(4), clock.now());
     let error = domain_err(block_on(target.restore(&v, CERT, &backup, clock.now())));
     assert!(
         error
@@ -563,13 +507,7 @@ fn certificate_restore_checks_every_family_name<S: Contract>(make: impl Fn() -> 
     // A secret restore under a deleted family's name conflicts as well.
     let (secret, _) = secret_backup(&make);
     let shared = make();
-    ok(block_on(shared.commit_certificate(
-        &v,
-        &name("backed"),
-        family(1),
-        None,
-        clock.now(),
-    )));
+    issue(&shared, &v, &name("backed"), family(1), clock.now());
     ok(block_on(shared.delete(
         &v,
         CERT,
