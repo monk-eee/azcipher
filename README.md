@@ -1,6 +1,7 @@
 # Azcipher
 
 [![Repository checks](https://github.com/monk-eee/azcipher/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/monk-eee/azcipher/actions/workflows/ci.yml)
+[![SDK matrix](https://github.com/monk-eee/azcipher/actions/workflows/sdk-matrix.yml/badge.svg?branch=main&event=push)](https://github.com/monk-eee/azcipher/actions/workflows/sdk-matrix.yml)
 
 <p align="center">
   <img src="assets/azcipher_logo.jpg" alt="Azcipher electric eel mascot holding a cube with a keyhole" width="360">
@@ -77,6 +78,8 @@ python -m unittest discover -s scripts -p "test_*.py"
 ```
 
 The [repository CI workflow](.github/workflows/ci.yml) runs the audits and calls the [Rust workflow](.github/workflows/rust.yml) on PRs and pushes to `main`. Formatting, Clippy (`-D warnings`), and workspace tests run on Linux, macOS, and Windows; cargo-deny checks dependencies on Linux. [Dependabot](.github/dependabot.yml) checks Cargo weekly and groups minor and patch updates.
+
+The hosted [SDK matrix](.github/workflows/sdk-matrix.yml) runs the five official language suites against the built binary when the Rust workspace, SDK tests, or matrix workflow change. To run a suite locally, see the [SDK runner guide](tests/sdk/README.md).
 
 ## Project docs
 
