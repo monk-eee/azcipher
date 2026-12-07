@@ -26,15 +26,12 @@ AZCIPHER_IDENTITY_HEADER="$IDENTITY_HEADER" azcipher serve --in-memory --tls-gen
 ```
 
 `--tls-generate` exports the public CA as `$RUNNER_TEMP/vault/azcipher-ca.pem`.
-Its `azuniverse-tls` 0.1.0 server leaf has no Authority Key Identifier.
-Python 3.13+ `ssl.create_default_context()` and urllib3 2.3+ enable
-`VERIFY_X509_STRICT`, so the Python SDK rejects that leaf. For the Python row,
-serve an RFC 5280-complete identity with `--tls-cert CHAIN.pem --tls-key KEY.pem`
-instead. The CA must have `basicConstraints=CA:TRUE` and `keyUsage=keyCertSign`.
-The leaf needs `subjectKeyIdentifier`, `authorityKeyIdentifier`,
-`extendedKeyUsage=serverAuth` and `subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1,DNS:*.vault.localhost`.
-Use that CA as `CA`. The driver's own probe clears only `VERIFY_X509_STRICT`.
-Chain, expiry and host-name checks still apply.
+The `azuniverse-tls` 0.2.0 server leaf carries RFC 5280 Subject and Authority
+Key Identifiers, `extendedKeyUsage=serverAuth` and
+`subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1,DNS:*.vault.localhost`, so
+Python 3.13+ `ssl.create_default_context()` and urllib3 2.3+ accept it with
+`VERIFY_X509_STRICT` enabled. Use that CA as `CA`. The driver's own probe keeps
+every default verification flag.
 
 ## Set up the runner
 
@@ -119,12 +116,11 @@ fixture material. Destroy the runner and its temporary trust stores afterward.
 
 [`run_matrix.py`](run_matrix.py) wraps the steps above for one SDK. It needs
 Python 3.10+, `openssl` and the SDK toolchain on `PATH`. For each row it
-starts a fresh `azcipher serve --in-memory --auth jwks --managed-identity` on
-ephemeral loopback ports with a random `AZCIPHER_IDENTITY_HEADER`. It issues a
-disposable openssl CA and an RFC 5280 leaf (SKI, AKI, `serverAuth`, the SANs
-above), so the Python row passes without `--tls-generate`. It configures the
+starts a fresh `azcipher serve --in-memory --tls-generate --auth jwks
+--managed-identity` on ephemeral loopback ports with a random
+`AZCIPHER_IDENTITY_HEADER` and trusts the CA it exports. It configures the
 client trust from the tables above and runs the [driver](python/run_matrix.py).
-The `tls` row trusts a second, unrelated CA. Then it stops the vault, kills
+The `tls` row trusts a second, unrelated openssl CA. Then it stops the vault, kills
 leftover child processes, and deletes the temporary directory. Child output that
 contains the identity header, a JWT or a PEM private key is redacted and fails
 the row.
@@ -135,8 +131,7 @@ python run_matrix.py --azcipher ../../target/debug/azcipher --sdk js --gates v0.
 ```
 
 `--gates` (default: all three) and `--controls` (default: `challenge,tls`)
-select rows, and an empty value selects none. `--tls generate` serves
-`--tls-generate` identities instead. `--venv DIR` keeps the Python SDK venv
+select rows, and an empty value selects none. `--venv DIR` keeps the Python SDK venv
 between `--prepare-only` and a test run. `--expect-failure` tracks a known gap:
 it succeeds only when every selected row fails, so a fixed gap shows up as a
 failure.
@@ -145,8 +140,9 @@ failure.
 `ubuntu-latest` for pull requests and `main` pushes that touch the crates,
 the lockfiles or this directory, and on manual dispatch. One job builds the
 debug binary. Then one job per SDK restores packages and runs `v0.1.0`,
-`v0.2.0`, `v0.3.0`, `challenge` and `tls` as blocking rows. Each SDK except
-Python also runs `tls` against a `--tls-generate` vault. The toolchains are .NET 8, CPython 3.13 (3.12 drives the
+`v0.2.0`, `v0.3.0`, `challenge` and `tls` as blocking rows against
+`--tls-generate` vaults. The toolchains are .NET 8, CPython 3.13 with
+`VERIFY_X509_STRICT` enabled (3.12 drives the
 other rows), Node 22, Temurin 17 with the runner's Maven, and the Go version
 from `go.mod`. JavaScript `v0.3.0` runs as a separate, labeled
 `--expect-failure` step for the gap below. It does not change the suite's
@@ -155,7 +151,10 @@ assertions.
 ## Observed results
 
 Run on 2026-12-05 against a debug build of this branch, on Windows 11 x64 with
-one fresh `--in-memory` vault per language. Each row used the driver above:
+one fresh `--in-memory` vault per language. The Python row was re-run on
+2026-12-07 after adopting `azuniverse-*` `=0.2.0`, against `--tls-generate`
+vaults with `VERIFY_X509_STRICT` enabled. [`sdk-matrix.yml`](../../.github/workflows/sdk-matrix.yml)
+runs every row against `--tls-generate` on Linux. Each row used the driver above:
 the `401` probe, the App Service token `GET`, and then the SDK suite. Every
 positive row recorded at least one verified token request. Both negative
 controls recorded none. Gates are cumulative.
@@ -163,15 +162,10 @@ controls recorded none. Gates are cumulative.
 | SDK (vault API) | Toolchain | Resolved packages | `v0.1.0` | `v0.2.0` | `v0.3.0` | challenge | tls |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | .NET (`7.4`) | .NET 8 (SDK 10.0.404) | Azure.Identity 1.21.0; KeyVault Secrets/Keys/Certificates 4.7.0 | pass | pass | pass | pass | pass |
-| Python (`7.5`) | CPython 3.14 venv | azure-identity 1.27.1; azure-keyvault-secrets/keys/certificates 4.12.0; azure-core 1.41.0 | pass\* | pass\* | pass\* | pass\* | pass |
+| Python (`7.5`) | CPython 3.13.13 and 3.14.10 venvs (OpenSSL 3.5) | azure-identity 1.27.1; azure-keyvault-secrets/keys/certificates 4.12.0; azure-core 1.41.0; urllib3 2.8.0 | pass | pass | pass | pass | pass |
 | JavaScript (`7.4`) | Node 26.13.0 | @azure/identity 4.14.1; keyvault-secrets 4.12.0; keyvault-keys 4.11.0; keyvault-certificates 4.11.0 | pass | pass | **fail** | pass | pass |
 | Java (`7.4`) | Microsoft JDK 21.0.13, Maven 3.9.16 | azure-identity 1.19.0; keyvault-secrets 4.13.1; keyvault-keys 4.13.0; keyvault-certificates 4.11.1 | pass | pass | pass | pass | pass |
 | Go (`7.5`) | Go 1.26.11 | azidentity 1.15.0; azsecrets 1.5.1; azkeys 1.6.0; azcertificates 1.5.0; azcore 1.24.0 | pass | pass | pass | pass | pass |
-
-\* With an openssl-issued `--tls-cert` identity. With `--tls-generate`, the
-Python `positive` and `challenge` rows fail TLS verification ("Missing
-Authority Key Identifier"; see [Start the vault](#start-the-vault)). This needs
-an `azuniverse-tls` fix.
 
 **JavaScript `v0.3.0` gap:** `CertificateClient.getCertificateOperation`
 first sends `GET /certificates/{name}/` while the only version is still

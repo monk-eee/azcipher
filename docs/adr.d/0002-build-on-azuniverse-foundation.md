@@ -29,5 +29,5 @@ Consequence: Azcipher `v0.1.0` implementation is gated on Azuniverse `v0.2.0` de
 
 ## Verification criteria
 
-- The [workspace](../../Cargo.toml) pins the platform clock, faults, seed, store, identity, TLS and runtime to `=0.1.0`. Check the five crates and downward dependency edges with `cargo metadata --locked --no-deps --format-version 1`. The [binary tests](../../crates/azcipher-server/tests/cli.rs) drive both generated TLS and SQLite restart.
+- The [workspace](../../Cargo.toml) pins the platform clock, discovery, faults, seed, store, identity, TLS and runtime to `=0.2.0`. Check the five crates and downward dependency edges with `cargo metadata --locked --no-deps --format-version 1`. The [binary tests](../../crates/azcipher-server/tests/cli.rs) drive both generated TLS and SQLite restart.
 - `azcipher-server` starts with `--in-memory --tls-generate` on ports `10020`/`10021`, exposes `/healthz` and `/readyz` through Azuniverse, and passes the reusable Rust CI gate ([.github/workflows/rust.yml](../../.github/workflows/rust.yml)).

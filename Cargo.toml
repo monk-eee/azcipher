@@ -28,14 +28,14 @@ azcipher-crypto = { path = "crates/azcipher-crypto" }
 azcipher-store = { path = "crates/azcipher-store" }
 azcipher-wire = { path = "crates/azcipher-wire" }
 # Exact published platform pins (ADR-0002, ADR-0009, ADR-0010); never git dependencies.
-azuniverse-clock = { version = "=0.1.0", default-features = false }
-azuniverse-discovery = { version = "=0.1.0", default-features = false }
-azuniverse-faults = { version = "=0.1.0", default-features = false }
-azuniverse-identity = { version = "=0.1.0", default-features = false }
-azuniverse-runtime = { version = "=0.1.0", default-features = false }
-azuniverse-seed = { version = "=0.1.0", default-features = false }
-azuniverse-store = "=0.1.0"
-azuniverse-tls = { version = "=0.1.0", default-features = false }
+azuniverse-clock = { version = "=0.2.0", default-features = false }
+azuniverse-discovery = { version = "=0.2.0", default-features = false }
+azuniverse-faults = { version = "=0.2.0", default-features = false }
+azuniverse-identity = { version = "=0.2.0", default-features = false }
+azuniverse-runtime = { version = "=0.2.0", default-features = false }
+azuniverse-seed = { version = "=0.2.0", default-features = false }
+azuniverse-store = "=0.2.0"
+azuniverse-tls = { version = "=0.2.0", default-features = false }
 base64 = "0.23"
 clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # The safe `Sensitive` wrapper only; the classification proc-macro emits `unsafe` (ADR-0006).

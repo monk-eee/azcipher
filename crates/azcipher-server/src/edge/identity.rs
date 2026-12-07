@@ -78,7 +78,9 @@ impl JwksAuth {
                 Some(CallerIdentity::with_roles(principal.oid.as_deref(), roles))
             }
             Err(rejected) => {
-                telemetry::record(TokenRejected { reason: rejected.0 });
+                telemetry::record(TokenRejected {
+                    reason: rejected.reason(),
+                });
                 None
             }
         }

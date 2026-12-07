@@ -103,6 +103,8 @@ jobs:
           esac
       - name: Restore and build the ${{ matrix.sdk }} suite
         run: python tests/sdk/run_matrix.py --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher" --sdk "$SDK" --venv "$RUNNER_TEMP/sdk-venv" --prepare-only
+      # Every row serves azuniverse-tls `--tls-generate` identities (RFC 5280 SKI/AKI), so
+      # Python 3.13 runs with VERIFY_X509_STRICT enabled.
       - name: Run ${{ matrix.sdk }} rows (blocking)
         run: |
           gates=v0.1.0,v0.2.0,v0.3.0
@@ -113,7 +115,3 @@ jobs:
       - name: Track JS v0.3.0 pending-certificate gap (expected to fail)
         if: matrix.sdk == 'js'
         run: python tests/sdk/run_matrix.py --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher" --sdk js --gates v0.3.0 --controls= --expect-failure
-      # azuniverse-tls `--tls-generate` identities, on SDKs that accept their leaf (no AKI).
-      - name: Run v0.1.0 and tls control with --tls-generate
-        if: matrix.sdk != 'python'
-        run: python tests/sdk/run_matrix.py --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher" --sdk "$SDK" --venv "$RUNNER_TEMP/sdk-venv" --gates v0.1.0 --controls tls --tls generate
