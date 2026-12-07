@@ -646,3 +646,52 @@ fn type_confused_truncated_and_deeply_nested_bodies_are_rejected() {
         );
     }
 }
+
+/// The private token serde_json uses to smuggle a `RawValue` through a `Map`.
+const RAW_VALUE_TOKEN: &str = "$serde_json::private::RawValue";
+
+/// RUSTSEC-2026-0650: each layer hides the next inside an escaped JSON string under the
+/// `RawValue` token, so vulnerable releases re-parse it with a fresh 128-level budget per
+/// layer and overflow the stack. Patched releases must answer within bounded depth.
+fn raw_value_layers(layers: usize) -> String {
+    let mut nested = "1".to_owned();
+    for _ in 0..layers {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        nested = format!(r#"{{"{RAW_VALUE_TOKEN}":"{text}"}}"#);
+    }
+    nested
+}
+
+#[test]
+fn raw_value_token_nesting_cannot_bypass_the_recursion_limit() {
+    let direct = format!(
+        "{}null{}",
+        format!(r#"{{"{RAW_VALUE_TOKEN}":["#).repeat(256),
+        "]}".repeat(256)
+    );
+    for body in [raw_value_layers(400), direct] {
+        assert!(serde_json::from_slice::<serde_json::Value>(body.as_bytes()).is_err());
+        for wrapped in [
+            format!(r#"{{"value":"v","tags":{body}}}"#),
+            format!(r#"{{"kty":"RSA","tags":{body}}}"#),
+            format!(r#"{{"policy":{body}}}"#),
+            format!(r#"{{"key":{body}}}"#),
+        ] {
+            parse_every_body(wrapped.as_bytes());
+        }
+    }
+}
+
+/// RUSTSEC-2026-0649: a `RawValue` taken from an untrusted `Map` must hold exactly one valid
+/// JSON value, never a fragment that injects sibling fields when re-embedded.
+#[test]
+fn raw_value_from_untrusted_map_rejects_injected_fragments() {
+    use serde::Deserialize;
+    use serde_json::value::RawValue;
+
+    let input = format!(r#"{{"{RAW_VALUE_TOKEN}":"1,\"role\":\"admin\""}}"#);
+    let map: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&input).unwrap();
+    assert!(<&RawValue>::deserialize(&map).is_err());
+}

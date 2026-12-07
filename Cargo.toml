@@ -53,7 +53,7 @@ rallocator = "0.5"
 rcgen = { version = "=0.14.10", default-features = false }
 routerama = { version = "0.3.2", default-features = false }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 # Dev-only: a controlled clock samples command timestamps in tests (ADR-0007).
 tick = { version = "0.10", default-features = false }
 # The passive socket/timer reactor behind `arty_tokio`, in `azcipher-server` only (ADR-0006).

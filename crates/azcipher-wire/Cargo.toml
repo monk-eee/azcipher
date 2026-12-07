@@ -15,5 +15,10 @@ ohno.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+# Tests only: compiles the RawValue paths behind RUSTSEC-2026-0649/0650 so the adversarial
+# suite can prove the patched serde_json bounds them. Production builds leave it off.
+serde_json = { workspace = true, features = ["raw_value"] }
+
 [lints]
 workspace = true
