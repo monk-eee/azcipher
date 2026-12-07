@@ -321,7 +321,7 @@ impl<S: VaultStore> VaultService<S> {
                 request::failure(&challenge).with_header("www-authenticate", BEARER_CHALLENGE)
             );
         };
-        let host = VaultHost::parse(&request.host)?;
+        let host = VaultHost::resolve(&request.host, &self.advertised)?;
         let vault = self.vault_for(&host, &request.host)?;
         let target = Target::parse(&request.path_and_query);
         let Some((domain, route)) = parse(&request.method, &target.segments) else {

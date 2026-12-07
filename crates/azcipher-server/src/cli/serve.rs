@@ -12,6 +12,7 @@ use crate::{
     VaultSku,
 };
 use azcipher_store::{MemoryVaultStore, RetentionDays};
+use azcipher_wire::AdvertisedHost;
 use azuniverse_runtime::{LogSettings, RuntimeConfig, RuntimeDefaults, shutdown_on_signal};
 use azuniverse_tls::{Settings, TlsOptions};
 use clap::{Args, ValueEnum};
@@ -57,6 +58,12 @@ pub struct ServeArgs {
     /// Additional vault addressed as `<name>.vault.localhost`; repeatable.
     #[arg(long = "vault", value_name = "NAME")]
     pub vaults: Vec<String>,
+    /// Hosts-file mode: also answer on this DNS name (for example
+    /// `myvault.vault.azure.net`, mapped to loopback in the hosts file) and add it to the
+    /// `--tls-generate` certificate. A first label naming a `--vault` addresses that vault;
+    /// any other addresses the default vault. Repeatable.
+    #[arg(long = "advertise-host", value_name = "HOST[:PORT]", value_parser = AdvertisedHost::parse)]
+    pub advertise_hosts: Vec<AdvertisedHost>,
     /// Issue the HTTPS identity from the local CA under the location.
     #[arg(long)]
     pub tls_generate: bool,
@@ -227,6 +234,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
             AuthzArg::Roles => AuthzMode::Roles,
         },
         vaults: args.vaults.clone(),
+        advertise_hosts: args.advertise_hosts.clone(),
         faults: FaultConfig {
             enabled: config.fault_injection,
             seed: config.fault_seed,
@@ -266,18 +274,26 @@ fn install_logging(settings: &LogSettings) -> Result<(), AppError> {
 }
 
 /// Loads or issues the HTTPS identity and exports the public CA certificate (file I/O and
-/// key generation: run on the blocking pool).
+/// key generation: run on the blocking pool). A generated leaf also names every named vault
+/// and `--advertise-host`; supplied certificates are used as given.
 fn prepare_tls(
     settings: &Settings,
     location: &Path,
-    vaults: &[String],
+    service: &ServiceConfig,
 ) -> Result<ServerConfig, AppError> {
     std::fs::create_dir_all(location).into_app_err("could not create the data directory")?;
     let mut sans = vec!["*.vault.localhost".to_owned()];
     sans.extend(
-        vaults
+        service
+            .vaults
             .iter()
             .map(|vault| format!("{vault}.vault.localhost")),
+    );
+    sans.extend(
+        service
+            .advertise_hosts
+            .iter()
+            .map(|host| host.host().to_owned()),
     );
     let sans: Vec<&str> = sans.iter().map(String::as_str).collect();
     let prepared = settings
@@ -298,6 +314,13 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
     let mut vaults = vec![Value::from(plan.service.default_vault.clone())];
     vaults.extend(plan.service.vaults.iter().cloned().map(Value::from));
     fields.insert("vaults".into(), vaults.into());
+    let advertised: Vec<Value> = plan
+        .service
+        .advertise_hosts
+        .iter()
+        .map(|host| host.authority().into())
+        .collect();
+    fields.insert("advertise_hosts".into(), advertised.into());
     fields.insert(
         "sku".into(),
         format!("{:?}", plan.service.sku).to_lowercase().into(),
@@ -438,13 +461,13 @@ async fn serve(
     }
     let tls = match plan.tls.as_ref() {
         Some(settings) => {
-            let (settings, location, vaults) = (
+            let (settings, location, service) = (
                 clone_settings(settings),
                 plan.location.clone(),
-                plan.service.vaults.clone(),
+                plan.service.clone(),
             );
             Some(
-                runtime::spawn_blocking(move || prepare_tls(&settings, &location, &vaults))?
+                runtime::spawn_blocking(move || prepare_tls(&settings, &location, &service))?
                     .await
                     .into_app_err("TLS task failed")??,
             )

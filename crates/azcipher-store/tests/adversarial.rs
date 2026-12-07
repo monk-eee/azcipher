@@ -362,3 +362,43 @@ fn backup_key_material_lists_every_restorable_private_key() {
     assert_eq!(error.code(), ErrorCode::MalformedBackupBlob);
     assert!(backup_key_material(CERT, &blob(bytes.clone())).is_err());
 }
+
+/// The SKU gate in `azcipher-server` restore relies on this list naming the `kty` of every
+/// version a blob would write: an older `-HSM` key version, a certificate's managed key, and
+/// its pending CSR key.
+#[test]
+fn backup_key_material_reports_the_key_type_of_every_restorable_version() {
+    use azcipher_store::{NewVersion, Payload};
+    use azcipher_wire::KeyType;
+    let store = MemoryVaultStore::new(azcipher_store::RetentionDays::DEFAULT);
+    let (v, now) = (vault(), TestClock::at(T0).now());
+    let mut older = key_version(1);
+    if let Payload::Key(jwk) = &mut older.payload {
+        jwk.kty = KeyType::EcHsm;
+    }
+    let newer: NewVersion = key_version(2);
+    append(&store, &v, KEY, &name("k"), older, now);
+    append(&store, &v, KEY, &name("k"), newer, now);
+    let mut issued = family(3);
+    issued.key.kty = KeyType::RsaHsm;
+    issue(&store, &v, &name("c"), issued, now);
+    let mut operation = pending(4, "r", now);
+    if let Some(jwk) = operation.private_key.as_mut() {
+        jwk.kty = KeyType::EcHsm;
+    }
+    ok(block_on(store.put_pending(&v, &name("c"), operation, now)));
+    for (kind, object, hsm, total) in [(KEY, "k", 1, 2), (CERT, "c", 2, 2)] {
+        let backup = ok(block_on(store.backup(&v, kind, &name(object), now)));
+        let types: Vec<KeyType> = backup_key_material(kind, &backup)
+            .unwrap()
+            .iter()
+            .map(|jwk| jwk.kty)
+            .collect();
+        assert_eq!(types.len(), total, "{object}: {types:?}");
+        assert_eq!(
+            types.iter().filter(|kty| kty.is_hsm()).count(),
+            hsm,
+            "{object}: {types:?}"
+        );
+    }
+}

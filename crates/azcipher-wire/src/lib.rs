@@ -41,7 +41,7 @@ pub use crypto::{
 pub use error::{
     ErrorBody, ErrorCode, ErrorResponse, InnerError, InnerErrorCode, KeyVaultError, ObjectKind,
 };
-pub use host::VaultHost;
+pub use host::{AdvertisedHost, VaultHost};
 pub use issuers::{
     AdministratorDetails, Contact, Contacts, IssuerBundle, IssuerCredentials, IssuerItem,
     OrganizationDetails,

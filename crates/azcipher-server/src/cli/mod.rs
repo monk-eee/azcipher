@@ -19,6 +19,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+pub use doctor::DoctorArgs;
 pub use serve::ServeArgs;
 
 /// Default data-plane port (spec §9).
@@ -65,7 +66,7 @@ pub enum Command {
     /// Show the status of a running instance.
     Status(StatusArgs),
     /// Diagnose configuration, ports, TLS material and the data directory.
-    Doctor,
+    Doctor(DoctorArgs),
     /// Delete the vault store under the storage location.
     Reset {
         /// Confirm the deletion.
@@ -163,7 +164,7 @@ fn run(cli: Cli) -> Result<ExitCode, AppError> {
     match &cli.command {
         Command::Serve(args) => serve::run(&cli, args).map(|()| ExitCode::SUCCESS),
         Command::Status(args) => status(&cli, args),
-        Command::Doctor => doctor::run(&cli),
+        Command::Doctor(args) => doctor::run(&cli, args),
         Command::Reset { yes } => reset(&cli, *yes),
         Command::Conformance {
             command: ConformanceCommand::Export { format, manifests },
@@ -266,6 +267,8 @@ mod tests {
             "team-a",
             "--vault",
             "team-b",
+            "--advertise-host",
+            "MyVault.vault.azure.net:443",
             "--tls-generate",
             "--monitor",
         ]);
@@ -273,12 +276,23 @@ mod tests {
             panic!("expected serve");
         };
         assert_eq!(args.vaults, ["team-a", "team-b"]);
+        assert_eq!(
+            args.advertise_hosts[0].authority(),
+            "myvault.vault.azure.net:443"
+        );
         assert!(args.monitor && args.tls_generate);
         for bad in [
             &["azcipher", "serve", "--soft-delete-days", "6"][..],
             &["azcipher", "serve", "--soft-delete-days", "91"],
             &["azcipher", "serve", "--sku", "gold"],
             &["azcipher", "serve", "--auth", "token"],
+            &[
+                "azcipher",
+                "serve",
+                "--advertise-host",
+                "https://kv.example",
+            ],
+            &["azcipher", "doctor", "--advertise-host", "kv.example:0"],
             &["azcipher", "env", "--shell", "fish"],
         ] {
             assert!(Cli::try_parse_from(bad).is_err(), "{bad:?}");

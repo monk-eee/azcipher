@@ -248,7 +248,7 @@ Current Key Vault SDKs check that the challenge `resource` matches the vault hos
 | Java | `.disableChallengeResourceVerification()` on `SecretClientBuilder`, `KeyClientBuilder`, `CryptographyClientBuilder`, or `CertificateClientBuilder` |
 | Go | `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions` (including crypto), or `azcertificates.ClientOptions` |
 
-See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for pinned sources. The [five-SDK run](../../tests/sdk/README.md#observed-results) passed all secrets gates and challenge/TLS controls; Python used a supplied certificate with an Authority Key Identifier. JavaScript failed the certificate gate when reading a pending-only name. As an opt-in alternative to the challenge override, the planned hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` with a trusted local CA and `--advertise-host <name>.vault.azure.net`.
+See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for pinned sources. The [five-SDK run](../../tests/sdk/README.md#observed-results) passed all secrets gates and challenge/TLS controls; Python used a supplied certificate with an Authority Key Identifier. JavaScript failed the certificate gate when reading a pending-only name. As an opt-in alternative to the challenge override, hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` in the hosts file and starts Azcipher with `--advertise-host <name>.vault.azure.net[:port]`. Requests carrying that `Host` (with any port) reach the vault, returned identifiers echo it, `--tls-generate` adds it to the leaf certificate's SANs, `/status` lists it, and `azcipher doctor --advertise-host <name>` checks that it resolves to loopback. Supplied `--tls-cert`/`--tls-pfx` certificates must already name it.
 
 ### Token validation and optional RBAC
 
@@ -284,11 +284,12 @@ Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--in-memory`, `--l
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--sku standard\|premium` | `premium` | `standard` rejects `-HSM` key types |
+| `--sku standard\|premium` | `premium` | `standard` rejects `-HSM` key types, including in restored key and certificate backups |
 | `--soft-delete-days <7-90>` | `90` | Retention period before scheduled purge |
 | `--purge-protection` | off | Purge returns `403` until retention ends |
 | `--authz off\|roles` | `off` | Optional RBAC enforcement |
 | `--vault <name>` (repeatable) | `default` | Named vaults addressed by host |
+| `--advertise-host <host[:port]>` (repeatable) | off | Hosts-file mode: also answer on this DNS name. A first label naming a `--vault` addresses that vault, otherwise the default vault |
 | `--insecure-http` | off | Plain HTTP for curl/debugging (refused by most SDKs) |
 
 ## 11. Security requirements
