@@ -22,6 +22,8 @@ Trust the copied public CA for the test client on `https://127.0.0.1:10020`; kee
 
 Dispatch **Release** with `dry_run: true` (the default) to run Rust checks, build the six archives, exercise each native executable (`--version`, `doctor`, `conformance export`), and download `release-bundle` from the run. A preview never publishes a release or logs into GHCR.
 
+[Release dry-run #2](https://github.com/monk-eee/azcipher/actions/runs/47727758728) passed on all six native targets. The Rust checks passed the masked `/ui` inventory test, and the bundle job verified SPDX SBOM coverage and `SHA256SUMS`. Its **Render and check the Homebrew formula** step passed `ruby -c dist/azcipher.rb`. The image and publish jobs were skipped; no `v*` release tag or container image has been published.
+
 | Platform | Native targets | Archive |
 | --- | --- | --- |
 | Linux glibc (Bookworm build) | `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | `.tar.gz` |
