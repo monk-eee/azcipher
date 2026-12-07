@@ -91,6 +91,7 @@ The hosted [SDK matrix](.github/workflows/sdk-matrix.yml) runs the five official
 | [Convention adoption](docs/conventions.md) | What was adopted from [Azuifer](https://github.com/monk-eee/azuifer) and [Azuniverse](https://github.com/monk-eee/azuniverse), and what remains pending |
 | [Azure contracts](docs/compatibility/azure-contracts.md) | Sanitized recordings, nondeterministic signature checks, and wire discrepancy rules |
 | [Releases](docs/releases.md) | Build the container locally; preview six native archives, checksums and SBOM before tagging |
+| [Benchmarks](docs/benchmarks.md) | Measure startup, resident memory and Key Vault request latency against a local binary |
 | [Contributing](CONTRIBUTING.md) | Design workflow, DCO sign-off, validation commands, and pre-commit hooks |
 | [Changelog](CHANGELOG.md) | Unreleased notes and future release history |
 | [Code of conduct](CODE_OF_CONDUCT.md) | Community standards and private conduct reporting |
