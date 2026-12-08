@@ -1,4 +1,3 @@
-# No v* release tag exists yet. Installation requires the first published release.
 name: Set up Azcipher
 description: Install a pinned Azcipher binary after verifying its release checksum and provenance.
 inputs:

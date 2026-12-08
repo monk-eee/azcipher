@@ -7,7 +7,7 @@
   <img src="assets/azcipher_logo.jpg" alt="Azcipher electric eel mascot holding a cube with a keyhole" width="360">
 </p>
 
-**Run your Azure Key Vault SDK against a local vault.** Set and retrieve secrets, sign with keys, and issue test certificates without an Azure account. Build from source with Cargo or [run locally with Docker Compose](docs/releases.md#run-locally-with-compose).
+**Run your Azure Key Vault SDK against a local vault.** Set and retrieve secrets, sign with keys, and issue test certificates without an Azure account. Download a [v0.1.0 native binary](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) or pull `ghcr.io/monk-eee/azcipher:0.1.0`. You can also build from source with Cargo or [run locally with Docker Compose](docs/releases.md#run-locally-with-compose).
 
 **Never put real secrets or production keys into Azcipher.** It is a local test tool: payloads are stored unencrypted on disk and the cryptography is not hardened against side channels.
 
@@ -83,7 +83,7 @@ The vault accepts API versions `2025-07-01`, `7.4`, `7.5`, and `7.6` ([version p
 | Storage & Soft Delete | Working | [Disposable `--in-memory` or persistent SQLite WAL (`--location`)](crates/azcipher-server/tests/cli.rs), always-on soft delete, [scheduled purge on the shared clock](crates/azcipher-server/tests/cassette_replay/lifecycle.rs), and [AZCB v1 backup/restore](crates/azcipher-store/tests/backup.rs). |
 | CLI, Seeding, Faults, UI & Family Integration | Working | [CLI](crates/azcipher-server/tests/cli.rs): `serve`, `status`, `doctor`, `reset --yes`, `conformance export`, `env`; masked `/ui` browser, `azcipher.toml` seeding, `--fault-injection`, and [Storage client-side encryption with Azuifer](examples/storage-cse/README.md). |
 
-Opt-in [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-localhost-sdk-settings) (`--advertise-host <name>.vault.azure.net`) serves a vault on a loopback-mapped Azure name. No `v0.1.0` tag, native release binaries or OCI image have been published; see [release previews and upcoming distribution channels](docs/releases.md).
+Opt-in [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-localhost-sdk-settings) (`--advertise-host <name>.vault.azure.net`) serves a vault on a loopback-mapped Azure name. The [v0.1.0 release](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) has six native archives, and `ghcr.io/monk-eee/azcipher:0.1.0` supports Linux amd64 and arm64. See the [release guide](docs/releases.md) for verification, `cargo-binstall` and the pinned GitHub setup action.
 
 ## Compatibility evidence
 
@@ -102,10 +102,10 @@ A matched recording proves that scenario, not every behavior of the operation. S
 | [Architecture decision records](docs/adr.d/README.md) | Design choices, alternatives, and verification criteria |
 | [Convention adoption](docs/conventions.md) | What was adopted from [Azuifer](https://github.com/monk-eee/azuifer) and [Azuniverse](https://github.com/monk-eee/azuniverse), and what remains pending |
 | [Azure contracts](docs/compatibility/azure-contracts.md) | Sanitized recordings, nondeterministic signature checks, and wire discrepancy rules |
-| [Releases](docs/releases.md) | Build the container locally; preview six native archives, checksums and SBOM before tagging |
+| [Releases](docs/releases.md) | Download and verify native binaries and the container image |
 | [Benchmarks](docs/benchmarks.md) | Measure startup, resident memory and Key Vault request latency against a local binary |
 | [Contributing](CONTRIBUTING.md) | Design workflow, DCO sign-off, validation commands, and pre-commit hooks |
-| [Changelog](CHANGELOG.md) | Unreleased notes and future release history |
+| [Changelog](CHANGELOG.md) | Release history and unreleased changes |
 | [Code of conduct](CODE_OF_CONDUCT.md) | Community standards and private conduct reporting |
 | [Security policy](SECURITY.md) | Test-tool threat boundary and private vulnerability reporting |
 | [Agent instructions](AGENTS.md) | Engineering rules for human and automated contributors |

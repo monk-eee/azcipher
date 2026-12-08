@@ -208,7 +208,7 @@ Semantics:
 
 The pure-Rust `rsa` crate carries advisory `RUSTSEC-2023-0071` (Marvin timing attack, no fixed release), which fails `cargo-deny`. Decision order ([ADR-0004](../adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)):
 
-1. **Selected:** `aws-lc-rs` 1.19 for RSA and EC operations, including native `secp256k1`. The [release preview](https://github.com/monk-eee/azcipher/actions/runs/47443158204) built the locked binary natively on all six release targets; no tag or image was published.
+1. **Selected:** `aws-lc-rs` 1.19 for RSA and EC operations, including native `secp256k1`. The [v0.1.0 release run](https://github.com/monk-eee/azcipher/actions/runs/47941924759) built the locked binary natively for all six release targets and published their archives.
 2. **Fallback:** `rsa` only if the cross-compile spike fails, with a superseding ADR and a narrowly scoped advisory ignore in [deny.toml](../../deny.toml).
 
 Certificate issuance and import/export use `rcgen`, `x509-parser`, `pem` and `p12-keystore` over the same crypto backend. Certificates reject `P-256K`.
