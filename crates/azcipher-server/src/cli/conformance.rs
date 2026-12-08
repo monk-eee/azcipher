@@ -13,18 +13,17 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 
+// Packaged copies of the repository-root manifests; `scripts/audit-docs.py` keeps them
+// byte-identical so `cargo package` never reaches outside the crate.
 const BUILT_IN: [(&str, &str); 3] = [
     (
         "certificates",
-        include_str!("../../../../specs/conformance/certificates.json"),
+        include_str!("../../specs/conformance/certificates.json"),
     ),
-    (
-        "keys",
-        include_str!("../../../../specs/conformance/keys.json"),
-    ),
+    ("keys", include_str!("../../specs/conformance/keys.json")),
     (
         "secrets",
-        include_str!("../../../../specs/conformance/secrets.json"),
+        include_str!("../../specs/conformance/secrets.json"),
     ),
 ];
 

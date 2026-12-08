@@ -1,12 +1,18 @@
 [package]
 name = "azcipher-server"
-description = "Azure Key Vault protocol engine and `azcipher` binary: transport-agnostic request dispatch, auth challenge, RBAC, azcipher.toml seeding, fault injection, and clock-driven maintenance over azcipher-store, behind an arty + routerama + fundle HTTP edge and CLI."
+description = "Local Azure Key Vault emulator: the `azcipher` binary and protocol engine with auth challenge, RBAC, azcipher.toml seeding, fault injection, and clock-driven maintenance over azcipher-store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish.workspace = true
+# Integration tests replay workspace-root cassettes that are not packaged.
+exclude = ["tests/**"]
 
 [[bin]]
 name = "azcipher"

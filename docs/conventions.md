@@ -52,4 +52,4 @@ GitHub also enforces [repository rulesets](https://github.com/monk-eee/azcipher/
 
 1. **SDK interoperability:** Record the pending-only certificate read against Azure for the JavaScript `v0.3.0` gate. See the [SDK results](../tests/sdk/README.md#observed-results).
 2. **Testing:** Bolero fuzzing, coverage and mutation campaigns remain planned.
-3. **Distribution:** The [v0.1.0 bundle](releases.md) includes `azcipher.rb`; there is no separate Homebrew tap or crates.io release.
+3. **Distribution:** The [v0.1.0 bundle](releases.md) includes `azcipher.rb`; there is no separate Homebrew tap. The crates are packaged for crates.io, but the [first upload](releases.md#publish-crates-to-cratesio) has not run.

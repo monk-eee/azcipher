@@ -20,3 +20,4 @@ Number records consecutively from `0001`, with no gaps or duplicate numbers. Kee
 | [ADR-0008: Certificate issuance and managed objects](0008-certificate-issuance-and-managed-objects.md) | Accepted |
 | [ADR-0009: Server routing, authorization and cassette replay](0009-server-routing-auth-and-replay-harness.md) | Accepted |
 | [ADR-0010: Seeding, fault injection and the official SDK matrix](0010-seeding-fault-injection-and-sdk-matrix.md) | Accepted |
+| [ADR-0011: Publish the five Azcipher crates to crates.io](0011-publish-crates-to-crates-io.md) | Proposed |

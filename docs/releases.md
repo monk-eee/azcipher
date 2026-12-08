@@ -19,7 +19,7 @@ gh attestation verify oci://ghcr.io/monk-eee/azcipher:0.1.0 --repo monk-eee/azci
 docker pull ghcr.io/monk-eee/azcipher:0.1.0
 ```
 
-No Azcipher crates are published to crates.io (`publish = false`). From a checkout of `v0.1.0`, use the [server manifest](../crates/azcipher-server/Cargo.toml) to point `cargo-binstall` at the release archives instead:
+No Azcipher crates are on crates.io yet; the five workspace crates are packaged for it (see [Publish crates to crates.io](#publish-crates-to-cratesio)). From a checkout of `v0.1.0`, use the [server manifest](../crates/azcipher-server/Cargo.toml) to point `cargo-binstall` at the release archives instead:
 
 ```sh
 cargo binstall --manifest-path crates/azcipher-server/Cargo.toml azcipher-server
@@ -74,6 +74,22 @@ python packaging/render-homebrew-formula.py --version v0.1.0 --checksums dist/SH
 ```
 
 The version may include or omit the `v` prefix. The formula pins the release URL and digest for each macOS and Linux architecture; Windows ZIPs and the SBOM are not install targets. Omit `--output` to print the same formula to stdout, or use `--repo owner/repo` for a fork. Rendering does not publish anything.
+
+## Publish crates to crates.io
+
+The five workspace crates are ready for crates.io at the workspace version but have not been uploaded ([ADR-0011](adr.d/0011-publish-crates-to-crates-io.md)). Dispatch the [crates.io workflow](../.github/workflows/publish-crates.yml) from `main`. It reruns the repository audits and the [Rust checks](../.github/workflows/rust.yml), then publishes in dependency order, waiting for each stage to appear in the sparse index and backing off on `429` rate limits:
+
+| Stage | Crates |
+| --- | --- |
+| 1 | `azcipher-wire` |
+| 2 | `azcipher-crypto`, `azcipher-store` |
+| 3 | `azcipher-cert` |
+| 4 | `azcipher-server` |
+
+- `dry_run: true` (the default) checks every archive lists `README.md` and both licences, with no cassettes or `..` paths, and runs `cargo publish --dry-run` for stage 1. Later stages cannot dry-run until their dependencies exist on crates.io.
+- `auth_mode: bootstrap_token` uses a scoped `CARGO_REGISTRY_TOKEN` in the `release` environment for the first upload. Afterwards, revoke that token and register Trusted Publishing (`monk-eee/azcipher`, `publish-crates.yml`, environment `release`) so `auth_mode: oidc` (the default) needs no stored secret.
+
+Cargo cannot package files outside a crate, so each crate carries copies of `LICENSE-MIT` and `LICENSE-APACHE`. `azcipher-wire` and `azcipher-server` also carry copies of `specs/versions.json` and `specs/conformance/*.json`. The root files stay canonical; [audit-docs.py](../scripts/audit-docs.py) fails if any copy differs by a byte. The `azcipher-wire` and `azcipher-server` archives exclude their integration tests, which replay the workspace cassettes.
 
 ## Release prerequisites
 

@@ -53,6 +53,9 @@ def copy_repo_subset(dest: Path) -> None:
     for folder in (".github", "assets", "docs", "scripts", "specs", "tests"):
         if (ROOT / folder).is_dir():
             shutil.copytree(ROOT / folder, dest / folder)
+    for _, copy in audit_docs.packaged_copies():
+        (dest / copy).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / copy, dest / copy)
 
 
 class LiveRepositoryAuditsTest(unittest.TestCase):
@@ -108,6 +111,24 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
         )
         _, errors = audit_docs.audit(self.tmp)
         self.assertTrue(any("is 'Accepted' in the index but 'Proposed' in the record" in e for e in errors))
+
+    def test_detects_packaged_spec_drift_and_missing_copy(self) -> None:
+        bundled = self.tmp / "crates" / "azcipher-wire" / "specs" / "versions.json"
+        bundled.write_bytes(bundled.read_bytes() + b"\n")
+        (self.tmp / "crates" / "azcipher-server" / "specs" / "conformance" / "keys.json").unlink()
+        (self.tmp / "crates" / "azcipher-cert" / "LICENSE-MIT").unlink()
+        _, errors = audit_docs.audit(self.tmp)
+        self.assertIn(
+            "crates/azcipher-wire/specs/versions.json: differs from specs/versions.json; "
+            "edit both or recopy the canonical file",
+            errors,
+        )
+        self.assertIn(
+            "crates/azcipher-server/specs/conformance/keys.json: missing packaged copy of "
+            "specs/conformance/keys.json",
+            errors,
+        )
+        self.assertIn("crates/azcipher-cert/LICENSE-MIT: missing packaged copy of LICENSE-MIT", errors)
 
     def test_rejects_exact_state_without_live_evidence(self) -> None:
         manifest_path = self.tmp / "specs" / "conformance" / "secrets.json"
