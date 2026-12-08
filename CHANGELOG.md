@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Prepared all five crates for crates.io at `0.1.0`: shared package metadata, exact `=0.1.0` intra-workspace pins, per-crate licence copies, and in-crate copies of the bundled `specs/` JSON that [audit-docs.py](scripts/audit-docs.py) keeps byte-identical to the root files. The staged [crates.io workflow](.github/workflows/publish-crates.yml) publishes them in dependency order; nothing has been uploaded yet.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

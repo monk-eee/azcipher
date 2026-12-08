@@ -1,0 +1,126 @@
+{
+  "service": "certificates",
+  "api_version": "2025-07-01",
+  "live_azure_evidence": {
+    "cassettes": 5,
+    "matched_exchanges": 61,
+    "target_exchanges": 61,
+    "wire_discrepancies": 0
+  },
+  "operations": [
+    {
+      "name": "Create Certificate",
+      "state": "known-difference",
+      "authorization": ["Bearer"],
+      "notes": "POST /certificates/{certificate-name}/create. Self issuer completes synchronously; Unknown issuer creates pending CSR; others rejected. The JS v0.3.0 gate fails: GET /certificates/{name} returns 404 while only an Unknown-issuer CSR is pending. No live recording covers that read."
+    },
+    {
+      "name": "Get Certificate Operation",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /certificates/{certificate-name}/pending."
+    },
+    {
+      "name": "Update Certificate Operation",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "PATCH /certificates/{certificate-name}/pending. Supports cancellation."
+    },
+    {
+      "name": "Delete Certificate Operation",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "DELETE /certificates/{certificate-name}/pending."
+    },
+    {
+      "name": "Import Certificate",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /certificates/{certificate-name}/import. Creates managed backing key and secret."
+    },
+    {
+      "name": "Merge Certificate",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /certificates/{certificate-name}/pending/merge. Completes pending Unknown-issuer CSR."
+    },
+    {
+      "name": "Get Certificate",
+      "state": "known-difference",
+      "authorization": ["Bearer"],
+      "notes": "GET /certificates/{certificate-name}/{certificate-version?}. The JS v0.3.0 gate fails: GET /certificates/{name} returns 404 while only an Unknown-issuer CSR is pending. No live recording covers that read."
+    },
+    {
+      "name": "Update Certificate",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "PATCH /certificates/{certificate-name}/{certificate-version}."
+    },
+    {
+      "name": "Get Certificates",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /certificates. Paged nextLink."
+    },
+    {
+      "name": "Get Certificate Versions",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /certificates/{certificate-name}/versions."
+    },
+    {
+      "name": "Get Certificate Policy",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /certificates/{certificate-name}/policy."
+    },
+    {
+      "name": "Update Certificate Policy",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "PATCH /certificates/{certificate-name}/policy."
+    },
+    {
+      "name": "Delete Certificate",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "DELETE /certificates/{certificate-name}. Moves certificate and managed backing objects to deleted_objects."
+    },
+    {
+      "name": "Get Deleted Certificate",
+      "state": "known-difference",
+      "authorization": ["Bearer"],
+      "notes": "GET /deletedcertificates/{certificate-name}. Omits the pending link present in the recorded deleted bundle."
+    },
+    {
+      "name": "Get Deleted Certificates",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /deletedcertificates."
+    },
+    {
+      "name": "Recover Deleted Certificate",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /deletedcertificates/{certificate-name}/recover."
+    },
+    {
+      "name": "Purge Deleted Certificate",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "DELETE /deletedcertificates/{certificate-name}."
+    },
+    {
+      "name": "Backup Certificate",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /certificates/{certificate-name}/backup. AZCB v1 is a local format, not an Azure-portable backup."
+    },
+    {
+      "name": "Restore Certificate",
+      "state": "known-difference",
+      "authorization": ["Bearer"],
+      "notes": "POST /certificates/restore. AZCB v1 is a local format, not an Azure-portable backup. Returns a pending link absent from the recorded restore response."
+    }
+  ]
+}

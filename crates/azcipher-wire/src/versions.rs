@@ -6,7 +6,9 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-const BUNDLED: &str = include_str!("../../../specs/versions.json");
+// A packaged copy of the repository-root `specs/versions.json`; `scripts/audit-docs.py` keeps
+// them byte-identical so `cargo package` never reaches outside the crate.
+const BUNDLED: &str = include_str!("../specs/versions.json");
 const SCHEMA_VERSION: u32 = 1;
 
 /// A Key Vault data-plane service family with its own accepted version list.

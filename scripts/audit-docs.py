@@ -280,6 +280,43 @@ def check_versions(root: Path) -> list[str]:
     return []
 
 
+PUBLISHED_CRATES = (
+    "azcipher-wire",
+    "azcipher-crypto",
+    "azcipher-cert",
+    "azcipher-store",
+    "azcipher-server",
+)
+
+
+def packaged_copies() -> list[tuple[str, str]]:
+    """(canonical, packaged copy) pairs that `cargo package` bundles inside each crate."""
+    pairs = [("specs/versions.json", "crates/azcipher-wire/specs/versions.json")]
+    pairs += [
+        (f"specs/conformance/{domain}.json", f"crates/azcipher-server/specs/conformance/{domain}.json")
+        for domain in sorted(DOMAINS)
+    ]
+    pairs += [
+        (licence, f"crates/{crate}/{licence}")
+        for crate in PUBLISHED_CRATES
+        for licence in ("LICENSE-MIT", "LICENSE-APACHE")
+    ]
+    return pairs
+
+
+def check_packaged_copies(root: Path) -> list[str]:
+    errors: list[str] = []
+    for canonical, copy in packaged_copies():
+        source, target = root / canonical, root / copy
+        if not source.is_file():
+            errors.append(f"{canonical}: missing canonical file for packaged copy {copy}")
+        elif not target.is_file():
+            errors.append(f"{copy}: missing packaged copy of {canonical}")
+        elif source.read_bytes() != target.read_bytes():
+            errors.append(f"{copy}: differs from {canonical}; edit both or recopy the canonical file")
+    return errors
+
+
 @dataclass(frozen=True)
 class Facts:
     operations: dict[str, int]
@@ -535,6 +572,7 @@ def audit(root: Path) -> tuple[Facts | None, list[str]]:
     errors += check_code_paths(root)
     errors += check_adr_index(root)
     errors += check_versions(root)
+    errors += check_packaged_copies(root)
     facts, fact_errors = load_facts(root)
     errors += fact_errors
     if facts is not None:

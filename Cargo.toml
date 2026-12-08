@@ -14,7 +14,11 @@ edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/monk-eee/azcipher"
-publish = false
+homepage = "https://github.com/monk-eee/azcipher"
+readme = "README.md"
+keywords = ["azure", "key-vault", "emulator", "testing", "local"]
+categories = ["development-tools::testing", "emulators"]
+publish = ["crates-io"]
 
 [workspace.dependencies]
 # Oxidizer runtime, routing and DI for the `azcipher-server` edge only (ADR-0006, ADR-0009).
@@ -23,10 +27,10 @@ arty = { version = "0.7", default-features = false, features = ["rt"] }
 arty_tokio = "0.3"
 # `prebuilt-nasm` lets Windows builds proceed without a NASM install (ADR-0004 spike).
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm", "ring-io"] }
-azcipher-cert = { path = "crates/azcipher-cert" }
-azcipher-crypto = { path = "crates/azcipher-crypto" }
-azcipher-store = { path = "crates/azcipher-store" }
-azcipher-wire = { path = "crates/azcipher-wire" }
+azcipher-cert = { version = "=0.1.0", path = "crates/azcipher-cert" }
+azcipher-crypto = { version = "=0.1.0", path = "crates/azcipher-crypto" }
+azcipher-store = { version = "=0.1.0", path = "crates/azcipher-store" }
+azcipher-wire = { version = "=0.1.0", path = "crates/azcipher-wire" }
 # Exact published platform pins (ADR-0002, ADR-0009, ADR-0010); never git dependencies.
 azuniverse-clock = { version = "=0.2.0", default-features = false }
 azuniverse-discovery = { version = "=0.2.0", default-features = false }

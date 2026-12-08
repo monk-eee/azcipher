@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "source": "https://learn.microsoft.com/en-us/rest/api/keyvault/",
+  "target": "2025-07-01",
+  "accepted": [
+    "7.4",
+    "7.5",
+    "7.6",
+    "2025-07-01"
+  ],
+  "domains": {
+    "secrets": {
+      "target": "2025-07-01",
+      "accepted": ["7.4", "7.5", "7.6", "2025-07-01"]
+    },
+    "keys": {
+      "target": "2025-07-01",
+      "accepted": ["7.4", "7.5", "7.6", "2025-07-01"]
+    },
+    "certificates": {
+      "target": "2025-07-01",
+      "accepted": ["7.4", "7.5", "7.6", "2025-07-01"]
+    }
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "service": "keys",
+  "api_version": "2025-07-01",
+  "live_azure_evidence": {
+    "cassettes": 5,
+    "matched_exchanges": 94,
+    "target_exchanges": 94,
+    "wire_discrepancies": 2
+  },
+  "operations": [
+    {
+      "name": "Create Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/create. RSA, RSA-HSM, EC, EC-HSM with --sku enforcement."
+    },
+    {
+      "name": "Import Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "PUT /keys/{key-name}."
+    },
+    {
+      "name": "Get Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /keys/{key-name}/{key-version?}."
+    },
+    {
+      "name": "Update Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "PATCH /keys/{key-name}/{key-version}."
+    },
+    {
+      "name": "Get Keys",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /keys. Paged nextLink."
+    },
+    {
+      "name": "Get Key Versions",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /keys/{key-name}/versions. Paged nextLink."
+    },
+    {
+      "name": "Rotate Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/rotate."
+    },
+    {
+      "name": "Get Key Rotation Policy",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /keys/{key-name}/rotationpolicy."
+    },
+    {
+      "name": "Update Key Rotation Policy",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "PUT /keys/{key-name}/rotationpolicy. Stored; rotation driven by shared test clock."
+    },
+    {
+      "name": "Release Key",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/{key-version}/release rejects a non-exportable key with 403 Forbidden / AccessDenied. No key material is released."
+    },
+    {
+      "name": "Delete Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "DELETE /keys/{key-name}. Moves all versions to deleted_objects."
+    },
+    {
+      "name": "Get Deleted Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /deletedkeys/{key-name}."
+    },
+    {
+      "name": "Get Deleted Keys",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "GET /deletedkeys."
+    },
+    {
+      "name": "Recover Deleted Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /deletedkeys/{key-name}/recover."
+    },
+    {
+      "name": "Purge Deleted Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "DELETE /deletedkeys/{key-name}."
+    },
+    {
+      "name": "Backup Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/backup. AZCB v1 is a local format, not an Azure-portable backup."
+    },
+    {
+      "name": "Restore Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/restore. AZCB v1 is a local format, not an Azure-portable backup."
+    },
+    {
+      "name": "Sign",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/{key-version}/sign. RS256/384/512, PS256/384/512, ES256/384/512, ES256K."
+    },
+    {
+      "name": "Verify",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/{key-version}/verify."
+    },
+    {
+      "name": "Encrypt",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/{key-version}/encrypt. RSA-OAEP, RSA-OAEP-256, RSA1_5."
+    },
+    {
+      "name": "Decrypt",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/{key-version}/decrypt."
+    },
+    {
+      "name": "Wrap Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/{key-version}/wrapkey. RSA-OAEP, RSA-OAEP-256, RSA1_5."
+    },
+    {
+      "name": "Unwrap Key",
+      "state": "compatible",
+      "authorization": ["Bearer"],
+      "notes": "POST /keys/{key-name}/{key-version}/unwrapkey."
+    },
+    {
+      "name": "Get Random Bytes",
+      "state": "unsupported",
+      "authorization": ["Bearer"],
+      "notes": "Live Premium Key Vault recording (keys-crypto-ops.json) confirmed POST /rng returns 404 text/html on Key Vault vaults (Managed HSM only)."
+    }
+  ]
+}
