@@ -4,7 +4,7 @@
 >
 > Build on Azuniverse for platform plumbing and keep Azcipher focused strictly on Key Vault wire, crypto, certificate, and vault-storage semantics. Introduce an abstraction only once its boundary is understood and it removes more complexity than it adds. Every compatibility claim must be backed by testable evidence.
 
-Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The [locked workspace](Cargo.toml) contains five libraries and the runnable `azcipher` CLI. The [container and release workflow](docs/releases.md) exist, but no tag or image has been published. Treat the specification and proposed ADRs as targets; use the [manifests](specs/conformance/) for published conformance.
+Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The [locked workspace](Cargo.toml) contains five libraries and the runnable `azcipher` CLI. The [release guide](docs/releases.md) covers the published v0.1.0 binaries and container image. Treat the specification and proposed ADRs as targets; use the [manifests](specs/conformance/) for published conformance.
 
 ## Before writing
 

@@ -24,7 +24,7 @@ The baseline was inspected locally across Azuifer's contributor docs, engineerin
 | Isolated local pre-commit hooks | [Hook configuration](../.pre-commit-config.yaml) |
 | Cross-platform CI with SHA-pinned actions and read-only default permissions | [Repository CI](../.github/workflows/ci.yml) |
 | Six native targets, non-root Azure Linux container, SPDX SBOM, checksums and signed provenance | [Release workflow](../.github/workflows/release.yml), [Dockerfile](../Dockerfile), [Compose](../compose.yml), [release gates](releases.md) |
-| Six-target native release dry-run (no publication) | [Successful preview #47443158204](https://github.com/monk-eee/azcipher/actions/runs/47443158204) |
+| Six-target native release and multi-architecture image | [v0.1.0 release run](https://github.com/monk-eee/azcipher/actions/runs/47941924759), [published assets](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) |
 | Pinned setup action, six-target `cargo-binstall` metadata and release-bundled Homebrew formula | [Setup action](../action.yml), [server manifest](../crates/azcipher-server/Cargo.toml), [formula generation](releases.md#render-the-homebrew-formula) |
 | Masked vault browser on the admin listener (`GET /ui`, `GET /ui/data.json`) | [Admin-plane decision](adr.d/0002-build-on-azuniverse-foundation.md) |
 | Portable loopback benchmarks for startup, resident memory and request latency | [Harness](../scripts/bench-azcipher.py), [measurement guide](benchmarks.md) |
@@ -52,4 +52,4 @@ GitHub also enforces [repository rulesets](https://github.com/monk-eee/azcipher/
 
 1. **SDK interoperability:** Record the pending-only certificate read against Azure for the JavaScript `v0.3.0` gate. See the [SDK results](../tests/sdk/README.md#observed-results).
 2. **Testing:** Bolero fuzzing, coverage and mutation campaigns remain planned.
-3. **Distribution:** Satisfy the [first-tag prerequisites](releases.md#release-prerequisites) before tagging `v0.1.0`. No release tag, container image or Homebrew tap formula has been published.
+3. **Distribution:** The [v0.1.0 bundle](releases.md) includes `azcipher.rb`; there is no separate Homebrew tap or crates.io release.

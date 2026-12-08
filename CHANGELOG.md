@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-08
+
 ### Added
 
 - Accepted ADR-0001 and adopted the [foundation conventions](docs/conventions.md), including the product specification, portable audits, pre-commit hooks and pinned Rust toolchain. [ADR-0007 and ADR-0008](docs/adr.d/README.md) are also accepted, covering vault transactions, backup and managed certificate issuance.
@@ -16,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Added a [pinned-release setup action](action.yml) and [opt-in integration examples](examples/).
 - Added a masked admin vault browser (`GET /ui`, `GET /ui/data.json`) that returns no secret values or private keys, and a [portable loopback benchmark harness](docs/benchmarks.md).
 - Added [`cargo-binstall` metadata](crates/azcipher-server/Cargo.toml) for all six native archives. The [release bundle](docs/releases.md) includes a Homebrew formula rendered from verified checksums, not a published tap.
-- Added [local distroless packaging](Dockerfile), [loopback-only port publishing with Compose](compose.yml), and a [six-target release workflow](.github/workflows/release.yml) for native archives and multi-architecture GHCR images. No release tag or image has been published.
+- Published six native archives and the multi-architecture `ghcr.io/monk-eee/azcipher:0.1.0` image. The [Compose service](compose.yml) publishes ports on loopback only.
 
 ### Changed
 
@@ -25,3 +27,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Security
 
 - Raised the `serde_json` floor to `1.0.157` for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html). Production builds leave the affected `raw_value` feature off; the [adversarial wire suite](crates/azcipher-wire/tests/adversarial.rs) enables it to show that both advisory payloads are rejected.
+
+[Unreleased]: https://github.com/monk-eee/azcipher/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/monk-eee/azcipher/compare/151abce79c1c6c69a2a67d3d1590bcc5e379a99b...v0.1.0
