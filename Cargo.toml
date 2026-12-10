@@ -52,7 +52,7 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 observed = { version = "0.31", default-features = false }
 ohno = { version = "0.5", default-features = false, features = ["app-err"] }
 p12-keystore = { version = "=0.4.1", default-features = false }
-pem = "=3.0.6"
+pem = "=4.0.0"
 rallocator = "0.5"
 rcgen = { version = "=0.14.10", default-features = false }
 routerama = { version = "0.3.2", default-features = false }
