@@ -37,8 +37,7 @@ def formula(version: str, repo: str, entries: dict[str, str]) -> str:
         "class Azcipher < Formula",
         '  desc "Local Azure Key Vault data-plane emulator"',
         f'  homepage "{homepage}"',
-        f'  version "{version}"',
-        '  license "MIT OR Apache-2.0"',
+        '  license any_of: ["MIT", "Apache-2.0"]',
     ]
     for os_name, platform in (("macos", "apple-darwin"), ("linux", "unknown-linux-gnu")):
         lines.extend(["", f"  on_{os_name} do"])
