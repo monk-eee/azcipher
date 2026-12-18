@@ -27,6 +27,10 @@ mod advertise;
 #[path = "cli/external.rs"]
 mod external;
 
+/// Opt-in `AZUNIVERSE_ADMIN_URL` discovery registration through the built binary.
+#[path = "cli/host_reg.rs"]
+mod host_reg;
+
 fn azcipher(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
 }
@@ -252,7 +256,12 @@ impl Server {
     }
 
     fn spawn(storage: &[&str], extra: &[&str]) -> Self {
-        let mut child = Command::new(BIN)
+        Self::spawn_with_env(storage, extra, &[])
+    }
+
+    fn spawn_with_env(storage: &[&str], extra: &[&str], envs: &[(&str, &str)]) -> Self {
+        let mut command = Command::new(BIN);
+        command
             .arg("serve")
             .args(storage)
             .args([
@@ -267,9 +276,11 @@ impl Server {
             .args(extra)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take();
         let mut errors = child.stderr.take().unwrap();
         let stderr = std::thread::spawn(move || {

@@ -10,6 +10,7 @@
 
 pub mod admin;
 pub mod data;
+pub mod host_reg;
 pub mod identity;
 pub mod msi;
 pub mod runtime;
@@ -86,6 +87,8 @@ pub struct EdgeConfig {
 pub struct Started {
     pub data_url: String,
     pub admin_url: String,
+    pub data_addr: SocketAddr,
+    pub admin_addr: SocketAddr,
     tasks: Vec<JoinHandle<Result<(), AppError>>>,
 }
 
@@ -112,6 +115,7 @@ pub async fn start(
 ) -> Result<Started, AppError> {
     let data = Listener::bind(config.data.unwrap_or(loopback(10020)), config.tls).await?;
     let admin = Listener::bind(config.admin.unwrap_or(loopback(10021)), None).await?;
+    let (data_addr, admin_addr) = (data.local_addr()?, admin.local_addr()?);
     let (data_url, admin_url) = (data.url()?, admin.url()?);
     let mut status = config.status;
     status.insert("data_url".into(), data_url.clone().into());
@@ -140,6 +144,8 @@ pub async fn start(
     Ok(Started {
         data_url,
         admin_url,
+        data_addr,
+        admin_addr,
         tasks,
     })
 }
