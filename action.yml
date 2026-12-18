@@ -54,7 +54,19 @@ runs:
             || fail 'Expected exactly one checksum for the selected archive'
           if command -v sha256sum >/dev/null; then sha256sum -c selected; else shasum -a 256 -c selected; fi
           if [[ $VERIFY == true ]]; then gh attestation verify "$archive" --repo "$repo"; fi
-          if [[ $ext == zip ]]; then unzip -p "$archive" "$exe" > "$exe"; else tar -xOzf "$archive" "$exe" > "$exe"; fi
+          if [[ $ext == zip ]]; then
+            if command -v unzip >/dev/null; then
+              unzip -p "$archive" "$exe" > "$exe"
+            elif command -v 7z >/dev/null; then
+              7z e -so "$archive" "$exe" > "$exe"
+            elif [[ -x /c/Windows/System32/tar.exe ]]; then
+              /c/Windows/System32/tar.exe -xOf "$archive" "$exe" > "$exe"
+            else
+              python -c "import sys,zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))" "$archive" "$exe" > "$exe"
+            fi
+          else
+            tar -xOzf "$archive" "$exe" > "$exe"
+          fi
         )
         bin=$(mktemp -d azcipher-bin.XXXXXXXX)
         install -m 755 "$work/$exe" "$bin/$exe"
