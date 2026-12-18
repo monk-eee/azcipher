@@ -32,7 +32,9 @@ jobs:
         if: runner.os == 'Linux'
         env:
           CONTAINER_ENGINE: docker
-        run: python3 examples/external-signer/smoke.py target/debug/azcipher
+        run: |
+          docker build --target linux-binary --output type=local,dest=bin .
+          python3 examples/external-signer/smoke.py bin/azcipher
 
   dependencies:
     runs-on: ubuntu-latest

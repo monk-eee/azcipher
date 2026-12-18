@@ -12,8 +12,9 @@ with unrelated clients. Run on isolated loopback without published ports.
 ## Check a Linux archive
 
 From the unpacked archive run `uv run external-signer/smoke.py ./azcipher`.
-From source use `cargo build --locked --bin azcipher` and
-`uv run examples/external-signer/smoke.py target/debug/azcipher`.
+From source use `podman build --target linux-binary --output type=local,dest=bin .`
+and `uv run examples/external-signer/smoke.py bin/azcipher`. A binary built
+on a newer Linux host may require a newer glibc than Bookworm provides.
 Python 3.10+ also works without uv or extra packages. Use Podman or set
 `CONTAINER_ENGINE=docker`. The engine needs the pinned Rust Bookworm image.
 The check runs two networkless containers as UID 65532 after setup, with a
