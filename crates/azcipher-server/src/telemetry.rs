@@ -200,6 +200,13 @@ pub struct MaintenanceFailed {
     pub error: String,
 }
 
+#[event("azcipher.discovery.registration_failed")]
+#[warning("azuniverse host discovery registration failed; continuing standalone")]
+pub struct HostRegistrationFailed {
+    #[unredacted]
+    pub reason: String,
+}
+
 #[event("azcipher.server.stopped")]
 #[info("stopped")]
 pub struct Stopped;

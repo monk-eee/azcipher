@@ -1,6 +1,7 @@
 //! `azcipher serve`: one [`VaultService`] behind the `arty` data-plane and admin listeners.
 
 use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
+use crate::edge::host_reg::{self, HostRegistration};
 use crate::edge::identity::JwksAuth;
 use crate::edge::msi::{MANAGED_IDENTITY_PATH, ManagedIdentity};
 use crate::edge::runtime::{self, RuntimeOptions, StorePool};
@@ -131,6 +132,8 @@ struct Plan {
     storage: Option<PathBuf>,
     jwks: Option<Jwks>,
     seed: Option<Seed>,
+    /// Optional supervising `azuniverse` host admin URL (`AZUNIVERSE_ADMIN_URL`).
+    host_admin_url: Option<String>,
 }
 
 /// `--auth jwks` trust: an optional JWKS file or live URL, its issuers, and the local managed identity.
@@ -294,6 +297,10 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         },
         ..ServiceConfig::default()
     };
+    let host_admin_url = std::env::var(host_reg::ADMIN_URL_ENV)
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
     Ok(Plan {
         #[cfg(target_os = "linux")]
         external,
@@ -307,6 +314,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         location: cli.location(),
         jwks,
         seed,
+        host_admin_url,
     })
 }
 
@@ -328,6 +336,11 @@ fn install_logging(settings: &LogSettings) -> Result<(), AppError> {
     Ok(())
 }
 
+struct PreparedTls {
+    config: ServerConfig,
+    ca_file: Option<PathBuf>,
+}
+
 /// Loads or issues the HTTPS identity and exports the public CA certificate (file I/O and
 /// key generation: run on the blocking pool). A generated leaf also names every named vault
 /// and `--advertise-host`; supplied certificates are used as given.
@@ -335,7 +348,7 @@ fn prepare_tls(
     settings: &Settings,
     location: &Path,
     service: &ServiceConfig,
-) -> Result<ServerConfig, AppError> {
+) -> Result<PreparedTls, AppError> {
     std::fs::create_dir_all(location).into_app_err("could not create the data directory")?;
     let mut sans = vec!["*.vault.localhost".to_owned()];
     sans.extend(
@@ -354,14 +367,21 @@ fn prepare_tls(
     let prepared = settings
         .build(location, &sans, SystemTime::now())
         .into_app_err("could not prepare TLS")?;
-    if let Some(pem) = prepared.ca_certificate_pem {
-        let path = location.join(CA_CERTIFICATE_FILE);
-        std::fs::write(&path, pem).into_app_err("could not export the local CA certificate")?;
-        telemetry::record(telemetry::LocalCaExported {
-            path: path.display().to_string(),
-        });
-    }
-    Ok(prepared.config)
+    let ca_file = match prepared.ca_certificate_pem {
+        Some(pem) => {
+            let path = location.join(CA_CERTIFICATE_FILE);
+            std::fs::write(&path, pem).into_app_err("could not export the local CA certificate")?;
+            telemetry::record(telemetry::LocalCaExported {
+                path: path.display().to_string(),
+            });
+            Some(std::path::absolute(&path).unwrap_or(path))
+        }
+        None => None,
+    };
+    Ok(PreparedTls {
+        config: prepared.config,
+        ca_file,
+    })
 }
 
 fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
@@ -537,21 +557,22 @@ async fn serve(
             unchanged: report.unchanged as u64,
         });
     }
-    let tls = match plan.tls.as_ref() {
+    let (tls, ca_file) = match plan.tls.as_ref() {
         Some(settings) => {
             let (settings, location, service) = (
                 clone_settings(settings),
                 plan.location.clone(),
                 plan.service.clone(),
             );
-            Some(
+            let prepared =
                 runtime::spawn_blocking(move || prepare_tls(&settings, &location, &service))?
                     .await
-                    .into_app_err("TLS task failed")??,
-            )
+                    .into_app_err("TLS task failed")??;
+            (Some(prepared.config), prepared.ca_file)
         }
-        None => None,
+        None => (None, None),
     };
+    let is_tls = tls.is_some();
     let shutdown = Shutdown::new();
     let config = EdgeConfig {
         data: Some(data),
@@ -567,6 +588,20 @@ async fn serve(
             url: url.clone(),
         });
     }
+    platform.readiness().set_ready(true);
+    let host_reg = match &plan.host_admin_url {
+        Some(url) => {
+            HostRegistration::register(
+                url,
+                started.admin_addr,
+                started.data_addr,
+                is_tls,
+                ca_file.as_deref(),
+            )
+            .await
+        }
+        None => None,
+    };
     // Scripts read these lines to find ephemeral ports.
     println!("azcipher data plane: {}", started.data_url);
     println!("azcipher admin: {}", started.admin_url);
@@ -576,7 +611,6 @@ async fn serve(
             started.admin_url
         );
     }
-    platform.readiness().set_ready(true);
     let maintained = runtime::spawn(maintenance(
         Arc::clone(platform.service()),
         shutdown.clone(),
@@ -586,6 +620,9 @@ async fn serve(
         let _ = shutdown_on_signal(signals, stdin_eof).await;
     })?);
     let joined = started.join().await;
+    if let Some(registration) = host_reg {
+        registration.deregister().await;
+    }
     let _ = maintained.await;
     telemetry::record(telemetry::Stopped);
     joined
