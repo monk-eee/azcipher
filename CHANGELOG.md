@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-19
+
+### Added
+
+- **Opt-in `AZUNIVERSE_ADMIN_URL` host discovery registration (`#47`):** `azcipher serve` automatically registers its `vault` and `admin` endpoints (plus `AZCIPHER_VAULT_URL` and generated `AZCIPHER_CA_FILE`) with a supervising loopback `azuniverse` host on startup and deregisters cleanly on shutdown without ever failing standalone runs.
+
+### Changed
+
+- **Fast multi-arch GHCR image assembly & accepted ADRs (`#44`):** Assembled `ghcr.io/monk-eee/azcipher` directly from prebuilt native Linux binaries (eliminating QEMU arm64 compile bottlenecks) and marked `ADR-0011` and `ADR-0012` `Accepted`.
+- **Homebrew `brew audit`-clean formula & docs (`#45`, `#46`):** Updated `packaging/render-homebrew-formula.py` to omit the redundant `version` line and emit `license any_of: ["MIT", "Apache-2.0"]`, and expanded `README.md` with standalone usage, Azuniverse interoperability, and GitHub Actions + Azure DevOps Pipelines CI recipes.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
