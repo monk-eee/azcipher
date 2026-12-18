@@ -6,10 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-18
+
 ### Added
 
-- Prepared all five crates for crates.io at `0.1.0`: shared package metadata, exact `=0.1.0` intra-workspace pins, per-crate licence copies, and in-crate copies of the bundled `specs/` JSON that [audit-docs.py](scripts/audit-docs.py) keeps byte-identical to the root files. The staged [crates.io workflow](.github/workflows/publish-crates.yml) publishes them in dependency order; nothing has been uploaded yet.
+- **Live-refreshing external JWKS auth (#39):** Added --jwks-url auto-refresh backed by zuniverse-identity::RemoteJwksValidator so Azcipher validates Entra ID / Azguard RS256 tokens and picks up live JWKS rotations automatically without restart.
+- **Crates.io publication metadata (#35):** Shared package metadata, exact intra-workspace pins, per-crate licence copies, and byte-identical bundled specs/ JSON across all five workspace crates.
 
+### Changed
+
+- **Azuniverse =0.3.0 & Oxidizer rty 0.8 lockstep (#40):** Upgraded all nine pinned zuniverse-* crates from =0.2.0 to =0.3.0 and migrated RuntimeBuilder to the rty 0.8 ThreadPool API (rty 0.8, rty_tokio 0.4, nyspawn 0.13, 	ick 0.11).
+- **Windows setup action zip fallback (#40, #41):** Added portable python zipfile / Windows sdtar fallback in ction.yml when Git Bash omits unzip.
 ## [0.1.0] - 2026-12-08
 
 ### Added
