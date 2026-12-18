@@ -14,6 +14,8 @@ pub mod identity;
 pub mod msi;
 pub mod runtime;
 pub mod serve;
+#[cfg(target_os = "linux")]
+pub(crate) mod signing;
 pub mod store;
 mod ui;
 

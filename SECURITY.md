@@ -4,6 +4,11 @@
 
 **Never put real secrets, production keys, or sensitive certificates into Azcipher.**
 
+This includes the [experimental external signer](examples/external-signer/README.md).
+It separates private key storage, not signing authority. Anyone able to use the
+socket or mint an authorized token can sign arbitrary SHA-256 digests. Only use
+disposable test keys. Never connect it to a live application credential.
+
 Azcipher is a local development and CI emulator, not a production key management service or security boundary:
 
 - Secret values, private keys, and certificate bundles are stored **unencrypted** in SQLite on disk (or in memory under `--in-memory`).

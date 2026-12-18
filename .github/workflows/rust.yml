@@ -28,6 +28,13 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
+      - name: Test the isolated signing companion
+        if: runner.os == 'Linux'
+        env:
+          CONTAINER_ENGINE: docker
+        run: |
+          docker build --target linux-binary --output type=local,dest=bin .
+          python3 examples/external-signer/smoke.py bin/azcipher
 
   dependencies:
     runs-on: ubuntu-latest

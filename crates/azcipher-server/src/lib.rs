@@ -32,6 +32,8 @@ mod crypto_ops;
 mod dispatch;
 pub mod edge;
 mod error;
+#[cfg(target_os = "linux")]
+mod external;
 mod faults;
 mod issuers;
 mod keymat;
@@ -114,6 +116,8 @@ pub struct VaultService<S> {
     /// The shared platform clock requests and maintenance passes sample.
     clock: Arc<dyn Clock>,
     faults: FaultInjector,
+    #[cfg(target_os = "linux")]
+    external: Option<Arc<external::Signer>>,
 }
 
 impl<S> std::fmt::Debug for VaultService<S> {
@@ -168,6 +172,8 @@ impl<S: VaultStore> VaultService<S> {
             assignments: RwLock::new(BTreeMap::new()),
             clock: Arc::new(SystemClock),
             faults: FaultInjector::new(config.faults),
+            #[cfg(target_os = "linux")]
+            external: None,
         })
     }
 

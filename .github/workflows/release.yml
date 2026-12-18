@@ -105,6 +105,17 @@ jobs:
               with tarfile.open(stem + ".tar.gz", "w:gz") as archive:
                   for file in files:
                       archive.add(file, arcname=file.name)
+                  if platform.system() == "Linux":
+                      for name in ("README.md", "signer.py", "signer.env.example", "smoke.py"):
+                          archive.add(Path("examples/external-signer", name), arcname=f"external-signer/{name}")
+      - name: Verify isolated signing from the Linux archive
+        if: runner.os == 'Linux'
+        env:
+          CONTAINER_ENGINE: docker
+        run: |
+          mkdir unpacked
+          tar -xzf "dist/azcipher-$VERSION-$TARGET.tar.gz" -C unpacked
+          python3 unpacked/external-signer/smoke.py unpacked/azcipher
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.target }}

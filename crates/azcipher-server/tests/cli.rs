@@ -23,6 +23,10 @@ const BIN: &str = env!("CARGO_BIN_EXE_azcipher");
 #[path = "cli/advertise.rs"]
 mod advertise;
 
+#[cfg(target_os = "linux")]
+#[path = "cli/external.rs"]
+mod external;
+
 fn azcipher(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
 }
