@@ -8,3 +8,5 @@
 !crates/**
 !specs/
 !specs/**
+!prebuilt/
+!prebuilt/**
