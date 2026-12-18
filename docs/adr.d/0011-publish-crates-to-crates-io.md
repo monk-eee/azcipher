@@ -1,6 +1,6 @@
 # ADR-0011: Publish the five Azcipher crates to crates.io
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
