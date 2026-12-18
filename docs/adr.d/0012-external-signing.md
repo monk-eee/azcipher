@@ -1,6 +1,6 @@
 # ADR-0012: Isolate a single external signing key
 
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
