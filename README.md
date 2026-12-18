@@ -7,13 +7,46 @@
   <img src="assets/azcipher_logo.jpg" alt="Azcipher electric eel mascot holding a cube with a keyhole" width="360">
 </p>
 
-**Run your Azure Key Vault SDK against a local vault.** Set and retrieve secrets, sign with keys, and issue test certificates without an Azure account. Download a [v0.1.0 native binary](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) or pull `ghcr.io/monk-eee/azcipher:0.1.0`. You can also build from source with Cargo or [run locally with Docker Compose](docs/releases.md#run-locally-with-compose).
+**Run your Azure Key Vault SDK against a local vault.** Set and retrieve secrets, sign with keys, and issue test certificates without an Azure account — part of the **[Azuniverse](https://github.com/monk-eee/azuniverse)** `az*` local Azure emulator family. Azcipher runs completely standalone without an Azuniverse host process.
 
 **Never put real secrets or production keys into Azcipher.** It is a local test tool: payloads are stored unencrypted on disk and the cryptography is not hardened against side channels.
 
+[Standalone usage](#working-locally) | [Interoperability & Azuniverse](#interoperability-with-azuniverse) | [GitHub Actions & Azure DevOps CI](#use-in-ci-github-actions--azure-devops) | [SDK challenge verification](#sdk-challenge-verification) | [What works today](#what-works-today) | [Project docs](#project-docs)
+
 ## Working locally
 
-**Quick start: set and read a secret with the .NET SDK.** From the repository root, use a POSIX shell, the pinned Rust toolchain, OpenSSL and the .NET 10 SDK. Start a disposable HTTPS vault and its local managed identity:
+### Install & run standalone
+
+Choose any distribution channel (latest release: [`v0.2.0`](https://github.com/monk-eee/azcipher/releases/tag/v0.2.0)):
+
+```sh
+# Homebrew (macOS & Linux)
+brew install monk-eee/tap/azcipher
+
+# Or crates.io
+cargo install azcipher-server --locked
+
+# Start an HTTPS vault with a generated local CA (data on :10020, admin/UI on :10021)
+mkdir -p ./vault-data
+azcipher serve --in-memory --location ./vault-data --tls-generate --auth off
+curl --noproxy 127.0.0.1 --fail http://127.0.0.1:10021/readyz
+```
+
+Or run the multi-arch distroless container from GHCR (mount `/data` so clients can trust the generated `azcipher-ca.pem`):
+
+```sh
+mkdir -p ./vault-data
+docker run --rm -p 127.0.0.1:10020:10020 -p 127.0.0.1:10021:10021 \
+  -v "$(pwd)/vault-data:/data" \
+  ghcr.io/monk-eee/azcipher:0.2.0 \
+  serve --bind 0.0.0.0 --in-memory --location /data --tls-generate --auth off
+```
+
+See [Releases](docs/releases.md#run-locally-with-compose) for Docker Compose, `cargo-binstall`, and provenance verification.
+
+### Quick start: set and read a secret with the .NET SDK
+
+From the repository root (or replace `cargo run ... --` with `azcipher` if installed), use a POSIX shell, OpenSSL, and the .NET 10 SDK. Start a disposable HTTPS vault and its local managed identity:
 
 ```sh
 demo="$(mktemp -d)"
@@ -71,12 +104,95 @@ Current Azure Key Vault SDKs check that the `resource` in the `401 WWW-Authentic
 
 Use these settings only for a trusted loopback endpoint with test credentials. Leave TLS verification on. All five SDKs obtained local tokens with `--managed-identity` and completed the secrets gate under `--auth jwks` ([ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md)).
 
-## Part of the Azuniverse family
+## Interoperability with Azuniverse
 
-Azcipher and [Azuifer](https://github.com/monk-eee/azuifer) use the same [Azuniverse](https://github.com/monk-eee/azuniverse) primitives: local CA, `--test-clock`, `--fault-injection`, idempotent seeding (`--seed azcipher.toml`) and SQLite WAL storage (`azuniverse-store`). You can run either emulator on its own.
+Azcipher is built on the shared **[Azuniverse](https://github.com/monk-eee/azuniverse)** platform crates (`=0.3.0` — local CA, `--test-clock`, `--fault-injection`, idempotent `--seed azcipher.toml`, and SQLite WAL storage) and composes with every other `az*` emulator over real Azure wire protocols:
 
-- **Test a seven-day purge in one session.** Start `cargo run --locked -p azcipher-server --bin azcipher -- serve --location ./clock-demo --tls-generate --auth off --soft-delete-days 7 --test-clock=2026-01-01T00:00:00Z` on a private loopback host. Create and soft-delete a synthetic secret; it is still recoverable. Stop the server and repeat the command against the same SQLite directory with `--test-clock=2026-01-08T00:00:00Z`. After the maintenance sweep, the deleted secret is gone and its name can be reused. Retention defaults to 90 days. There is no HTTP clock-advance endpoint; the [in-process lifecycle tests](crates/azcipher-server/tests/cassette_replay/lifecycle.rs) advance the clock directly to check purge, key expiry and rotation at their deadlines.
-- **Encrypt a blob across two services.** In the [Storage client-side encryption example](examples/storage-cse/README.md), the official Blob SDK encrypts before uploading to Azuifer. Its Key Vault client can wrap the data key locally with the public key, but must call Azcipher over REST to unwrap it. Azuifer stores the encrypted blob, not the private key. The separate [server-side CMK preview](examples/azuifer-cmk/README.md) requires a CMK-capable Storage build; stock Azuifer v0.4.0 does not provide that feature.
+- **Entra ID RS256 OAuth + RBAC with [Azguard](https://github.com/monk-eee/azguard):** Point Azcipher at Azguard's live JWKS URL so unmodified Key Vault SDKs using `DefaultAzureCredential` authenticate with real RS256 tokens and auto-refresh across key rotations:
+
+```sh
+azcipher serve --in-memory --location ./vault-data --tls-generate \
+  --auth jwks --authz roles \
+  --jwks-url http://127.0.0.1:10050/contoso.local/discovery/v2.0/keys \
+  --jwks-issuer http://127.0.0.1:10050/<tenant-id>/ \
+  --jwks-issuer http://127.0.0.1:10050/<tenant-id>/v2.0
+```
+
+- **Test a seven-day purge in one session.** Start `azcipher serve --location ./clock-demo --tls-generate --auth off --soft-delete-days 7 --test-clock=2026-01-01T00:00:00Z` on a private loopback host. Create and soft-delete a synthetic secret; it is still recoverable. Stop the server and repeat the command against the same SQLite directory with `--test-clock=2026-01-08T00:00:00Z`. After the maintenance sweep, the deleted secret is gone and its name can be reused. Retention defaults to 90 days. There is no HTTP clock-advance endpoint; the [in-process lifecycle tests](crates/azcipher-server/tests/cassette_replay/lifecycle.rs) advance the clock directly to check purge, key expiry and rotation at their deadlines.
+- **Encrypt a blob across two services ([Azuifer](https://github.com/monk-eee/azuifer) + Azcipher).** In the [Storage client-side encryption example](examples/storage-cse/README.md), the official Blob SDK encrypts before uploading to Azuifer. Its Key Vault client can wrap the data key locally with the public key, but must call Azcipher over REST to unwrap it. Azuifer stores the encrypted blob, not the private key. The separate [server-side CMK preview](examples/azuifer-cmk/README.md) requires a CMK-capable Storage build; stock Azuifer v0.4.0 does not provide that feature.
+- **One-command local stack & Workbench UI:** Launch Azcipher alongside Azuifer, Azbus, Azguard, Azcrate, and the optional `azuniverse` Workbench UI (`http://127.0.0.1:10010/ui`, with masked click-to-reveal Key Vault Explorer, Fault Studio, and synchronized `TestClock`) via the [Azuniverse local stack guide](https://github.com/monk-eee/azuniverse/blob/main/docs/local-stack.md).
+
+| Product | Azure service | Default ports | Latest |
+| --- | --- | --- | --- |
+| **[Azuniverse](https://github.com/monk-eee/azuniverse)** | Optional shared host, local CA, `TestClock` fan-out & Workbench `/ui` | `10010` admin/UI, `10011` identity | `v0.3.0` |
+| **[Azuifer](https://github.com/monk-eee/azuifer)** | Azure Storage (Blob, Queue, Table, DFS, Files) | `10000`–`10004` data, `10005` admin | `v0.5.2` |
+| **Azcipher** *(this repo)* | Azure Key Vault (Secrets, Keys, Certificates) | `10020` HTTPS, `10021` admin | `v0.2.0` |
+| **[Azbus](https://github.com/monk-eee/azbus)** | Azure Service Bus (AMQP 1.0, AtomPub, WebSockets) | `10040` AMQP, `10041` HTTP, `10042` admin | `v0.1.2` |
+| **[Azguard](https://github.com/monk-eee/azguard)** | Microsoft Entra ID (OIDC, OAuth 2.0, Managed Identity, MISE) | `10050` OIDC, `10051` admin | `v0.1.3` |
+| **[Azcrate](https://github.com/monk-eee/azcrate)** | Azure Container Registry (OCI v2 & `/acr/v1/*`) | `10060` HTTPS, `10061` admin | `v0.1.2` |
+
+## Use in CI (GitHub Actions & Azure DevOps)
+
+### GitHub Actions
+
+Install the verified native binary with the bundled [`monk-eee/azcipher`](action.yml) action (Linux, macOS, and Windows), start it with a generated local CA, and point your test suite at `https://127.0.0.1:10020`:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: monk-eee/azcipher@v0.2.0
+        with:
+          version: v0.2.0
+      - name: Start Azcipher
+        run: |
+          mkdir -p "$RUNNER_TEMP/vault"
+          azcipher serve --in-memory --location "$RUNNER_TEMP/vault" \
+            --tls-generate --auth off > "$RUNNER_TEMP/azcipher.log" 2>&1 &
+          curl --noproxy 127.0.0.1 --fail --retry 15 --retry-connrefused http://127.0.0.1:10021/readyz
+          echo "AZCIPHER_CA_FILE=$RUNNER_TEMP/vault/azcipher-ca.pem" >> "$GITHUB_ENV"
+      - name: Run integration tests
+        env:
+          KEY_VAULT_URL: https://127.0.0.1:10020
+        run: dotnet test
+```
+
+### Azure DevOps Pipelines
+
+Run the multi-arch GHCR container on Microsoft-hosted Ubuntu agents with a mounted directory so your tests can trust the generated `azcipher-ca.pem` (`azure-pipelines.yml`):
+
+```yaml
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - script: |
+      set -euo pipefail
+      mkdir -p "$(Agent.TempDirectory)/vault"
+      chmod 0777 "$(Agent.TempDirectory)/vault"
+      docker run -d --rm --name azcipher \
+        -p 127.0.0.1:10020:10020 -p 127.0.0.1:10021:10021 \
+        -v "$(Agent.TempDirectory)/vault:/data" \
+        ghcr.io/monk-eee/azcipher:0.2.0 \
+        serve --bind 0.0.0.0 --in-memory --location /data --tls-generate --auth off
+      curl --noproxy 127.0.0.1 --fail --retry 15 --retry-connrefused http://127.0.0.1:10021/readyz
+    displayName: Start Azcipher container
+
+  - script: dotnet test
+    displayName: Run Key Vault integration tests
+    env:
+      KEY_VAULT_URL: https://127.0.0.1:10020
+      AZCIPHER_CA_FILE: $(Agent.TempDirectory)/vault/azcipher-ca.pem
+
+  - script: docker stop azcipher || true
+    displayName: Stop Azcipher container
+    condition: always()
+```
 
 ## What works today
 
@@ -91,7 +207,7 @@ The vault accepts API versions `2025-07-01`, `7.4`, `7.5`, and `7.6` ([version p
 | Storage & Soft Delete | Working | [Disposable `--in-memory` or persistent SQLite WAL (`--location`)](crates/azcipher-server/tests/cli.rs), always-on soft delete, [scheduled purge on the shared clock](crates/azcipher-server/tests/cassette_replay/lifecycle.rs), and [AZCB v1 backup/restore](crates/azcipher-store/tests/backup.rs). |
 | CLI, Seeding, Faults, UI & Family Integration | Working | [CLI](crates/azcipher-server/tests/cli.rs): `serve`, `status`, `doctor`, `reset --yes`, `conformance export`, `env`; masked `/ui` browser, `azcipher.toml` seeding, `--fault-injection`, and [Storage client-side encryption with Azuifer](examples/storage-cse/README.md). |
 
-Opt-in [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-localhost-sdk-settings) (`--advertise-host <name>.vault.azure.net`) serves a vault on a loopback-mapped Azure name. The [v0.1.0 release](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) has six native archives, and `ghcr.io/monk-eee/azcipher:0.1.0` supports Linux amd64 and arm64. See the [release guide](docs/releases.md) for verification, `cargo-binstall` and the pinned GitHub setup action.
+Opt-in [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-localhost-sdk-settings) (`--advertise-host <name>.vault.azure.net`) serves a vault on a loopback-mapped Azure name. The [v0.2.0 release](https://github.com/monk-eee/azcipher/releases/tag/v0.2.0) has six native archives, crates on [crates.io](https://crates.io/crates/azcipher-server), a Homebrew formula (`monk-eee/tap/azcipher`), and `ghcr.io/monk-eee/azcipher:0.2.0` for Linux amd64 and arm64. See the [release guide](docs/releases.md) for verification, `cargo-binstall`, and the pinned GitHub setup action.
 
 ## Compatibility evidence
 
