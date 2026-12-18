@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- Linux `serve --external-signer` exposes one disposable RSA key for discovery and versioned RS256 signing without importing it. Linux archives include the [isolated companion and synthetic check](examples/external-signer/README.md). The ordinary vault remains the default.
+
 ## [0.1.1] - 2026-12-18
 
 ### Added
@@ -39,5 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Raised the `serde_json` floor to `1.0.157` for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html). Production builds leave the affected `raw_value` feature off; the [adversarial wire suite](crates/azcipher-wire/tests/adversarial.rs) enables it to show that both advisory payloads are rejected.
 
-[Unreleased]: https://github.com/monk-eee/azcipher/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/monk-eee/azcipher/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/monk-eee/azcipher/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/monk-eee/azcipher/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/monk-eee/azcipher/compare/151abce79c1c6c69a2a67d3d1590bcc5e379a99b...v0.1.0
