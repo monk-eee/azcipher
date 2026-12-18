@@ -96,7 +96,8 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         formula = result.stdout.decode("ascii")
         self.assertIn(f'homepage "https://github.com/{repo}"', formula)
-        self.assertIn(f'version "{VERSION}"', formula)
+        self.assertNotIn('version "', formula)
+        self.assertIn('license any_of: ["MIT", "Apache-2.0"]', formula)
         for os_name, arch, target in TARGETS:
             filename = f"azcipher-{VERSION}-{target}.tar.gz"
             digest = next(row.split()[0] for row in self.rows if row.endswith(filename))
