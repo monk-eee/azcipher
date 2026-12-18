@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-19
+
+### Fixed
+
+- **Docker release context (`#49`):** Allowed `prebuilt/` in `.dockerignore` so tagged releases assemble multi-arch GHCR images (`ghcr.io/monk-eee/azcipher:0.2.2`) directly from prebuilt native Linux binaries.
+
 ## [0.2.1] - 2026-12-19
 
 ### Added
