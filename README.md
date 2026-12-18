@@ -51,7 +51,7 @@ In the same shell run `dotnet run --file "$demo/Quickstart.cs"`; expect `Round t
 
 ### External signing (experimental, Linux)
 
-With `serve --external-signer`, one disposable RSA key lives in a separate
+Starting with v0.2.0, `serve --external-signer` keeps one disposable RSA key in a separate
 process. Azcipher serves public key discovery and versioned RS256 signing
 only. See the [isolated signer example](examples/external-signer/README.md)
 for the trust requirements, protocol and limits. This is not a production

@@ -51,6 +51,12 @@ Trust the copied public CA for the test client on `https://127.0.0.1:10020`; kee
 
 ## Release workflow
 
+Starting with v0.2.0, both Linux archives also include the optional
+[external signing companion](../examples/external-signer/README.md) and
+its synthetic smoke test. Run `uv run external-signer/smoke.py ./azcipher`
+from a verified, unpacked archive. The image contains only the server;
+never mount a signing key into it. The setup action installs the CLI only.
+
 Dispatch **Release** with `dry_run: true` (the default) to run Rust checks, build the six archives, exercise each native executable (`--version`, `doctor`, `conformance export`), and download `release-bundle` from the run. A preview never publishes a release or logs into GHCR.
 
 [Release dry-run #2](https://github.com/monk-eee/azcipher/actions/runs/47727758728) passed on all six native targets. The Rust checks passed the masked `/ui` inventory test, and the bundle job verified SPDX SBOM coverage and `SHA256SUMS`. Its **Render and check the Homebrew formula** step passed `ruby -c dist/azcipher.rb`. The preview skipped the image and publish jobs; the subsequent v0.1.0 tag run passed all 14 jobs.

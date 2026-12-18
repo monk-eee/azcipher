@@ -23,6 +23,11 @@ processes. Do not trust a public token mint or a shared emulator network.
 A digest cannot establish the intent of its sender. Use disposable test
 keys only; this is not authority to handle production credentials.
 
+Bundle the Python/OpenSSL example and its synthetic check in Linux archives
+only, under `external-signer/`. Do not add a Python runtime, a private key
+mount or a second entry point to the server image. Verify both processes
+in separate networkless containers sharing only a private socket directory.
+
 ## Alternatives and consequences
 
 An environment variable containing a PEM leaks key material to the process;

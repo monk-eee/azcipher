@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "azcipher-cert"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "azcipher-crypto",
  "azcipher-wire",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "azcipher-crypto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aws-lc-rs",
  "azcipher-wire",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "azcipher-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyspawn",
  "arty",
@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "azcipher-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aws-lc-rs",
  "azcipher-wire",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "azcipher-wire"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "data_privacy",

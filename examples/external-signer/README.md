@@ -9,6 +9,21 @@ intended message from any other digest. Use a throwaway key, not a real app
 credential. Never share the issuer's token mint, admin listeners or socket
 with unrelated clients. Run on isolated loopback without published ports.
 
+## Check a Linux archive
+
+From the unpacked archive run `uv run external-signer/smoke.py ./azcipher`.
+From source use `cargo build --locked --bin azcipher` and
+`uv run examples/external-signer/smoke.py target/debug/azcipher`.
+Python 3.10+ also works without uv or extra packages. Use Podman or set
+`CONTAINER_ENGINE=docker`. The engine needs the pinned Rust Bookworm image.
+The check runs two networkless containers as UID 65532 after setup, with a
+temporary volume for the socket and public DER. The signer generates its own
+key in tmpfs. A local test client generates a separate issuer, checks HTTPS
+authentication and denial of secret access, then verifies the version and
+signature with OpenSSL (`Verified OK`). No input credentials are needed.
+
+## Configure manually
+
 1. Generate a disposable key on a private temporary filesystem outside the
    checkout. Export only the public bytes for the descriptor:
 
