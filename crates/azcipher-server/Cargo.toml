@@ -30,6 +30,7 @@ azcipher-wire.workspace = true
 azuniverse-clock.workspace = true
 azuniverse-discovery.workspace = true
 azuniverse-faults.workspace = true
+azuniverse-http.workspace = true
 azuniverse-identity.workspace = true
 azuniverse-runtime.workspace = true
 azuniverse-seed.workspace = true
@@ -48,6 +49,7 @@ rallocator.workspace = true
 routerama.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tick.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 

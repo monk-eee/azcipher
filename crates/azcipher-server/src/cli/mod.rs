@@ -62,7 +62,7 @@ pub struct EndpointArgs {
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// Serve the Key Vault data plane and the admin listener.
-    Serve(ServeArgs),
+    Serve(Box<ServeArgs>),
     /// Show the status of a running instance.
     Status(StatusArgs),
     /// Diagnose configuration, ports, TLS material and the data directory.
