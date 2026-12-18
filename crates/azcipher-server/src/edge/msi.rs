@@ -210,7 +210,10 @@ mod tests {
         )
         .unwrap();
         let bearer = format!("Bearer {}", body["access_token"].as_str().unwrap());
-        let caller = auth.caller(Some(&bearer)).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let caller = rt.block_on(auth.caller(Some(&bearer))).unwrap();
         assert_eq!(caller.object_id.as_deref(), Some(OBJECT_ID));
     }
 }

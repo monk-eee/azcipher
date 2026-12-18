@@ -9,7 +9,11 @@
 
 use crate::telemetry::{self, TokenRejected};
 use crate::{CallerIdentity, Clock};
-use azuniverse_identity::{KeySet, ValidationMode, Validator, ValidatorConfig, bearer};
+use azuniverse_http::Uri;
+use azuniverse_identity::{
+    JwksCache, KeySet, Principal, RemoteJwksOptions, RemoteJwksValidator, ValidationMode,
+    Validator, ValidatorConfig, bearer,
+};
 use ohno::{AppError, IntoAppError as _, app_err};
 use std::path::Path;
 use std::sync::Arc;
@@ -25,7 +29,8 @@ const MAX_JWKS_FILE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug)]
 pub struct JwksAuth {
-    validator: Validator,
+    static_validator: Option<Validator>,
+    remote_validator: Option<RemoteJwksValidator>,
 }
 
 impl JwksAuth {
@@ -39,7 +44,57 @@ impl JwksAuth {
             ..ValidatorConfig::default()
         };
         let validator = Validator::new(config, keys, clock).into_app_err("invalid --auth jwks")?;
-        Ok(Self { validator })
+        Ok(Self {
+            static_validator: Some(validator),
+            remote_validator: None,
+        })
+    }
+
+    /// A validator backed by a live remote JWKS URL (`--jwks-url`) that auto-refreshes on startup
+    /// and unknown key ids, optionally paired with a static/local key set (e.g. `--managed-identity`).
+    pub fn with_remote(
+        uri: Uri,
+        remote_issuers: Vec<String>,
+        static_keys: Option<(&[u8], Vec<String>)>,
+        clock: Arc<dyn Clock>,
+        remote_options: RemoteJwksOptions,
+    ) -> Result<Self, AppError> {
+        let static_validator = match static_keys {
+            Some((jwks, issuers)) => {
+                let keys =
+                    KeySet::from_jwks(jwks).map_err(|reason| app_err!("invalid JWKS: {reason}"))?;
+                let config = ValidatorConfig {
+                    mode: ValidationMode::Jwks,
+                    issuers,
+                    audiences: KEY_VAULT_AUDIENCES.map(str::to_owned).to_vec(),
+                    ..ValidatorConfig::default()
+                };
+                Some(
+                    Validator::new(config, keys, Arc::clone(&clock))
+                        .into_app_err("invalid --auth jwks")?,
+                )
+            }
+            None => None,
+        };
+        let http_clock = tick::Clock::new_tokio();
+        let client = azuniverse_http::client(&http_clock, remote_options.attempt_timeout)
+            .into_app_err("could not build outbound HTTP client for --jwks-url")?;
+        let cache = Arc::new(
+            JwksCache::new(client, uri, http_clock, remote_options)
+                .into_app_err("invalid --jwks-url cache configuration")?,
+        );
+        let remote_config = ValidatorConfig {
+            mode: ValidationMode::Jwks,
+            issuers: remote_issuers,
+            audiences: KEY_VAULT_AUDIENCES.map(str::to_owned).to_vec(),
+            ..ValidatorConfig::default()
+        };
+        let remote_validator = RemoteJwksValidator::new(remote_config, cache, clock)
+            .into_app_err("invalid --jwks-url validator")?;
+        Ok(Self {
+            static_validator,
+            remote_validator: Some(remote_validator),
+        })
     }
 
     /// Reads the JWKS from a local file (bounded), for example one `azuniverse` issued.
@@ -65,18 +120,48 @@ impl JwksAuth {
         Ok(document)
     }
 
+    /// Validates `--jwks-url`: requires `https://` unless pointing at loopback (`localhost`,
+    /// `127.0.0.1`, `[::1]`).
+    pub fn parse_url(raw: &str) -> Result<Uri, AppError> {
+        let parsed = raw
+            .parse::<hyper::Uri>()
+            .into_app_err("--jwks-url is not a valid URL")?;
+        let scheme = parsed
+            .scheme_str()
+            .ok_or_else(|| app_err!("--jwks-url must include http:// or https://"))?;
+        let host = parsed
+            .host()
+            .filter(|host| !host.is_empty())
+            .ok_or_else(|| app_err!("--jwks-url must include a host"))?;
+        let loopback = host.eq_ignore_ascii_case("localhost")
+            || host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|address| address.is_loopback());
+        if !scheme.eq_ignore_ascii_case("https")
+            && !(scheme.eq_ignore_ascii_case("http") && loopback)
+        {
+            return Err(app_err!(
+                "--jwks-url must use https:// unless it points at loopback"
+            ));
+        }
+        Uri::try_from(raw).into_app_err("--jwks-url is not a valid URL")
+    }
+
     /// The verified caller for an `Authorization` header, or `None` to challenge.
-    pub fn caller(&self, authorization: Option<&str>) -> Option<CallerIdentity> {
+    pub async fn caller(&self, authorization: Option<&str>) -> Option<CallerIdentity> {
         let token = authorization.and_then(bearer)?;
-        match self.validator.validate(token) {
-            Ok(principal) => {
-                let roles = principal
-                    .trusted_roles()
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(|role| role.parse().ok());
-                Some(CallerIdentity::with_roles(principal.oid.as_deref(), roles))
-            }
+        let outcome = match (&self.remote_validator, &self.static_validator) {
+            (Some(remote), Some(local)) => match remote.validate(token).await {
+                Ok(principal) => Ok(principal),
+                Err(remote_err) => local.validate(token).map_err(|_| remote_err),
+            },
+            (Some(remote), None) => remote.validate(token).await,
+            (None, Some(local)) => local.validate(token),
+            (None, None) => return None,
+        };
+        match outcome {
+            Ok(principal) => Some(caller_from(principal)),
             Err(rejected) => {
                 telemetry::record(TokenRejected {
                     reason: rejected.reason(),
@@ -85,6 +170,15 @@ impl JwksAuth {
             }
         }
     }
+}
+
+fn caller_from(principal: Principal) -> CallerIdentity {
+    let roles = principal
+        .trusted_roles()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|role| role.parse().ok());
+    CallerIdentity::with_roles(principal.oid.as_deref(), roles)
 }
 
 #[cfg(test)]
@@ -124,8 +218,8 @@ mod tests {
         format!("Bearer {}", token.access_token)
     }
 
-    #[test]
-    fn verified_tokens_carry_oid_and_roles_and_everything_else_is_challenged() {
+    #[tokio::test]
+    async fn verified_tokens_carry_oid_and_roles_and_everything_else_is_challenged() {
         let clock = TestClock::frozen(SystemTime::now());
         let local = issuer(&clock);
         let jwks = local.jwks().to_string();
@@ -137,7 +231,7 @@ mod tests {
         .unwrap();
 
         let token = mint(&local, KEY_VAULT_AUDIENCES[0], &["Key Vault Secrets User"]);
-        let caller = auth.caller(Some(&token)).unwrap();
+        let caller = auth.caller(Some(&token)).await.unwrap();
         assert_eq!(
             caller.object_id.as_deref(),
             Some("00000000-0000-0000-0000-0000000000aa")
@@ -160,10 +254,87 @@ mod tests {
             "Bearer x.y.z",
             "Basic abc",
         ] {
-            assert_eq!(auth.caller(Some(header)), None, "{header}");
+            assert_eq!(auth.caller(Some(header)).await, None, "{header}");
         }
-        assert_eq!(auth.caller(None), None);
+        assert_eq!(auth.caller(None).await, None);
         clock.advance(Duration::from_secs(7200));
-        assert_eq!(auth.caller(Some(&token)), None, "expired");
+        assert_eq!(auth.caller(Some(&token)).await, None, "expired");
+    }
+
+    #[tokio::test]
+    async fn remote_jwks_url_auto_refreshes_across_key_rotation() {
+        use std::sync::RwLock;
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        let clock = TestClock::frozen(SystemTime::now());
+        let key1 = issuer(&clock);
+        let key2 = issuer(&clock);
+        let stranger = issuer(&clock);
+
+        let active_jwks = Arc::new(RwLock::new(key1.jwks().to_string()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_jwks = Arc::clone(&active_jwks);
+        let server = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut req_buf = [0u8; 1024];
+                let _ = stream.read(&mut req_buf).await;
+                let body = server_jwks.read().unwrap().clone();
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let uri = JwksAuth::parse_url(&format!("http://{addr}/keys")).unwrap();
+        assert!(JwksAuth::parse_url("http://example.com/keys").is_err());
+        assert!(JwksAuth::parse_url("https://example.com/keys").is_ok());
+
+        let auth = JwksAuth::with_remote(
+            uri,
+            vec![key1.issuer()],
+            None,
+            Arc::new(clock.clone()),
+            RemoteJwksOptions {
+                miss_interval: Duration::ZERO,
+                retry_delay: Duration::ZERO,
+                retry_max_delay: Duration::ZERO,
+                ..RemoteJwksOptions::default()
+            },
+        )
+        .unwrap();
+
+        let tok1 = mint(
+            &key1,
+            KEY_VAULT_AUDIENCES[0],
+            &["Key Vault Secrets Officer"],
+        );
+        let caller1 = auth.caller(Some(&tok1)).await.unwrap();
+        assert_eq!(
+            caller1.roles.into_iter().collect::<Vec<_>>(),
+            [KeyVaultRole::SecretsOfficer]
+        );
+
+        // Rotate upstream JWKS to key2 (simulating Azguard restart or key rotation).
+        *active_jwks.write().unwrap() = key2.jwks().to_string();
+
+        let tok2 = mint(&key2, KEY_VAULT_AUDIENCES[1], &["Key Vault Secrets User"]);
+        let caller2 = auth.caller(Some(&tok2)).await.unwrap();
+        assert_eq!(
+            caller2.roles.into_iter().collect::<Vec<_>>(),
+            [KeyVaultRole::SecretsUser]
+        );
+
+        let bad = mint(
+            &stranger,
+            KEY_VAULT_AUDIENCES[0],
+            &["Key Vault Administrator"],
+        );
+        assert_eq!(auth.caller(Some(&bad)).await, None);
+
+        server.abort();
     }
 }

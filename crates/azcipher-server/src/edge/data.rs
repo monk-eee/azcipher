@@ -244,10 +244,13 @@ impl<D: Dispatch> Handler for DataPlane<D> {
                     .map(|authority| authority.as_str().to_owned())
             })
             .unwrap_or_default();
-        let caller = self
-            .jwks
-            .as_ref()
-            .and_then(|jwks| jwks.caller(parts.headers.get_str_value(AUTHORIZATION)));
+        let caller = match &self.jwks {
+            Some(jwks) => {
+                jwks.caller(parts.headers.get_str_value(AUTHORIZATION))
+                    .await
+            }
+            None => None,
+        };
         let headers = parts
             .headers
             .iter()

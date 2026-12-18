@@ -42,8 +42,11 @@ pub struct ServeArgs {
     #[arg(long, value_enum, default_value_t = AuthArg::Basic)]
     pub auth: AuthArg,
     /// JWKS document that signs accepted tokens (`--auth jwks`).
-    #[arg(long, value_name = "PATH")]
+    #[arg(long, value_name = "PATH", conflicts_with = "jwks_url")]
     pub jwks_file: Option<PathBuf>,
+    /// Live JWKS URL that auto-refreshes on startup and key rotation (`--auth jwks`; HTTPS or loopback HTTP).
+    #[arg(long, value_name = "URL", conflicts_with = "jwks_file")]
+    pub jwks_url: Option<String>,
     /// Accepted token issuer (`--auth jwks`); repeatable.
     #[arg(long = "jwks-issuer", value_name = "URL")]
     pub jwks_issuers: Vec<String>,
@@ -124,9 +127,10 @@ struct Plan {
     seed: Option<Seed>,
 }
 
-/// `--auth jwks` trust: an optional JWKS file, its issuers, and the local managed identity.
+/// `--auth jwks` trust: an optional JWKS file or live URL, its issuers, and the local managed identity.
 struct Jwks {
     file: Option<PathBuf>,
+    url: Option<azuniverse_http::Uri>,
     issuers: Vec<String>,
     identity: Option<Arc<ManagedIdentity>>,
 }
@@ -199,16 +203,29 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
             } else {
                 None
             };
-            if args.jwks_file.is_none() && identity.is_none() {
+            if args.jwks_file.is_some() && args.jwks_url.is_some() {
                 return Err(app_err!(
-                    "--auth jwks requires --jwks-file or --managed-identity"
+                    "--jwks-file and --jwks-url cannot be used together"
                 ));
             }
-            if args.jwks_file.is_some() && args.jwks_issuers.is_empty() {
-                return Err(app_err!("--jwks-file requires at least one --jwks-issuer"));
+            let url = args
+                .jwks_url
+                .as_deref()
+                .map(JwksAuth::parse_url)
+                .transpose()?;
+            if args.jwks_file.is_none() && url.is_none() && identity.is_none() {
+                return Err(app_err!(
+                    "--auth jwks requires --jwks-file, --jwks-url, or --managed-identity"
+                ));
+            }
+            if (args.jwks_file.is_some() || url.is_some()) && args.jwks_issuers.is_empty() {
+                return Err(app_err!(
+                    "--jwks-file and --jwks-url require at least one --jwks-issuer"
+                ));
             }
             Some(Jwks {
                 file: args.jwks_file.clone(),
+                url,
                 issuers: args.jwks_issuers.clone(),
                 identity,
             })
@@ -351,8 +368,26 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
     fields
 }
 
-/// The `--auth jwks` validator over the `--jwks-file` keys and the managed identity's key.
+/// The `--auth jwks` validator over `--jwks-file` or `--jwks-url` and the managed identity's key.
 fn jwks_auth(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
+    if let Some(url) = &jwks.url {
+        let local_mi = jwks.identity.as_ref().map(|identity| {
+            (
+                identity.jwks().to_string().into_bytes(),
+                vec![identity.issuer()],
+            )
+        });
+        let static_ref = local_mi
+            .as_ref()
+            .map(|(doc, iss)| (doc.as_slice(), iss.clone()));
+        return JwksAuth::with_remote(
+            url.clone(),
+            jwks.issuers.clone(),
+            static_ref,
+            clock,
+            azuniverse_identity::RemoteJwksOptions::default(),
+        );
+    }
     let mut keys = Vec::new();
     let mut issuers = jwks.issuers.clone();
     if let Some(file) = &jwks.file {
@@ -379,10 +414,6 @@ fn jwks_auth(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
 pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
     let plan = plan(cli, args)?;
     install_logging(&plan.config.log)?;
-    let jwks = match &plan.jwks {
-        Some(jwks) => Some(Arc::new(jwks_auth(jwks, Arc::clone(&plan.clock))?)),
-        None => None,
-    };
     let identity = plan.jwks.as_ref().and_then(|jwks| jwks.identity.clone());
     let options = RuntimeOptions {
         monitor: args.monitor,
@@ -397,6 +428,10 @@ pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
     };
     let store_pool = pool.as_ref();
     let result = runtime::block_on(options, move || async move {
+        let jwks = match &plan.jwks {
+            Some(jwks) => Some(Arc::new(jwks_auth(jwks, Arc::clone(&plan.clock))?)),
+            None => None,
+        };
         let store = match (&plan.storage, store_pool) {
             (Some(directory), Some(pool)) => {
                 EdgeStore::open_sqlite(directory, STORE_FILE, plan.retention, pool).await?

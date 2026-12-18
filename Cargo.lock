@@ -385,6 +385,7 @@ dependencies = [
  "azuniverse-clock",
  "azuniverse-discovery",
  "azuniverse-faults",
+ "azuniverse-http",
  "azuniverse-identity",
  "azuniverse-runtime",
  "azuniverse-seed",
