@@ -128,10 +128,7 @@ impl RsaKey {
         digest: &[u8],
         signature: &[u8],
     ) -> Result<bool, CryptoError> {
-        let (_, parameters) = scheme(alg).ok_or(CryptoError::Backend("not an RSA algorithm"))?;
-        let digest = import_digest(alg, digest)?;
-        let public = UnparsedPublicKey::new(parameters, self.signing.public_key().as_ref());
-        Ok(public.verify_digest(&digest, signature).is_ok())
+        verify_rsa_digest(self.signing.public_key(), alg, digest, signature)
     }
 
     pub(crate) fn encrypt(
@@ -182,6 +179,19 @@ impl RsaKey {
         plaintext.truncate(written);
         Ok(Secret::new(plaintext))
     }
+}
+
+/// Verify a pre-hashed signature without importing private key material.
+pub fn verify_rsa_digest(
+    key: &aws_lc_rs::rsa::PublicKey,
+    alg: SignatureAlgorithm,
+    digest: &[u8],
+    signature: &[u8],
+) -> Result<bool, CryptoError> {
+    let (_, parameters) = scheme(alg).ok_or(CryptoError::Backend("not an RSA algorithm"))?;
+    let digest = import_digest(alg, digest)?;
+    let public = UnparsedPublicKey::new(parameters, key.as_ref());
+    Ok(public.verify_digest(&digest, signature).is_ok())
 }
 
 fn scheme(alg: SignatureAlgorithm) -> Option<(&'static dyn RsaEncoding, &'static RsaParameters)> {

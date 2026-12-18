@@ -18,3 +18,4 @@ mod rsa;
 pub use error::CryptoError;
 pub use key::{VaultKey, VaultSku, default_key_ops, sha1_thumbprint};
 pub use policy::authorize;
+pub use rsa::verify_rsa_digest;

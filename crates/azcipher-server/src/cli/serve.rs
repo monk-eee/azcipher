@@ -29,6 +29,10 @@ const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Args, Debug, Clone)]
 pub struct ServeArgs {
+    /// Linux only: serve one externally held RS256 key using a public JSON descriptor.
+    #[cfg(target_os = "linux")]
+    #[arg(long, value_name = "PATH")]
+    pub external_signer: Option<PathBuf>,
     /// `standard` rejects `-HSM` key types.
     #[arg(long, value_enum, default_value_t = SkuArg::Premium)]
     pub sku: SkuArg,
@@ -115,6 +119,8 @@ pub const IDENTITY_HEADER_ENV: &str = "AZCIPHER_IDENTITY_HEADER";
 
 /// Everything `serve` resolved before the runtime starts.
 struct Plan {
+    #[cfg(target_os = "linux")]
+    external: Option<Arc<crate::external::Signer>>,
     config: RuntimeConfig,
     service: ServiceConfig,
     retention: RetentionDays,
@@ -235,6 +241,36 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         }
         _ => None,
     };
+    #[cfg(target_os = "linux")]
+    let external = if let Some(path) = &args.external_signer {
+        if !cli.data_addr().ip().is_loopback()
+            || !config.admin_addr.ip().is_loopback()
+            || tls.is_none()
+            || args.auth != AuthArg::Jwks
+            || args.authz != AuthzArg::Roles
+            || args.jwks_file.is_none()
+            || args.jwks_issuers.len() != 1
+            || args.managed_identity
+            || args.monitor
+            || !args.vaults.is_empty()
+            || config.location.is_some()
+            || config.seed.is_some()
+            || config.test_clock.is_enabled()
+            || config.fault_injection
+        {
+            return Err(app_err!(
+                "--external-signer requires loopback HTTPS, --in-memory, --auth jwks, \
+                 --jwks-file, one --jwks-issuer and --authz roles; no managed identity, \
+                 extra vaults, seed, monitor, test clock or faults"
+            ));
+        }
+        Some(Arc::new(crate::external::Signer::load(
+            path,
+            &args.advertise_hosts,
+        )?))
+    } else {
+        None
+    };
     let seed = config.seed.as_deref().map(Seed::load).transpose()?;
     let service = ServiceConfig {
         sku: match args.sku {
@@ -259,6 +295,8 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         ..ServiceConfig::default()
     };
     Ok(Plan {
+        #[cfg(target_os = "linux")]
+        external,
         retention: RetentionDays::new(args.soft_delete_days)
             .ok_or_else(|| app_err!("--soft-delete-days must be 7 to 90"))?,
         storage: config.location.clone(),
@@ -441,9 +479,14 @@ pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
         telemetry::record(telemetry::UnencryptedAtRest {
             storage: store.kind().to_owned(),
         });
-        let service = Arc::new(
-            VaultService::new(store, plan.service.clone())?.with_clock(Arc::clone(&plan.clock)),
-        );
+        let service =
+            VaultService::new(store, plan.service.clone())?.with_clock(Arc::clone(&plan.clock));
+        #[cfg(target_os = "linux")]
+        let service = VaultService {
+            external: plan.external.clone(),
+            ..service
+        };
+        let service = Arc::new(service);
         let served = serve(
             &plan,
             Arc::clone(&service),

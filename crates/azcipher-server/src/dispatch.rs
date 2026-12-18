@@ -351,6 +351,10 @@ impl<S: VaultStore> VaultService<S> {
             api,
             now: request.now,
         };
+        #[cfg(target_os = "linux")]
+        if let Some(signer) = &self.external {
+            return signer.execute(&call, &caller, route, &request.body).await;
+        }
         self.execute(&call, route, &target, &request.body).await
     }
 

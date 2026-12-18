@@ -49,6 +49,14 @@ Console.WriteLine("Round trip passed");
 
 In the same shell run `dotnet run --file "$demo/Quickstart.cs"`; expect `Round trip passed`, not the secret value. Browse masked metadata at `http://127.0.0.1:10021/ui`. When finished, bring the server to the foreground with `fg`, press Ctrl-C, then remove the temporary directory and unset `IDENTITY_HEADER`, `IDENTITY_ENDPOINT`, and `AZCIPHER_CA_FILE`.
 
+### External signing (experimental, Linux)
+
+With `serve --external-signer`, one disposable RSA key lives in a separate
+process. Azcipher serves public key discovery and versioned RS256 signing
+only. See the [isolated signer example](examples/external-signer/README.md)
+for the trust requirements, protocol and limits. This is not a production
+key custody service.
+
 ## SDK challenge verification
 
 Current Azure Key Vault SDKs check that the `resource` in the `401 WWW-Authenticate` Bearer challenge matches the vault host domain. Because `localhost` and `*.vault.localhost` do not match `vault.azure.net`, clients connecting over loopback must disable challenge resource verification:
