@@ -11,8 +11,8 @@
 
 use anyspawn::Spawner;
 use arty::core::ThreadAware as _;
-use arty::runtime::Runtime;
-use arty::runtime::policy::{BlockingPoolPolicy, MonitorPolicy, WorkersPolicy};
+use arty::runtime::policy::MonitorPolicy;
+use arty::runtime::{Runtime, ThreadPool};
 use arty::task::{Context as TaskContext, Scheduler};
 use arty_tokio::TokioCompatExt as _;
 use ohno::{AppError, IntoAppError as _, app_err};
@@ -75,9 +75,11 @@ where
         .enable_all()
         .build()
         .into_app_err("could not start the I/O reactor")?;
-    let workers = match options.workers {
-        Workers::AllCores => WorkersPolicy::all(),
-        Workers::Exactly(count) => WorkersPolicy::exactly(count.max(1)),
+    let thread_pool = match options.workers {
+        Workers::AllCores => ThreadPool::per_processor().max_blocking_threads(BLOCKING_THREADS),
+        Workers::Exactly(count) => ThreadPool::new()
+            .async_workers(count.max(1))
+            .max_blocking_threads(BLOCKING_THREADS),
     };
     let monitor = if options.monitor {
         MonitorPolicy::enabled()
@@ -86,8 +88,7 @@ where
     };
     let runtime = Runtime::builder()
         .name(options.name)
-        .workers(workers)
-        .blocking_pool(BlockingPoolPolicy::shared().max(BLOCKING_THREADS))
+        .thread_pool(thread_pool)
         .monitor(monitor)
         .tokio_compat_with(reactor.handle())
         .build()
@@ -221,8 +222,11 @@ impl StorePool {
     pub fn start(name: &'static str, threads: usize) -> Result<Self, AppError> {
         let runtime = Runtime::builder()
             .name(name)
-            .workers(WorkersPolicy::exactly(1))
-            .blocking_pool(BlockingPoolPolicy::shared().max(threads.max(1)))
+            .thread_pool(
+                ThreadPool::new()
+                    .async_workers(1)
+                    .max_blocking_threads(threads.max(1)),
+            )
             .monitor(MonitorPolicy::disabled())
             .build()
             .into_app_err("could not start the store runtime")?;
