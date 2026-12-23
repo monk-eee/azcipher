@@ -57,7 +57,10 @@ its synthetic smoke test. Run `uv run external-signer/smoke.py ./azcipher`
 from a verified, unpacked archive. The image contains only the server;
 never mount a signing key into it. The setup action installs the CLI only.
 
-Dispatch **Release** with `dry_run: true` (the default) to run Rust checks, build the six archives, exercise each native executable (`--version`, `doctor`, `conformance export`), and download `release-bundle` from the run. A preview never publishes a release or logs into GHCR.
+1. Start **Release** by hand on the commit you will tag. This preview runs the Rust checks, builds the six archives, exercises each native executable (`--version`, `doctor`, `conformance export`), builds the container image, and sets and reads a secret in it on both architectures. It publishes nothing and doesn't log into GHCR. The files are in `release-preview` and `image-candidate`. If a job fails, choose **Re-run failed jobs**. After **Re-run all jobs** it's unclear which files were tested, so a tag refuses them.
+2. Push a `v*` tag on exactly that commit. It publishes the preview's files and image in a few minutes and needs no Mac. It stops if that commit has no passed preview, if the preview's files have expired (after 90 days) or if the version is already released.
+
+The release page links to the preview, because the signed provenance names the tag's run, which only fetched the files.
 
 [Release dry-run #2](https://github.com/monk-eee/azcipher/actions/runs/47727758728) passed on all six native targets. The Rust checks passed the masked `/ui` inventory test, and the bundle job verified SPDX SBOM coverage and `SHA256SUMS`. Its **Render and check the Homebrew formula** step passed `ruby -c dist/azcipher.rb`. The preview skipped the image and publish jobs; the subsequent v0.1.0 tag run passed all 14 jobs.
 
@@ -69,7 +72,7 @@ Dispatch **Release** with `dry_run: true` (the default) to run Rust checks, buil
 
 Each archive contains the binary and both licenses. After verifying the bundle checksums, the workflow renders `azcipher.rb` from them and checks its syntax with `ruby -c`. The [v0.1.0 formula](https://github.com/monk-eee/azcipher/releases/download/v0.1.0/azcipher.rb) is attached to the release. There is no separate Homebrew tap repository.
 
-The [release workflow](../.github/workflows/release.yml) requires a `v*` tag matching the workspace version. GitHub build attestations are not Windows Authenticode signatures or macOS notarization. The release page starts with that version's section of [CHANGELOG.md](../CHANGELOG.md), and the workflow, including a preview, stops if the section is missing or empty. The `latest` image tag moves to the newest stable version after its GitHub release is published. If a job fails, choose **Re-run failed jobs**; **Re-run all jobs** stops if the version is already released. There is no Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
+The [release workflow](../.github/workflows/release.yml) requires a `v*` tag matching the workspace version. GitHub build attestations are not Windows Authenticode signatures or macOS notarization. The release page starts with that version's section of [CHANGELOG.md](../CHANGELOG.md), and the workflow, including a preview, stops if the section is missing or empty. The `latest` image tag moves to the newest stable version after its GitHub release is published. There is no Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
 
 ### Render the Homebrew formula
 
