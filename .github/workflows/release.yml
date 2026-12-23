@@ -78,6 +78,10 @@ jobs:
           done
           docker build -t azcipher:verify .
           docker run --rm --network none azcipher:verify --version
+      # The shared checks use an Intel Mac, so this is the only Apple silicon test run.
+      - name: Test on Apple silicon before packaging
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: cargo test --locked --workspace --all-features
       - if: runner.os != 'Linux'
         run: cargo build --locked --release -p azcipher-server --bin azcipher --target ${{ matrix.target }}
       - name: Refuse a Linux binary that needs glibc newer than 2.35
