@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.4"
+version = "0.2.5"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -26,10 +26,10 @@ anyspawn = { version = "0.13", default-features = false, features = ["arty"] }
 arty = { version = "0.8", default-features = false, features = ["rt"] }
 # `prebuilt-nasm` lets Windows builds proceed without a NASM install (ADR-0004 spike).
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm", "ring-io"] }
-azcipher-cert = { version = "=0.2.4", path = "crates/azcipher-cert" }
-azcipher-crypto = { version = "=0.2.4", path = "crates/azcipher-crypto" }
-azcipher-store = { version = "=0.2.4", path = "crates/azcipher-store" }
-azcipher-wire = { version = "=0.2.4", path = "crates/azcipher-wire" }
+azcipher-cert = { version = "=0.2.5", path = "crates/azcipher-cert" }
+azcipher-crypto = { version = "=0.2.5", path = "crates/azcipher-crypto" }
+azcipher-store = { version = "=0.2.5", path = "crates/azcipher-store" }
+azcipher-wire = { version = "=0.2.5", path = "crates/azcipher-wire" }
 # Exact published platform pins (ADR-0002, ADR-0009, ADR-0010); never git dependencies.
 azuniverse-clock = { version = "=0.3.7", default-features = false }
 azuniverse-discovery = { version = "=0.3.7", default-features = false }

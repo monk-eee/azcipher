@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-24
+
+### Fixed
+
+- **Making a large key no longer holds up other key and certificate requests.**
+  While Azcipher made an RSA-4096 key, signing with another key waited until it was
+  done. In our tests that took half a second or more. Now it takes under a
+  millisecond. Up to 64 such requests run at once; reading secrets was never held up.
+  While several large keys are being made on Linux, some secret reads take a few
+  milliseconds longer than before.
+
+### Changed
+
+- Uses azuniverse 0.3.7.
 ## [0.2.4] - 2026-12-24
 
 ### Fixed

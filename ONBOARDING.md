@@ -26,7 +26,7 @@ Use `GET /ui` on the admin port to browse local vault metadata, or `GET /ui/data
 
 ## Workspace layout
 
-The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnable `azcipher` binary. Use a [published v0.2.4 binary or container image](docs/releases.md), follow the [native quick start](README.md#working-locally), or [build with Compose](docs/releases.md#run-locally-with-compose). To trace a request, compare [service replay](crates/azcipher-server/tests/cassette_replay.rs) with [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs): they exercise the same 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs.
+The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnable `azcipher` binary. Use a [published v0.2.5 binary or container image](docs/releases.md), follow the [native quick start](README.md#working-locally), or [build with Compose](docs/releases.md#run-locally-with-compose). To trace a request, compare [service replay](crates/azcipher-server/tests/cassette_replay.rs) with [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs): they exercise the same 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs.
 
 | Crate | Responsibility |
 | --- | --- |
