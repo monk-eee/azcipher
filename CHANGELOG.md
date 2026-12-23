@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-24
+
+### Fixed
+
+- **Azcipher keeps answering when nobody reads its log (#55).** If its log went
+  to a pipe that nobody read, as when a test runner captures the output, every
+  request that logged something waited for ever once the pipe was full, and
+  Azcipher didn't stop when asked. Now requests never wait for the log. If the
+  reader is too slow, lines are dropped, and `azcipher.log.dropped` says how
+  many. Lines are written up to 20 ms later, so a killed process can lose the last
+  ones.
+- **Azcipher recovers from an internal error with `--in-memory`.** After a panic
+  while creating or using a key or certificate, it refused every request until it was
+  restarted. Now later requests work, and the failed one changes nothing.
+- **Closing standard output early no longer stops Azcipher.** With
+  `--managed-identity`, it could stop if a script closed standard output after reading
+  the first two addresses.
+
 ## [0.2.3] - 2026-12-23
 
 ### Security

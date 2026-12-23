@@ -13,7 +13,7 @@ pub type StoreResult<T> = Result<Result<T, KeyVaultError>, StoreError>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StoreErrorKind {
-    /// The backend cannot serve requests (for example a poisoned lock).
+    /// The backend cannot serve requests.
     Unavailable,
     /// The commit was aborted before any state changed.
     CommitFailed,

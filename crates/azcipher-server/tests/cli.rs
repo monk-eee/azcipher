@@ -14,6 +14,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::Arc;
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 use tokio_rustls::rustls;
 
@@ -30,6 +31,10 @@ mod external;
 /// Opt-in `AZUNIVERSE_ADMIN_URL` discovery registration through the built binary.
 #[path = "cli/host_reg.rs"]
 mod host_reg;
+
+/// A server whose output nobody reads.
+#[path = "cli/unread_log.rs"]
+mod unread_log;
 
 fn azcipher(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
@@ -248,6 +253,8 @@ struct Server {
     data: SocketAddr,
     admin_url: String,
     stderr: std::thread::JoinHandle<String>,
+    /// While this is held, nobody reads standard error.
+    unread: Option<Sender<()>>,
 }
 
 impl Server {
@@ -260,6 +267,13 @@ impl Server {
     }
 
     fn spawn_with_env(storage: &[&str], extra: &[&str], envs: &[(&str, &str)]) -> Self {
+        let mut server = Self::spawn_unread(storage, extra, envs);
+        server.unread = None;
+        server
+    }
+
+    /// Leaves standard error unread until `unread` is dropped or the server has stopped.
+    fn spawn_unread(storage: &[&str], extra: &[&str], envs: &[(&str, &str)]) -> Self {
         let mut command = Command::new(BIN);
         command
             .arg("serve")
@@ -283,7 +297,9 @@ impl Server {
         let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take();
         let mut errors = child.stderr.take().unwrap();
+        let (unread, start_reading) = std::sync::mpsc::channel::<()>();
         let stderr = std::thread::spawn(move || {
+            let _ = start_reading.recv();
             let mut text = String::new();
             let _ = errors.read_to_string(&mut text);
             text
@@ -304,6 +320,7 @@ impl Server {
             data,
             admin_url,
             stderr,
+            unread: Some(unread),
         }
     }
 
@@ -313,6 +330,7 @@ impl Server {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             if let Some(status) = self.child.try_wait().unwrap() {
+                drop(self.unread.take());
                 return (status.success(), self.stderr.join().unwrap());
             }
             assert!(Instant::now() < deadline, "serve did not stop on stdin EOF");

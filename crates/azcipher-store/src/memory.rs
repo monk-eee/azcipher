@@ -11,7 +11,7 @@ use crate::time::{RetentionDays, UnixMillis};
 use azcipher_wire::VaultName;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Platform fault injection targets. Disarmed by default.
 #[derive(Debug, Default)]
@@ -68,10 +68,10 @@ impl MemoryVaultStore {
         &self.faults
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, BTreeMap<VaultName, VaultState>>, StoreError> {
-        self.vaults
-            .lock()
-            .map_err(|_| StoreError::new(StoreErrorKind::Unavailable, "vault state lock poisoned"))
+    /// A panic under this lock leaves every vault whole, so later requests carry on: a write
+    /// swaps in a finished copy, and a read only drops expired tombstones, one at a time.
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<VaultName, VaultState>> {
+        self.vaults.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn ctx(&self, now: UnixMillis) -> Ctx {
@@ -89,7 +89,7 @@ impl MemoryVaultStore {
         command: impl FnOnce(&mut VaultState, &Ctx) -> Outcome<T>,
     ) -> StoreResult<T> {
         let ctx = self.ctx(now);
-        let mut vaults = self.lock()?;
+        let mut vaults = self.lock();
         let mut empty = VaultState::default();
         let state = vaults.get_mut(vault).unwrap_or(&mut empty);
         split(command(state, &ctx))
@@ -102,7 +102,7 @@ impl MemoryVaultStore {
         command: impl FnOnce(&mut VaultState, &Ctx) -> Outcome<T>,
     ) -> StoreResult<T> {
         let ctx = self.ctx(now);
-        let mut vaults = self.lock()?;
+        let mut vaults = self.lock();
         let mut staged = vaults.get(vault).cloned().unwrap_or_default();
         let value = match split(command(&mut staged, &ctx))? {
             Ok(value) => value,
@@ -135,7 +135,7 @@ impl Backend for MemoryVaultStore {
         }
     }
     async fn sweep(&self, now: UnixMillis, limit: usize) -> Result<SweepReport, StoreError> {
-        let mut vaults = self.lock()?;
+        let mut vaults = self.lock();
         let mut report = SweepReport::default();
         for state in vaults.values_mut() {
             let due: Vec<_> = state
@@ -154,5 +154,46 @@ impl Backend for MemoryVaultStore {
             }
         }
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{NewVersion, Payload};
+    use azcipher_wire::{Attributes, ObjectKind, ObjectVersion, Secret};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    #[test]
+    fn a_panic_in_a_write_changes_nothing_and_later_requests_work() {
+        let store = MemoryVaultStore::default();
+        let vault: VaultName = "default".parse().unwrap();
+        let now = UnixMillis::new(1_767_225_600_000);
+        let name = "kept".parse().unwrap();
+        let new = NewVersion {
+            version: "0123456789abcdef0123456789abcdef"
+                .parse::<ObjectVersion>()
+                .unwrap(),
+            attributes: Attributes::default(),
+            tags: None,
+            content_type: None,
+            payload: Payload::Secret(Secret::new("value".to_owned())),
+            verb: "set",
+        };
+        let set = store.write(&vault, now, |state, ctx| {
+            state.append(ObjectKind::Secret, &name, new, ctx)
+        });
+        assert!(set.unwrap().is_ok());
+
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            store.write(&vault, now, |state, _| -> Outcome<()> {
+                state.active.clear();
+                panic!("halfway through")
+            })
+        }));
+        assert!(panicked.is_err());
+
+        let kept = store.read(&vault, now, |state, _| Ok(state.active.len()));
+        assert_eq!(kept.unwrap().unwrap(), 1);
     }
 }

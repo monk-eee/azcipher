@@ -15,12 +15,14 @@ use crate::{
 use azcipher_store::{MemoryVaultStore, RetentionDays};
 use azcipher_wire::AdvertisedHost;
 use azuniverse_runtime::{
-    AdminAccess, AdminAccessArgs, LogSettings, RuntimeConfig, RuntimeDefaults, shutdown_on_signal,
+    AdminAccess, AdminAccessArgs, DroppedLines, LogSettings, LogWriter, RuntimeConfig,
+    RuntimeDefaults, shutdown_on_signal,
 };
 use azuniverse_tls::{Settings, TlsOptions};
 use clap::{Args, ValueEnum};
 use ohno::{AppError, IntoAppError as _, app_err};
 use serde_json::{Map, Value, json};
+use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -332,22 +334,30 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
     })
 }
 
-fn install_logging(settings: &LogSettings) -> Result<(), AppError> {
-    let out: Box<dyn std::io::Write + Send> = match &settings.file {
-        Some(path) => Box::new(
+/// Requests never wait for whoever reads the log. Drain the writer before the process ends.
+fn install_logging(settings: &LogSettings) -> Result<LogWriter, AppError> {
+    let format = settings.format;
+    let notice = move |dropped: &DroppedLines| telemetry::dropped_line(format, dropped);
+    let log = match &settings.file {
+        Some(path) => LogWriter::start_file(
             std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(path)
                 .into_app_err("could not open --log-file")?,
+            notice,
         ),
-        None => Box::new(std::io::stderr()),
-    };
+        None => LogWriter::start(std::io::stderr(), notice),
+    }
+    .into_app_err("could not start the log writer")?;
+    if settings.file.is_none() {
+        log.catch_panics();
+    }
     telemetry::install(telemetry::build_sink(LineProcessor::new(
-        settings.format,
-        out,
+        format,
+        Box::new(log.clone()),
     )));
-    Ok(())
+    Ok(log)
 }
 
 struct PreparedTls {
@@ -485,7 +495,13 @@ fn jwks_auth(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
 
 pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
     let plan = plan(cli, args)?;
-    install_logging(&plan.config.log)?;
+    let log = install_logging(&plan.config.log)?;
+    let served = run_plan(cli, args, plan);
+    log.drain();
+    served
+}
+
+fn run_plan(cli: &Cli, args: &ServeArgs, plan: Plan) -> Result<(), AppError> {
     let identity = plan.jwks.as_ref().and_then(|jwks| jwks.identity.clone());
     let options = RuntimeOptions {
         monitor: args.monitor,
@@ -617,11 +633,14 @@ async fn serve(
         }
         None => None,
     };
-    // Scripts read these lines to find ephemeral ports.
-    println!("azcipher data plane: {}", started.data_url);
-    println!("azcipher admin: {}", started.admin_url);
+    // Scripts read these lines to find ephemeral ports. One may close standard output once it
+    // has what it needs, which must not end the server as `println!` would.
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "azcipher data plane: {}", started.data_url);
+    let _ = writeln!(out, "azcipher admin: {}", started.admin_url);
     if identity.is_some() {
-        println!(
+        let _ = writeln!(
+            out,
             "azcipher identity endpoint: {}{MANAGED_IDENTITY_PATH}",
             started.admin_url
         );

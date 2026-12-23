@@ -60,13 +60,13 @@ pub use request::{MAX_BODY_BYTES, VaultRequest, VaultResponse};
 pub use seed::{Seed, SeedCertificate, SeedKey, SeedRoleAssignment, SeedSecret, SeedVault};
 pub use seed_apply::{SeedEntryError, SeedFailure};
 
-use crate::error::{Failure, Outcome};
+use crate::error::Outcome;
 use crate::faults::FaultInjector;
 use azcipher_store::{UnixMillis, VaultStore};
 use azcipher_wire::{AdvertisedHost, ApiVersionPolicy, KeyVaultError, VaultHost, VaultName};
-use ohno::{AppError, IntoAppError as _, app_err};
+use ohno::{AppError, IntoAppError as _};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 /// Service-wide settings chosen by the CLI (`--sku`, `--auth`, `--authz`, `--vault`,
 /// `--advertise-host`, `--fault-injection`, `--fault-seed`).
@@ -236,10 +236,13 @@ impl<S: VaultStore> VaultService<S> {
         object_id: &str,
         roles: impl IntoIterator<Item = KeyVaultRole>,
     ) -> Result<bool, AppError> {
+        // The caller's iterator runs before the lock is taken, so nothing under it can panic
+        // halfway, and a poisoned lock still guards whole assignments.
+        let roles: BTreeSet<KeyVaultRole> = roles.into_iter().collect();
         let mut assignments = self
             .assignments
             .write()
-            .map_err(|_| app_err!("role assignment lock poisoned"))?;
+            .unwrap_or_else(PoisonError::into_inner);
         let assigned = assignments
             .entry(object_id.to_ascii_lowercase())
             .or_default();
@@ -289,7 +292,7 @@ impl<S: VaultStore> VaultService<S> {
         let assignments = self
             .assignments
             .read()
-            .map_err(|_| Failure::Internal("role assignment lock poisoned"))?;
+            .unwrap_or_else(PoisonError::into_inner);
         let assigned = caller
             .object_id
             .as_ref()
