@@ -164,12 +164,8 @@ impl<D: Dispatch> DataPlane<D> {
             let _permit = permit;
             runtime::wait(dispatch.dispatch(request))
         });
-        match work {
-            Ok(handle) => handle.await.unwrap_or_else(|_| {
-                request::failure(&Failure::Internal("offloaded request failed"))
-            }),
-            Err(_) => request::failure(&Failure::Internal("could not offload the request")),
-        }
+        work.await
+            .unwrap_or_else(|_| request::failure(&Failure::Internal("offloaded request failed")))
     }
 }
 

@@ -5,7 +5,7 @@
 //! edge over loopback HTTPS around the same service, and every request is serialized onto a
 //! socket and every response parsed back from HTTP.
 
-use azcipher_server::edge::runtime::{RuntimeOptions, Workers};
+use azcipher_server::edge::runtime::RuntimeOptions;
 use azcipher_server::edge::{BackgroundServer, EdgeConfig, EdgeService, EdgeStore, Platform};
 use azcipher_server::{ServiceConfig, TestClock, VaultRequest, VaultResponse, VaultService};
 use azcipher_store::{MemoryVaultStore, RetentionDays, UnixMillis};
@@ -186,7 +186,6 @@ impl HttpDriver {
     ) -> Self {
         let options = RuntimeOptions {
             name: "replay",
-            workers: Workers::Exactly(2),
             monitor: false,
         };
         let config = EdgeConfig {

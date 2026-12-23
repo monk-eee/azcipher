@@ -579,7 +579,7 @@ async fn serve(
         let report = runtime::spawn_blocking(move || {
             runtime::wait(service.apply_seed(&seed, service.now()))
                 .map_err(|failure| app_err!("seed failed: {failure}"))
-        })?
+        })
         .await
         .into_app_err("seed task failed")??;
         telemetry::record(telemetry::SeedApplied {
@@ -595,7 +595,7 @@ async fn serve(
                 plan.service.clone(),
             );
             let prepared =
-                runtime::spawn_blocking(move || prepare_tls(&settings, &location, &service))?
+                runtime::spawn_blocking(move || prepare_tls(&settings, &location, &service))
                     .await
                     .into_app_err("TLS task failed")??;
             (Some(prepared.config), prepared.ca_file)
@@ -648,11 +648,11 @@ async fn serve(
     let maintained = runtime::spawn(maintenance(
         Arc::clone(platform.service()),
         shutdown.clone(),
-    ))?;
+    ));
     let signals = shutdown.clone();
     drop(runtime::spawn(async move {
         let _ = shutdown_on_signal(signals, stdin_eof).await;
-    })?);
+    }));
     let joined = started.join().await;
     if let Some(registration) = host_reg {
         registration.deregister().await;
@@ -686,12 +686,9 @@ async fn maintenance(service: Arc<EdgeService>, shutdown: Shutdown) {
         }
         let service = Arc::clone(&service);
         let pass = runtime::spawn_blocking(move || runtime::wait(service.run_maintenance()));
-        let failure = match pass {
-            Ok(handle) => match handle.await {
-                Ok(Ok(_)) => continue,
-                Ok(Err(error)) => error.to_string(),
-                Err(error) => error.to_string(),
-            },
+        let failure = match pass.await {
+            Ok(Ok(_)) => continue,
+            Ok(Err(error)) => error.to_string(),
             Err(error) => error.to_string(),
         };
         telemetry::record(telemetry::MaintenanceFailed { error: failure });

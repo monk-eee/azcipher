@@ -10,7 +10,7 @@
 
 Microsoft Oxidizer and `arty` are non-negotiable platform foundations for every Azcipher crate and for the `azcipher-server` binary:
 
-- **Runtime and task spawning:** Boot the binary with `arty` (`0.7`) and isolate `arty_tokio` (`0.3`) strictly to the root TCP/TLS/Hyper accept seam in `azcipher-server` until native `arty` network drivers ship. Route task spawning and blocking SQLite/crypto offload through `anyspawn` (`0.12`, features `arty`, `observed`) via Azuniverse. Library crates (`azcipher-wire`, `azcipher-crypto`, `azcipher-cert`, `azcipher-store`) must have zero normal dependencies on `tokio`.
+- **Runtime and task spawning:** Boot the binary with the shared `arty` startup code in `azuniverse-runtime` (`boot`), which also owns `arty_tokio`, the passive socket and timer reactor, until native `arty` network drivers ship. Spawn tasks and blocking crypto work through its `exec` module. SQLite reads use a separate `StorePool` (`arty` and `anyspawn`). Library crates (`azcipher-wire`, `azcipher-crypto`, `azcipher-cert`, `azcipher-store`) must have zero normal dependencies on `tokio`.
 - **Allocator, telemetry, and privacy:**
   - Wire `rallocator` (`0.5`) with `rallocator::rallocator!(backend = dynamic, default = system)` so Seismograph allocation telemetry works safely on every target (including non-4-KiB ARM64 Linux hosts) under `#![forbid(unsafe_code)]`.
   - Keep `seismograph` (`0.6`) monitoring disabled by default so the local emulator opens no diagnostics socket.
