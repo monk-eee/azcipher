@@ -1,14 +1,14 @@
-//! A server whose log nobody reads keeps answering, and stops when asked.
+//! A server whose output nobody reads keeps answering, and stops when asked.
 
-use super::{Server, TOKEN, azcipher, stderr};
+use super::{BIN, Server, TOKEN, azcipher, stderr};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// Each is logged once, which is more than the pipe and the log writer hold together.
 const REJECTED: usize = 12_000;
 
-/// `serve` prints a third line here, after `Server` has closed standard output.
 fn start() -> Server {
     Server::spawn_unread(
         &["--in-memory"],
@@ -80,4 +80,34 @@ fn a_late_reader_learns_how_many_lines_are_missing() {
         .sum();
     assert!(dropped > 0, "nothing was dropped");
     assert_eq!(kept + dropped, REJECTED + 1);
+}
+
+#[test]
+fn closed_standard_output_does_not_end_the_server() {
+    let mut child = Command::new(BIN)
+        .args(["serve", "--in-memory", "--insecure-http"])
+        .args(["--port", "0", "--admin-port", "0"])
+        .args(["--shutdown-on-stdin-eof", "--log-format", "text"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    let mut log = BufReader::new(child.stderr.take().unwrap())
+        .lines()
+        .map(Result::unwrap);
+    let admin_url = log
+        .find_map(|line| Some(line.split_once("listener=admin url=")?.1.to_owned()))
+        .expect("no admin address in the log");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !azcipher(&["status", "--ready", "--admin-url", &admin_url])
+        .status
+        .success()
+    {
+        assert!(Instant::now() < deadline, "{:?}", log.collect::<Vec<_>>());
+    }
+    drop(child.stdin.take());
+    let rest: Vec<String> = log.collect();
+    assert!(child.wait().unwrap().success(), "{rest:?}");
 }

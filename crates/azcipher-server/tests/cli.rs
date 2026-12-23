@@ -32,7 +32,7 @@ mod external;
 #[path = "cli/host_reg.rs"]
 mod host_reg;
 
-/// A server whose log nobody reads.
+/// A server whose output nobody reads.
 #[path = "cli/unread_log.rs"]
 mod unread_log;
 
