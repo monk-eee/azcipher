@@ -106,7 +106,7 @@ Use these settings only for a trusted loopback endpoint with test credentials. L
 
 ## Interoperability with Azuniverse
 
-Azcipher is built on the shared **[Azuniverse](https://github.com/monk-eee/azuniverse)** platform crates (`=0.3.0` — local CA, `--test-clock`, `--fault-injection`, idempotent `--seed azcipher.toml`, and SQLite WAL storage) and composes with every other `az*` emulator over real Azure wire protocols:
+Azcipher is built on the shared **[Azuniverse](https://github.com/monk-eee/azuniverse)** platform crates (`=0.3.4` — local CA, `--test-clock`, `--fault-injection`, idempotent `--seed azcipher.toml`, and SQLite WAL storage) and composes with every other `az*` emulator over real Azure wire protocols:
 
 - **Entra ID RS256 OAuth + RBAC with [Azguard](https://github.com/monk-eee/azguard):** Point Azcipher at Azguard's live JWKS URL so unmodified Key Vault SDKs using `DefaultAzureCredential` authenticate with real RS256 tokens and auto-refresh across key rotations:
 

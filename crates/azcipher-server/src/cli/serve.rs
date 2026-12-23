@@ -14,7 +14,9 @@ use crate::{
 };
 use azcipher_store::{MemoryVaultStore, RetentionDays};
 use azcipher_wire::AdvertisedHost;
-use azuniverse_runtime::{LogSettings, RuntimeConfig, RuntimeDefaults, shutdown_on_signal};
+use azuniverse_runtime::{
+    AdminAccess, AdminAccessArgs, LogSettings, RuntimeConfig, RuntimeDefaults, shutdown_on_signal,
+};
 use azuniverse_tls::{Settings, TlsOptions};
 use clap::{Args, ValueEnum};
 use ohno::{AppError, IntoAppError as _, app_err};
@@ -90,6 +92,8 @@ pub struct ServeArgs {
     /// Open the Seismograph runtime monitor (off by default; no diagnostics socket otherwise).
     #[arg(long)]
     pub monitor: bool,
+    #[command(flatten)]
+    pub access: AdminAccessArgs,
     /// Gracefully stop when the supervising process closes standard input.
     #[arg(long)]
     pub shutdown_on_stdin_eof: bool,
@@ -118,6 +122,9 @@ pub enum AuthzArg {
 /// stays out of process listings).
 pub const IDENTITY_HEADER_ENV: &str = "AZCIPHER_IDENTITY_HEADER";
 
+/// Comma-separated names added to `--allow-admin-host`.
+const ALLOW_ADMIN_HOST_ENV: &str = "AZCIPHER_ALLOW_ADMIN_HOST";
+
 /// Everything `serve` resolved before the runtime starts.
 struct Plan {
     #[cfg(target_os = "linux")]
@@ -134,6 +141,7 @@ struct Plan {
     seed: Option<Seed>,
     /// Optional supervising `azuniverse` host admin URL (`AZUNIVERSE_ADMIN_URL`).
     host_admin_url: Option<String>,
+    access: AdminAccess,
 }
 
 /// `--auth jwks` trust: an optional JWKS file or live URL, its issuers, and the local managed identity.
@@ -297,6 +305,11 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         },
         ..ServiceConfig::default()
     };
+    let access = args
+        .access
+        .clone()
+        .resolve(std::env::var(ALLOW_ADMIN_HOST_ENV).ok().as_deref())
+        .into_app_err("invalid AZCIPHER_ALLOW_ADMIN_HOST")?;
     let host_admin_url = std::env::var(host_reg::ADMIN_URL_ENV)
         .ok()
         .map(|value| value.trim().to_owned())
@@ -315,6 +328,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         jwks,
         seed,
         host_admin_url,
+        access,
     })
 }
 
@@ -580,6 +594,7 @@ async fn serve(
         tls,
         status: status_fields(plan, platform.service().store().kind()),
         identity: identity.clone(),
+        access: plan.access.clone(),
     };
     let started = edge::start(&platform, config, &shutdown).await?;
     for (listener, url) in [("data", &started.data_url), ("admin", &started.admin_url)] {

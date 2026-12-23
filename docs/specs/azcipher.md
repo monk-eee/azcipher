@@ -224,7 +224,7 @@ RSA-PSS and ECDSA signatures vary per call. Recordings and replay tests never co
 | Port | Purpose |
 | --- | --- |
 | `10020` | Key Vault data plane over HTTPS (`https://127.0.0.1:10020`) |
-| `10021` | Admin listener: `/healthz`, `/readyz`, `/status`, `/metrics`, `/ui` |
+| `10021` | Admin listener: `/healthz`, `/readyz`, `/status`, `/metrics`, `/ui`. Refuses requests from other websites. Answers loopback names, private names when not bound to loopback, and `--allow-admin-host` names |
 
 By default Azcipher serves a single vault at `https://127.0.0.1:10020`. Named vaults (`--vault <name>`) use host-based addressing (`https://<name>.vault.localhost:10020`), and returned `id`, `kid`, and `recoveryId` URLs echo the host the client called. All listeners bind to loopback (`127.0.0.1`) by default.
 
