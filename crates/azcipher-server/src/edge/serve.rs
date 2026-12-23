@@ -1,4 +1,4 @@
-//! The accept seam: Tokio sockets and `tokio-rustls` under `arty_tokio`, with every connection
+//! The accept seam: Tokio sockets and `tokio-rustls`, with every connection
 //! served by `hyper` on an `arty` worker ([ADR-0006]).
 //!
 //! The loop accepts on the reactor, spreads connections across workers, bounds open
@@ -132,7 +132,7 @@ pub async fn serve<H: Handler>(
                 None => connection(stream, handler, shutdown).await,
             }
             drop(open);
-        })?);
+        }));
     }
     drop(open);
     drop(tcp);

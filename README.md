@@ -106,7 +106,7 @@ Use these settings only for a trusted loopback endpoint with test credentials. L
 
 ## Interoperability with Azuniverse
 
-Azcipher is built on the shared **[Azuniverse](https://github.com/monk-eee/azuniverse)** platform crates (`=0.3.6` — local CA, `--test-clock`, `--fault-injection`, idempotent `--seed azcipher.toml`, and SQLite WAL storage) and composes with every other `az*` emulator over real Azure wire protocols:
+Azcipher is built on the shared **[Azuniverse](https://github.com/monk-eee/azuniverse)** platform crates (`=0.3.7` — local CA, `--test-clock`, `--fault-injection`, idempotent `--seed azcipher.toml`, and SQLite WAL storage) and composes with every other `az*` emulator over real Azure wire protocols:
 
 - **Entra ID RS256 OAuth + RBAC with [Azguard](https://github.com/monk-eee/azguard):** Point Azcipher at Azguard's live JWKS URL so unmodified Key Vault SDKs using `DefaultAzureCredential` authenticate with real RS256 tokens and auto-refresh across key rotations:
 
@@ -124,7 +124,7 @@ azcipher serve --in-memory --location ./vault-data --tls-generate \
 
 | Product | Azure service | Default ports | Latest |
 | --- | --- | --- | --- |
-| **[Azuniverse](https://github.com/monk-eee/azuniverse)** | Optional shared host, local CA, `TestClock` fan-out & Workbench `/ui` | `10010` admin/UI, `10011` identity | `v0.3.6` |
+| **[Azuniverse](https://github.com/monk-eee/azuniverse)** | Optional shared host, local CA, `TestClock` fan-out & Workbench `/ui` | `10010` admin/UI, `10011` identity | `v0.3.7` |
 | **[Azuifer](https://github.com/monk-eee/azuifer)** | Azure Storage (Blob, Queue, Table, DFS, Files) | `10000`–`10004` data, `10005` admin | `v0.5.2` |
 | **Azcipher** *(this repo)* | Azure Key Vault (Secrets, Keys, Certificates) | `10020` HTTPS, `10021` admin | `v0.2.4` |
 | **[Azbus](https://github.com/monk-eee/azbus)** | Azure Service Bus (AMQP 1.0, AtomPub, WebSockets) | `10040` AMQP, `10041` HTTP, `10042` admin | `v0.1.2` |

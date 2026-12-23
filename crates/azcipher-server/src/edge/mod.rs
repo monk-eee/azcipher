@@ -141,8 +141,8 @@ pub async fn start(
     platform.health.register_bound("data-plane");
     platform.health.register_bound("admin");
     let tasks = vec![
-        runtime::spawn(serve::serve(data, Arc::new(data_plane), shutdown.clone()))?,
-        runtime::spawn(serve::serve(admin, Arc::new(admin_plane), shutdown.clone()))?,
+        runtime::spawn(serve::serve(data, Arc::new(data_plane), shutdown.clone())),
+        runtime::spawn(serve::serve(admin, Arc::new(admin_plane), shutdown.clone())),
     ];
     Ok(Started {
         data_url,

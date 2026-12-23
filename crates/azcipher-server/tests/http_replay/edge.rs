@@ -4,7 +4,7 @@
 use crate::support::*;
 use azcipher_server::edge::data::{DataPlane, Dispatch, EdgeMetrics};
 use azcipher_server::edge::identity::{JwksAuth, KEY_VAULT_AUDIENCES};
-use azcipher_server::edge::runtime::{self, RuntimeOptions, Workers};
+use azcipher_server::edge::runtime::{self, RuntimeOptions};
 use azcipher_server::edge::serve::{Listener, serve};
 use azcipher_server::edge::{EdgeStore, Platform, Shutdown};
 use azcipher_server::{
@@ -16,7 +16,8 @@ use azuniverse_identity::{ClientPolicy, IssuerConfig, LocalIssuer, MintRequest, 
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::net::{SocketAddr, TcpStream};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
 /// Answers every request with the name of the thread that ran the dispatch.
@@ -44,15 +45,34 @@ fn get(address: SocketAddr, method: &str, path: &str) -> VaultResponse {
     parse_response(&exchange(address, None, wire.as_bytes()))
 }
 
-#[test]
-fn requests_run_on_arty_workers_and_heavy_operations_on_the_arty_blocking_pool() {
+/// Holds each request for the key `slow` until `release` can be received from.
+struct SlowProbe {
+    started: mpsc::Sender<()>,
+    release: Mutex<mpsc::Receiver<()>>,
+}
+
+impl Dispatch for SlowProbe {
+    fn now(&self) -> UnixMillis {
+        UnixMillis::new(0)
+    }
+
+    async fn dispatch(&self, request: VaultRequest) -> VaultResponse {
+        if request.path_and_query.starts_with("/keys/slow/") {
+            self.started.send(()).unwrap();
+            let _ = self.release.lock().unwrap().recv();
+        }
+        ThreadProbe.dispatch(request).await
+    }
+}
+
+/// Serves `dispatch` until the returned shutdown triggers.
+fn probe(dispatch: impl Dispatch) -> (SocketAddr, Shutdown, JoinHandle<()>) {
     let (bound, address) = mpsc::channel();
     let shutdown = Shutdown::new();
     let stop = shutdown.clone();
     let server = std::thread::spawn(move || {
         let options = RuntimeOptions {
             name: "probe",
-            workers: Workers::Exactly(2),
             monitor: false,
         };
         runtime::block_on(options, move || async move {
@@ -60,25 +80,50 @@ fn requests_run_on_arty_workers_and_heavy_operations_on_the_arty_blocking_pool()
                 .await
                 .unwrap();
             bound.send(listener.local_addr().unwrap()).unwrap();
-            let plane = DataPlane::new(
-                Arc::new(ThreadProbe),
-                None,
-                Arc::new(EdgeMetrics::default()),
-            );
+            let plane = DataPlane::new(Arc::new(dispatch), None, Arc::new(EdgeMetrics::default()));
             serve(listener, Arc::new(plane), stop).await.unwrap();
         })
         .unwrap();
     });
-    let address = address.recv().unwrap();
+    (address.recv().unwrap(), shutdown, server)
+}
+
+#[test]
+fn a_slow_operation_holds_up_no_other_one() {
+    let (started, running) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let (address, shutdown, server) = probe(SlowProbe {
+        started,
+        release: Mutex::new(released),
+    });
+    let slow = std::thread::spawn(move || get(address, "POST", "/keys/slow/create").status);
+    running.recv().unwrap();
+
+    let (answered, answer) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = answered.send(get(address, "POST", "/keys/quick/0123/sign").status);
+    });
+    let quick = answer.recv_timeout(Duration::from_secs(10));
+    drop(release);
+    assert_eq!(slow.join().unwrap(), 200);
+    shutdown.trigger();
+    server.join().unwrap();
+    assert_eq!(quick, Ok(200), "signing waited for the slow request");
+}
+
+#[test]
+fn requests_run_on_arty_workers_and_heavy_operations_on_the_blocking_pool() {
+    let (address, shutdown, server) = probe(ThreadProbe);
     let name = |response: VaultResponse| String::from_utf8(response.body).unwrap();
 
     let inline: BTreeSet<String> = (0..6)
         .map(|_| name(get(address, "GET", "/secrets/s?api-version=7.6")))
         .collect();
+    let workers = std::thread::available_parallelism().unwrap().get();
     assert_eq!(
         inline.len(),
-        2,
-        "connections spread over both workers: {inline:?}"
+        workers.min(6),
+        "connections take turns: {inline:?}"
     );
     for thread in &inline {
         assert!(thread.starts_with("probe-async-"), "{thread}");

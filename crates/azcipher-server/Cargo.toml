@@ -21,7 +21,6 @@ path = "src/main.rs"
 [dependencies]
 anyspawn.workspace = true
 arty.workspace = true
-arty_tokio.workspace = true
 aws-lc-rs.workspace = true
 azcipher-cert.workspace = true
 azcipher-crypto.workspace = true
