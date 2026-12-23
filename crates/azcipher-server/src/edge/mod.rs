@@ -22,8 +22,8 @@ mod ui;
 
 use crate::{Clock, telemetry};
 use admin::AdminPlane;
+use azuniverse_runtime::PanicGuard;
 pub use azuniverse_runtime::{AdminAccess, HealthRegistry, Readiness, Shutdown};
-use azuniverse_runtime::{PanicGuard, carry_request};
 use data::{DataPlane, EdgeMetrics};
 use identity::JwksAuth;
 use msi::ManagedIdentity;
@@ -123,7 +123,6 @@ pub async fn start(
     // Every change is one transaction and no lock stays poisoned, so a panic ends only its own
     // request (azuniverse ADR-0019).
     let panics = PanicGuard::new(telemetry::request_panicked);
-    azuniverse_store::set_caller_scope(carry_request);
     platform.health.register(Arc::new(panics.clone()));
     let mut status = config.status;
     status.insert("data_url".into(), data_url.clone().into());
