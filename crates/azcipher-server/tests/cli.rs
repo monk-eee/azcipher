@@ -751,3 +751,41 @@ fn ui_lists_masked_vault_inventory_without_secret_values_or_private_material() {
         }
     }
 }
+
+#[test]
+fn the_admin_listener_refuses_other_names_and_websites() {
+    let server = Server::spawn_with_env(
+        &["--in-memory"],
+        &["--insecure-http", "--allow-admin-host", "azcipher"],
+        &[("AZCIPHER_ALLOW_ADMIN_HOST", "vault.example.test")],
+    );
+    let authority = server.admin_url.trim_start_matches("http://").to_owned();
+    let admin: SocketAddr = authority.parse().unwrap();
+    let get = |path: &str, headers: &str| {
+        let wire = format!("GET {path} HTTP/1.1\r\n{headers}connection: close\r\n\r\n");
+        request(admin, None, &wire)
+    };
+    let status = |path: &str, headers: &str| get(path, headers)[9..12].to_owned();
+    let own = format!("host: {authority}\r\n");
+    let same_page = format!("{own}origin: http://{authority}\r\n");
+    for headers in [
+        own.as_str(),
+        &same_page,
+        "host: azcipher:10021\r\n",
+        "host: vault.example.test\r\n",
+    ] {
+        assert_eq!(status("/ui/data.json", headers), "200", "{headers}");
+    }
+    let other_site = format!("{own}origin: https://other.example.test\r\n");
+    for path in ["/status", "/metrics", "/ui", "/ui/data.json", "/missing"] {
+        for headers in ["host: other.example.test\r\n", &other_site] {
+            assert_eq!(status(path, headers), "403", "{path} {headers}");
+        }
+    }
+    let refusal = json_body(&get("/status", &other_site));
+    assert_eq!(refusal["error"], "forbidden");
+    // Service names are for listeners that other containers can reach.
+    assert_eq!(status("/status", "host: vault:10021\r\n"), "403");
+    assert_eq!(status("/readyz", "host: probe.example.test\r\n"), "200");
+    assert!(server.stop().0);
+}

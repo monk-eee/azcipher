@@ -22,7 +22,7 @@ mod ui;
 
 use crate::Clock;
 use admin::AdminPlane;
-pub use azuniverse_runtime::{HealthRegistry, Readiness, Shutdown};
+pub use azuniverse_runtime::{AdminAccess, HealthRegistry, Readiness, Shutdown};
 use data::{DataPlane, EdgeMetrics};
 use identity::JwksAuth;
 use msi::ManagedIdentity;
@@ -81,6 +81,8 @@ pub struct EdgeConfig {
     pub status: Map<String, Value>,
     /// `--managed-identity`: served on the admin listener.
     pub identity: Option<Arc<ManagedIdentity>>,
+    /// Who may call the admin listener.
+    pub access: AdminAccess,
 }
 
 /// Bound listeners and their serving tasks.
@@ -127,6 +129,7 @@ pub async fn start(
         status,
     );
     let admin_plane = admin_plane
+        .with_access(config.access.for_listener(admin_addr))
         .with_identity(config.identity)
         .with_inventory(Arc::clone(&platform.service));
     admin_plane.set_admin_url(admin_url.clone());

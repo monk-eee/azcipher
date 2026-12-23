@@ -15,7 +15,7 @@ use super::serve::{Body, Handler};
 use super::store::EdgeService;
 use super::ui;
 use crate::Clock;
-use azuniverse_runtime::{HealthRegistry, Readiness};
+use azuniverse_runtime::{AdminAccess, HealthRegistry, Readiness};
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
@@ -60,6 +60,8 @@ pub struct AdminPlane {
     identity: Option<Arc<ManagedIdentity>>,
     /// The service `/ui` summarizes; without it `/ui` is not served.
     inventory: Option<Arc<EdgeService>>,
+    /// Which `Host` and `Origin` this listener answers.
+    access: AdminAccess,
 }
 
 impl AdminPlane {
@@ -80,6 +82,7 @@ impl AdminPlane {
             admin_url: OnceLock::new(),
             identity: None,
             inventory: None,
+            access: AdminAccess::new(),
         }
     }
 
@@ -94,6 +97,13 @@ impl AdminPlane {
     #[must_use]
     pub fn with_inventory(mut self, service: Arc<EdgeService>) -> Self {
         self.inventory = Some(service);
+        self
+    }
+
+    /// Replaces the default policy, which answers loopback names only.
+    #[must_use]
+    pub fn with_access(mut self, access: AdminAccess) -> Self {
+        self.access = access;
         self
     }
 
@@ -187,6 +197,9 @@ impl AdminPlane {
 impl Handler for AdminPlane {
     async fn call(self: Arc<Self>, request: Request<Incoming>) -> Response<Body> {
         let (method, uri) = (request.method(), request.uri());
+        if let Err(refusal) = self.access.check(uri, request.headers()) {
+            return respond(StatusCode::FORBIDDEN, JSON, refusal.to_json());
+        }
         if let Some(identity) = &self.identity
             && method == hyper::Method::GET
             && uri.path() == MANAGED_IDENTITY_PATH
