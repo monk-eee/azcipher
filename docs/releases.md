@@ -2,24 +2,24 @@
 
 [Azcipher v0.1.0](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) shipped on 2026-12-08 from commit `ed281e4`. The [release run](https://github.com/monk-eee/azcipher/actions/runs/47941924759) published six native archives and the `ghcr.io/monk-eee/azcipher:0.1.0` image for `linux/amd64` and `linux/arm64`. The image uses the non-root [Azure Linux 3.0 distroless base](../Dockerfile) and includes a BuildKit SBOM.
 
-### Download and verify v0.2.3
+### Download and verify v0.2.4
 
 From an empty directory, download the nine release assets. Check the six archives and Cargo SPDX SBOM against the checksum manifest, then verify GitHub's signed build provenance for the archive you intend to use (Linux x86_64 shown):
 
 ```sh
-gh release download v0.2.3 --repo monk-eee/azcipher
+gh release download v0.2.4 --repo monk-eee/azcipher
 sha256sum --check SHA256SUMS
-gh attestation verify azcipher-0.2.3-x86_64-unknown-linux-gnu.tar.gz --repo monk-eee/azcipher
+gh attestation verify azcipher-0.2.4-x86_64-unknown-linux-gnu.tar.gz --repo monk-eee/azcipher
 ```
 
 For the container, verify image provenance before pulling the versioned tag:
 
 ```sh
-gh attestation verify oci://ghcr.io/monk-eee/azcipher:0.2.3 --repo monk-eee/azcipher
-docker pull ghcr.io/monk-eee/azcipher:0.2.3
+gh attestation verify oci://ghcr.io/monk-eee/azcipher:0.2.4 --repo monk-eee/azcipher
+docker pull ghcr.io/monk-eee/azcipher:0.2.4
 ```
 
-To build from crates.io, run `cargo install azcipher-server --locked`. To install a release archive with `cargo-binstall`, use the [server manifest](../crates/azcipher-server/Cargo.toml) from a checkout of `v0.2.3`:
+To build from crates.io, run `cargo install azcipher-server --locked`. To install a release archive with `cargo-binstall`, use the [server manifest](../crates/azcipher-server/Cargo.toml) from a checkout of `v0.2.4`:
 
 ```sh
 cargo binstall --manifest-path crates/azcipher-server/Cargo.toml azcipher-server
@@ -28,9 +28,9 @@ cargo binstall --manifest-path crates/azcipher-server/Cargo.toml azcipher-server
 In a GitHub Actions job, pin both the [setup action](../action.yml) and the binary version. For a stricter pin, replace the action's tag with that tag's commit SHA. The action verifies the checksum and, by default, the archive attestation:
 
 ```yaml
-- uses: monk-eee/azcipher@v0.2.3
+- uses: monk-eee/azcipher@v0.2.4
   with:
-    version: '0.2.3'
+    version: '0.2.4'
 ```
 
 ## Run locally with Compose
