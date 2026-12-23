@@ -15,7 +15,7 @@ use super::serve::{Body, Handler};
 use super::store::EdgeService;
 use super::ui;
 use crate::Clock;
-use azuniverse_runtime::{AdminAccess, HealthRegistry, Readiness};
+use azuniverse_runtime::{AdminAccess, HealthRegistry, PanicGuard, Readiness};
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
@@ -62,6 +62,7 @@ pub struct AdminPlane {
     inventory: Option<Arc<EdgeService>>,
     /// Which `Host` and `Origin` this listener answers.
     access: AdminAccess,
+    panics: Option<PanicGuard>,
 }
 
 impl AdminPlane {
@@ -83,6 +84,7 @@ impl AdminPlane {
             identity: None,
             inventory: None,
             access: AdminAccess::new(),
+            panics: None,
         }
     }
 
@@ -104,6 +106,13 @@ impl AdminPlane {
     #[must_use]
     pub fn with_access(mut self, access: AdminAccess) -> Self {
         self.access = access;
+        self
+    }
+
+    /// Answers `500` to a request that panics. Without this, a panic ends the process.
+    #[must_use]
+    pub fn with_panics(mut self, panics: PanicGuard) -> Self {
+        self.panics = Some(panics);
         self
     }
 
@@ -196,6 +205,23 @@ impl AdminPlane {
 
 impl Handler for AdminPlane {
     async fn call(self: Arc<Self>, request: Request<Incoming>) -> Response<Body> {
+        let work = self.respond(request);
+        match &self.panics {
+            Some(panics) => panics.run(work).await.unwrap_or_else(|_| {
+                let body = "internal error\n".to_owned();
+                respond(StatusCode::INTERNAL_SERVER_ERROR, TEXT, body)
+            }),
+            None => work.await,
+        }
+    }
+
+    fn panics(&self) -> Option<&PanicGuard> {
+        self.panics.as_ref()
+    }
+}
+
+impl AdminPlane {
+    async fn respond(&self, request: Request<Incoming>) -> Response<Body> {
         let (method, uri) = (request.method(), request.uri());
         if let Err(refusal) = self.access.check(uri, request.headers()) {
             return respond(StatusCode::FORBIDDEN, JSON, refusal.to_json());

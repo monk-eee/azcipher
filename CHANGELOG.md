@@ -14,6 +14,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A bug that makes one request fail no longer stops Azcipher.** Before, a panic while
+  answering a request ended the process, and with `--in-memory` everything in it was
+  lost. Now that request gets a 500, or its connection closes, and all others go on. The
+  log has an error, `azcipher.request.panicked`, with the place in the code and the same
+  ID as the answer's `x-ms-request-id`. `/status` reports `health` as `degraded` with the
+  number of panics. Please report it.
 - **For users of the azcipher-store crate:** `VersionPatch` has a new field, `policy`. Code
   that lists every field needs it too, or `..Default::default()`.
 
