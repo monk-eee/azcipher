@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   attributes and tags first and the policy second. If the client disconnected or
   Azcipher stopped in between, the policy change was lost and the rest was kept.
 
+### Changed
+
+- **For users of the azcipher-store crate:** `VersionPatch` has a new field, `policy`. Code
+  that lists every field needs it too, or `..Default::default()`.
+
 ## [0.2.5] - 2026-12-24
 
 ### Fixed
