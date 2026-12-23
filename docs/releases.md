@@ -69,7 +69,7 @@ Dispatch **Release** with `dry_run: true` (the default) to run Rust checks, buil
 
 Each archive contains the binary and both licenses. After verifying the bundle checksums, the workflow renders `azcipher.rb` from them and checks its syntax with `ruby -c`. The [v0.1.0 formula](https://github.com/monk-eee/azcipher/releases/download/v0.1.0/azcipher.rb) is attached to the release. There is no separate Homebrew tap repository.
 
-The [release workflow](../.github/workflows/release.yml) requires a `v*` tag matching the workspace version. GitHub build attestations are not Windows Authenticode signatures or macOS notarization. There is no `latest` tag, Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
+The [release workflow](../.github/workflows/release.yml) requires a `v*` tag matching the workspace version. GitHub build attestations are not Windows Authenticode signatures or macOS notarization. The `latest` image tag moves to the newest stable version after its GitHub release is published. If a job fails, choose **Re-run failed jobs**; **Re-run all jobs** stops if the version is already released. There is no Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
 
 ### Render the Homebrew formula
 
