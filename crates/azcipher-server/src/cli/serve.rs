@@ -16,7 +16,7 @@ use azcipher_store::{MemoryVaultStore, RetentionDays};
 use azcipher_wire::AdvertisedHost;
 use azuniverse_runtime::{
     AdminAccess, AdminAccessArgs, DroppedLines, LogSettings, LogWriter, RuntimeConfig,
-    RuntimeDefaults, shutdown_on_signal,
+    RuntimeDefaults, prepare_data_dir, shutdown_on_signal, write_public_file,
 };
 use azuniverse_tls::{Settings, TlsOptions};
 use clap::{Args, ValueEnum};
@@ -375,7 +375,7 @@ fn prepare_tls(
     location: &Path,
     service: &ServiceConfig,
 ) -> Result<PreparedTls, AppError> {
-    std::fs::create_dir_all(location).into_app_err("could not create the data directory")?;
+    prepare_data_dir(location).into_app_err("could not create the data directory")?;
     let mut sans = vec!["*.vault.localhost".to_owned()];
     sans.extend(
         service
@@ -396,7 +396,8 @@ fn prepare_tls(
     let ca_file = match prepared.ca_certificate_pem {
         Some(pem) => {
             let path = location.join(CA_CERTIFICATE_FILE);
-            std::fs::write(&path, pem).into_app_err("could not export the local CA certificate")?;
+            write_public_file(&path, pem.as_bytes())
+                .into_app_err("could not export the local CA certificate")?;
             telemetry::record(telemetry::LocalCaExported {
                 path: path.display().to_string(),
             });
