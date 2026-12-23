@@ -352,6 +352,8 @@ fn install_logging(settings: &LogSettings) -> Result<LogWriter, AppError> {
     .into_app_err("could not start the log writer")?;
     if settings.file.is_none() {
         log.catch_panics();
+    } else {
+        telemetry::write_panics_at_once(log.clone());
     }
     telemetry::install(telemetry::build_sink(LineProcessor::new(
         format,

@@ -201,6 +201,19 @@ fn key_generation_is_offloaded_and_the_admin_listener_reports_it() {
 }
 
 #[test]
+fn over_https_a_panic_ends_only_its_own_request() {
+    let harness = Harness::new();
+    let put = |value| harness.send("PUT", "/secrets/s", Some(json!({ "value": value })));
+    assert_eq!(put("one").status, 200);
+    harness.service.store().faults().panic_next_commit();
+    let reply = put("two");
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(reply.header("x-ms-request-id").is_some());
+    assert_eq!(harness.send("GET", "/secrets/s", None).body["value"], "one");
+    assert_eq!(put("two").status, 200);
+}
+
+#[test]
 fn oversized_bodies_reach_the_service_bounded_and_get_the_recorded_rejection() {
     let harness = Harness::new();
     let request = harness

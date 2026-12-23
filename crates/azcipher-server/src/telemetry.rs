@@ -7,7 +7,7 @@
 //!
 //! [ADR-0006]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md
 
-use azuniverse_runtime::{CaughtPanic, DroppedLines, LogFormat};
+use azuniverse_runtime::{CaughtPanic, DroppedLines, LogFormat, LogWriter};
 use data_privacy::RedactionEngine;
 use data_privacy::simple_redactor::{SimpleRedactor, SimpleRedactorMode};
 use observed::metadata::EventDescription;
@@ -244,6 +244,15 @@ pub struct RequestPanicked {
     pub backtrace: String,
 }
 
+static LOG_FILE: OnceLock<LogWriter> = OnceLock::new();
+
+/// Makes [`request_panicked`] wait until its line is in the log file. A second panic can end
+/// the process at once, and the first one names the cause. On standard error,
+/// [`LogWriter::catch_panics`] takes care of that.
+pub(crate) fn write_panics_at_once(log: LogWriter) {
+    let _ = LOG_FILE.set(log);
+}
+
 /// Logs a panic that ended one request or connection.
 pub fn request_panicked(panic: &CaughtPanic) {
     record(RequestPanicked {
@@ -254,6 +263,9 @@ pub fn request_panicked(panic: &CaughtPanic) {
         request_id: panic.request_id.clone().unwrap_or_default(),
         backtrace: panic.backtrace.clone().unwrap_or_default(),
     });
+    if let Some(log) = LOG_FILE.get() {
+        log.drain();
+    }
 }
 
 #[event("azcipher.server.stopped")]
