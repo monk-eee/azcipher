@@ -189,6 +189,16 @@ fn seeded_role_assignments_apply_to_the_token_object_id() {
     let mut harness = rbac_harness();
     harness.authorization = Some(bearer(&json!({"oid": "seeded-oid"})));
     assert_eq!(harness.send("GET", "/secrets", None).status, 403);
+    let panicking = std::iter::from_fn(|| -> Option<azcipher_server::KeyVaultRole> {
+        panic!("while listing roles")
+    });
+    let service = &harness.service;
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            service.assign_roles("seeded-oid", panicking)
+        }))
+        .is_err()
+    );
     harness
         .service
         .assign_roles("seeded-oid", [azcipher_server::KeyVaultRole::SecretsUser])
