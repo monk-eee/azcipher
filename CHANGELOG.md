@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Azcipher keeps answering when nobody reads its log (#55).** If its log went
+  to a pipe that nobody read, as when a test runner captures the output, every
+  request that logged something waited for ever once the pipe was full, and
+  Azcipher didn't stop when asked. Now requests never wait for the log. If the
+  reader is too slow, lines are dropped, and `azcipher.log.dropped` says how
+  many.
+
 ## [0.2.3] - 2026-12-23
 
 ### Security

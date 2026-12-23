@@ -7,7 +7,7 @@
 //!
 //! [ADR-0006]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md
 
-use azuniverse_runtime::LogFormat;
+use azuniverse_runtime::{DroppedLines, LogFormat};
 use data_privacy::RedactionEngine;
 use data_privacy::simple_redactor::{SimpleRedactor, SimpleRedactorMode};
 use observed::metadata::EventDescription;
@@ -62,6 +62,47 @@ fn render(value: &Value) -> String {
     }
 }
 
+/// One log line, with its line break.
+fn line<'a>(
+    format: LogFormat,
+    level: &str,
+    event: &str,
+    message: &str,
+    fields: impl IntoIterator<Item = (&'a str, String)>,
+) -> String {
+    match format {
+        LogFormat::Json => {
+            let mut record = serde_json::Map::new();
+            record.insert("level".into(), level.into());
+            record.insert("event".into(), event.into());
+            record.insert("message".into(), message.into());
+            for (name, value) in fields {
+                record.insert(name.into(), value.into());
+            }
+            format!("{}\n", serde_json::Value::Object(record))
+        }
+        LogFormat::Text => {
+            let mut line = format!("{level} {event}: {message}");
+            for (name, value) in fields {
+                line.push_str(&format!(" {name}={value}"));
+            }
+            line.push('\n');
+            line
+        }
+    }
+}
+
+/// The line that stands where log lines are missing.
+pub fn dropped_line(format: LogFormat, dropped: &DroppedLines) -> String {
+    line(
+        format,
+        "WARN",
+        "azcipher.log.dropped",
+        &dropped.to_string(),
+        [("since", dropped.since.clone())],
+    )
+}
+
 fn level(severity: Severity) -> &'static str {
     match severity {
         Severity::Error | Severity::Fatal => "ERROR",
@@ -89,28 +130,10 @@ impl EventProcessor for LineProcessor {
             }
             ControlFlow::Continue(())
         });
-        let line = match self.format {
-            LogFormat::Json => {
-                let mut record = serde_json::Map::new();
-                record.insert("level".into(), level.into());
-                record.insert("event".into(), event.name().into());
-                record.insert("message".into(), message.into());
-                for (name, value) in fields {
-                    record.insert(name.into(), value.into());
-                }
-                serde_json::Value::Object(record).to_string()
-            }
-            LogFormat::Text => {
-                let mut line = format!("{level} {}: {message}", event.name());
-                for (name, value) in fields {
-                    line.push_str(&format!(" {name}={value}"));
-                }
-                line
-            }
-        };
+        let line = line(self.format, level, event.name(), &message, fields);
         let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
-        // A failed log write must never fail a request.
-        let _ = writeln!(out, "{line}");
+        // A failed log write must never fail a request. `LogWriter` needs whole lines.
+        let _ = out.write_all(line.as_bytes());
         let _ = out.flush();
     }
 

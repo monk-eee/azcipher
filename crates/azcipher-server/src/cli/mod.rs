@@ -12,7 +12,9 @@ mod doctor;
 mod env;
 mod serve;
 
-use azuniverse_runtime::{ConformanceFormat, RuntimeArgs, StatusArgs, admin_get, format_uptime};
+use azuniverse_runtime::{
+    ConformanceFormat, RuntimeArgs, StatusArgs, admin_get, format_uptime, print_error,
+};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use ohno::{AppError, IntoAppError as _, app_err};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -154,7 +156,7 @@ pub fn main() -> ExitCode {
     match run(cli) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("azcipher: {error}");
+            print_error(format_args!("azcipher: {error}"));
             ExitCode::FAILURE
         }
     }
