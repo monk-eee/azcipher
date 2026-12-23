@@ -111,6 +111,32 @@ fn a_slow_operation_holds_up_no_other_one() {
     assert_eq!(quick, Ok(200), "signing waited for the slow request");
 }
 
+/// Panics on requests for the key `broken`.
+struct BrokenProbe;
+
+impl Dispatch for BrokenProbe {
+    fn now(&self) -> UnixMillis {
+        UnixMillis::new(0)
+    }
+
+    async fn dispatch(&self, request: VaultRequest) -> VaultResponse {
+        if request.path_and_query.starts_with("/keys/broken/") {
+            std::panic::resume_unwind(Box::new("expected"));
+        }
+        ThreadProbe.dispatch(request).await
+    }
+}
+
+#[test]
+fn an_operation_that_panics_gives_its_place_to_the_next_one() {
+    let (address, shutdown, server) = probe(BrokenProbe);
+    for _ in 0..=runtime::BLOCKING_THREADS {
+        assert_eq!(get(address, "POST", "/keys/broken/create").status, 500);
+    }
+    assert_eq!(get(address, "POST", "/keys/k/create").status, 200);
+    shutdown.trigger();
+    server.join().unwrap();
+}
 #[test]
 fn requests_run_on_arty_workers_and_heavy_operations_on_the_blocking_pool() {
     let (address, shutdown, server) = probe(ThreadProbe);

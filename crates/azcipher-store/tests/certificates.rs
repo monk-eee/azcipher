@@ -9,10 +9,10 @@
 
 mod common;
 
-use azcipher_store::{PageRequest, Payload, StoreErrorKind, VaultStore, VersionPatch};
+use azcipher_store::{PageRequest, Payload, Policy, StoreErrorKind, VaultStore, VersionPatch};
 use azcipher_wire::{
-    Attributes, CertificateOperationStatus, Contact, Contacts, ErrorCode, InnerErrorCode,
-    IssuerBundle, VaultHost,
+    Attributes, CertificateOperationStatus, CertificatePolicy, Contact, Contacts, ErrorCode,
+    InnerErrorCode, IssuerBundle, KeyRotationPolicy, VaultHost,
 };
 use common::*;
 use serde_json::json;
@@ -317,6 +317,60 @@ fn certificate_updates_carry_enabled_state_to_the_backing_versions<S: Contract>(
     }
 }
 
+contract!(an_update_stores_attributes_and_policy_together_or_not_at_all);
+fn an_update_stores_attributes_and_policy_together_or_not_at_all<S: Contract>(
+    make: impl Fn() -> S + Sync,
+) {
+    let (store, clock, v, n) = (make(), TestClock::at(T0), vault(), name("both"));
+    issue(&store, &v, &n, family(1), clock.now());
+    let patch = |policy| VersionPatch {
+        attributes: Some(Attributes {
+            enabled: Some(false),
+            ..Attributes::default()
+        }),
+        policy: Some(policy),
+        ..VersionPatch::default()
+    };
+    let read = || ok(block_on(store.get(&v, CERT, &n, None, clock.now())));
+    let policy = Policy::Certificate(Box::new(CertificatePolicy {
+        id: Some("changed".to_owned()),
+        ..CertificatePolicy::default()
+    }));
+    let before = read();
+    for unfit in [
+        store.update(
+            &v,
+            CERT,
+            &n,
+            None,
+            patch(Policy::KeyRotation(KeyRotationPolicy {
+                id: None,
+                lifetime_actions: Vec::new(),
+                attributes: None,
+            })),
+            clock.now(),
+        ),
+        store.update(&v, KEY, &n, None, patch(policy.clone()), clock.now()),
+    ] {
+        assert!(!matches!(block_on(unfit), Ok(Ok(_))));
+        assert_eq!(
+            (read().record, read().policy),
+            (before.record.clone(), before.policy.clone())
+        );
+    }
+    let updated = ok(block_on(store.update(
+        &v,
+        CERT,
+        &n,
+        None,
+        patch(policy.clone()),
+        clock.now(),
+    )));
+    assert_eq!(updated.policy, Some(policy.clone()));
+    let stored = read();
+    assert_eq!(stored.record.attributes.enabled, Some(false));
+    assert_eq!(stored.policy, Some(policy));
+}
 contract!(a_certificate_never_adopts_an_unrelated_key_or_secret);
 fn a_certificate_never_adopts_an_unrelated_key_or_secret<S: Contract>(make: impl Fn() -> S + Sync) {
     let (store, clock, v) = (make(), TestClock::at(T0), vault());

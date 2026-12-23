@@ -78,6 +78,7 @@ impl<S: VaultStore> VaultService<S> {
             tags: params.tags,
             content_type: params.content_type,
             key_ops: None,
+            policy: None,
         };
         let view = run(self
             .store

@@ -139,6 +139,8 @@ pub struct VersionPatch {
     pub content_type: Option<String>,
     /// Keys only.
     pub key_ops: Option<Vec<KeyOperation>>,
+    /// The new policy of the whole name, stored in the same step.
+    pub policy: Option<Policy>,
 }
 
 /// An issued, imported, or merged certificate version and its managed key and secret.

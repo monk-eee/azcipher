@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Updating a certificate and its policy together is now one step.** Azcipher saved the
+  attributes and tags first and the policy second. If the client disconnected or
+  Azcipher stopped in between, the policy change was lost and the rest was kept.
+
 ## [0.2.5] - 2026-12-24
 
 ### Fixed
