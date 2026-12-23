@@ -9,14 +9,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Security
 
 - **The admin listener refuses requests from other websites.** Upgrade if you
-  run Azcipher 0.2.2 or earlier. The vault listener already checked its host
-  name. On loopback, the admin listener answers `localhost`, `127.0.0.1` and
-  `[::1]`. On any other address, as in a container, it also answers IP
-  addresses, single-label names and private suffixes, so
+  run Azcipher 0.2.2 or earlier, whichever options you use. The admin listener
+  includes the `/ui` page, which is on by default and lists the names of your
+  secrets, keys and certificates, not their values. The vault listener already
+  checked its host name. On loopback, the admin listener answers `localhost`,
+  `127.0.0.1` and `[::1]`. On any other address, as in a container, it also
+  answers IP addresses, single-label names and private suffixes, so
   `IDENTITY_ENDPOINT=http://azcipher:10021/...` works from another container
   without a new flag. For any other name, use `--allow-admin-host NAME` or a
   comma-separated `AZCIPHER_ALLOW_ADMIN_HOST`. Refusals are JSON with status
-  403. `/healthz` and `/readyz` answer any name.
+  403. `/healthz` and `/readyz` answer any name when the request has no
+  `Origin` header.
+- **Container names with a dot may need that flag.** `azcipher` and
+  `azcipher.my-namespace.svc.cluster.local` work. Shorter forms such as
+  `azcipher.my-namespace`, `azcipher.my-namespace.svc` and Docker's
+  `container.network` look like public names, so add them.
 
 ## [0.2.2] - 2026-12-19
 
