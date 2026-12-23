@@ -143,3 +143,21 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn(reason.encode(), result.stderr)
                 self.assertEqual(result.stdout, b"")
                 self.assertEqual(output.read_bytes(), b"original\n")
+
+
+class ReleaseNotesTests(unittest.TestCase):
+    def test_takes_only_this_version_and_refuses_missing_or_empty_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "CHANGELOG.md").write_text(
+                "# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-01-02\n\n### Fixed\n\n- Second\n\n"
+                "## [0.1.0] - 2026-01-01\n\n- First\n",
+                encoding="utf-8",
+            )
+            script = ROOT / "scripts" / "extract-release-notes.py"
+            for version, code, notes in [("0.2.0", 0, "### Fixed\n\n- Second\n"), ("0.3.0", 1, ""), ("Unreleased", 1, "")]:
+                with self.subTest(version=version):
+                    result = subprocess.run(
+                        [sys.executable, script, "--root", tmp, "--version", version],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (code, notes), result.stderr)
