@@ -9,10 +9,10 @@
 )]
 
 use serde_json::Value;
-use std::io::{BufRead, BufReader, Lines, Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
+use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -255,8 +255,6 @@ struct Server {
     stderr: std::thread::JoinHandle<String>,
     /// While this is held, nobody reads standard error.
     unread: Option<Sender<()>>,
-    /// Held open, because `serve` may print more than the two lines read here.
-    _stdout: Lines<BufReader<ChildStdout>>,
 }
 
 impl Server {
@@ -323,7 +321,6 @@ impl Server {
             admin_url,
             stderr,
             unread: Some(unread),
-            _stdout: lines,
         }
     }
 

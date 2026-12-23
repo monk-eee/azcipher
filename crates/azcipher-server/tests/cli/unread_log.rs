@@ -8,6 +8,7 @@ use std::time::Duration;
 /// Each is logged once, which is more than the pipe and the log writer hold together.
 const REJECTED: usize = 12_000;
 
+/// `serve` prints a third line here, after `Server` has closed standard output.
 fn start() -> Server {
     Server::spawn_unread(
         &["--in-memory"],
@@ -58,8 +59,11 @@ fn a_log_that_nobody_reads_stops_neither_answers_nor_shutdown() {
 fn a_late_reader_learns_how_many_lines_are_missing() {
     let mut server = start();
     reject(server.data, REJECTED);
+    // The reader starts while the server is stopping, so what is left arrives only because the
+    // server waits for it.
+    drop(server.stdin.take());
+    std::thread::sleep(Duration::from_millis(50));
     drop(server.unread.take());
-    reject(server.data, 1);
     let (success, log) = server.stop();
     assert!(success, "{log}");
     let kept = log
@@ -75,5 +79,5 @@ fn a_late_reader_learns_how_many_lines_are_missing() {
         .map(|rest| rest.split(' ').next().unwrap().parse::<usize>().unwrap())
         .sum();
     assert!(dropped > 0, "nothing was dropped");
-    assert_eq!(kept + dropped, REJECTED + 2);
+    assert_eq!(kept + dropped, REJECTED + 1);
 }

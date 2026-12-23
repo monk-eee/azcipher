@@ -22,6 +22,7 @@ use azuniverse_tls::{Settings, TlsOptions};
 use clap::{Args, ValueEnum};
 use ohno::{AppError, IntoAppError as _, app_err};
 use serde_json::{Map, Value, json};
+use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -632,11 +633,14 @@ async fn serve(
         }
         None => None,
     };
-    // Scripts read these lines to find ephemeral ports.
-    println!("azcipher data plane: {}", started.data_url);
-    println!("azcipher admin: {}", started.admin_url);
+    // Scripts read these lines to find ephemeral ports. One may close standard output once it
+    // has what it needs, which must not end the server as `println!` would.
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "azcipher data plane: {}", started.data_url);
+    let _ = writeln!(out, "azcipher admin: {}", started.admin_url);
     if identity.is_some() {
-        println!(
+        let _ = writeln!(
+            out,
             "azcipher identity endpoint: {}{MANAGED_IDENTITY_PATH}",
             started.admin_url
         );

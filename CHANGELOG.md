@@ -14,10 +14,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Azcipher didn't stop when asked. Now requests never wait for the log. If the
   reader is too slow, lines are dropped, and `azcipher.log.dropped` says how
   many.
-- **An internal error no longer makes every later request fail.** After a panic while
-  role assignments or `--in-memory` vaults were in use, Azcipher refused everything
-  until it was restarted. Now later requests work, and the failed one changes
-  nothing.
+- **Azcipher recovers from an internal error with `--in-memory`.** After a panic
+  while creating or using a key or certificate, it refused every request until it was
+  restarted. Now later requests work, and the failed one changes nothing.
+- **Closing standard output early no longer stops Azcipher.** With
+  `--managed-identity`, it stopped if a script closed standard output after reading
+  the first two addresses.
 
 ## [0.2.3] - 2026-12-23
 
