@@ -18,7 +18,9 @@ own user folder, for example on `D:`.
   certificate, but not change it.
 
 The next start tightens existing files, the database's `-wal` and `-shm` files included.
-If it can't, a warning names the file and the reason.
+If it can't, a warning names the file and the reason. A new data folder on Windows is
+private too. One that exists stays as it is, but if others can add files to it, a warning
+shows the command that stops them.
 
 **To protect a data folder now, before you update,** stop Azcipher and run one of these.
 Afterwards only you, administrators and the system can open the folder, so don't use it
