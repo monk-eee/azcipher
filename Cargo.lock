@@ -100,7 +100,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b74596ba4f8c583a6c173607260fbebcd3f1bfa69ee4bea8879a229abc82b257"
 dependencies = [
  "arty",
- "observed 0.32.1",
+ "observed",
  "ohno",
  "thread_aware",
  "tokio",
@@ -132,7 +132,7 @@ dependencies = [
  "futures",
  "many_cpus",
  "nonempty",
- "observed 0.32.1",
+ "observed",
  "ohno",
  "performables 0.6.1",
  "pin-project",
@@ -182,7 +182,7 @@ dependencies = [
  "arty_io_core",
  "data_privacy",
  "foldhash",
- "observed 0.32.1",
+ "observed",
  "thread_aware_core",
 ]
 
@@ -398,7 +398,7 @@ dependencies = [
  "http_extensions 0.16.0",
  "hyper",
  "hyper-util",
- "observed 0.31.0",
+ "observed",
  "ohno",
  "rallocator",
  "rcgen",
@@ -479,7 +479,7 @@ dependencies = [
  "http_extensions 0.17.1",
  "hyper-util",
  "layered",
- "observed 0.32.1",
+ "observed",
  "recoverable",
  "rustls",
  "rustls-native-certs",
@@ -1144,7 +1144,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1199,7 +1199,7 @@ dependencies = [
  "http_extensions 0.17.1",
  "http_telemetry",
  "layered",
- "observed 0.32.1",
+ "observed",
  "ohno",
  "performables 0.6.1",
  "seatbelt",
@@ -1227,7 +1227,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "layered",
- "observed 0.32.1",
+ "observed",
  "ohno",
  "pin-project",
  "rustls",
@@ -1659,7 +1659,7 @@ dependencies = [
  "http_extensions 0.17.1",
  "http_headers",
  "layered",
- "observed 0.32.1",
+ "observed",
  "ohno",
  "parking_lot",
  "routerama",
@@ -2208,29 +2208,12 @@ dependencies = [
 
 [[package]]
 name = "observed"
-version = "0.31.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8989e290e5a2d7a5e5f6d5f6f0790ba6dc06fe9a4e88c27faa6f44d225de9e0"
-dependencies = [
- "data_privacy",
- "observed_macros 0.31.0",
- "ohno",
- "performables 0.5.0",
- "pin-project",
- "smallvec",
- "thread_aware",
- "thread_local",
- "tick 0.10.0",
-]
-
-[[package]]
-name = "observed"
 version = "0.32.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "593d63fbb54223a2aedba58ea70ec87563f5a3fc45e1c7eefce74c24813a9267"
 dependencies = [
  "data_privacy",
- "observed_macros 0.32.1",
+ "observed_macros",
  "ohno",
  "performables 0.6.1",
  "pin-project",
@@ -2242,32 +2225,11 @@ dependencies = [
 
 [[package]]
 name = "observed_macros"
-version = "0.31.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "182a8cfeb1ba818de2c94d4f41c32e29c850c825bad0fc0910078029348e0f5f"
-dependencies = [
- "observed_macros_impl 0.31.0",
-]
-
-[[package]]
-name = "observed_macros"
 version = "0.32.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2044000fe8359fbbb40014ecbbfc9dadc1854268922b94bdea1ffa234028ab00"
 dependencies = [
- "observed_macros_impl 0.32.1",
-]
-
-[[package]]
-name = "observed_macros_impl"
-version = "0.31.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "45d0445b1aeabafe77620ac931f9742737b741c7788d69d7a03a62fdcc6cd2a6"
-dependencies = [
- "proc-macro2",
- "quote",
- "smallvec",
- "syn 3.0.10",
+ "observed_macros_impl",
 ]
 
 [[package]]
@@ -2946,7 +2908,7 @@ dependencies = [
  "fastrand",
  "futures-util",
  "layered",
- "observed 0.32.1",
+ "observed",
  "recoverable",
  "thread_aware",
  "tick 0.11.1",
@@ -3297,7 +3259,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

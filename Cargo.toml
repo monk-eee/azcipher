@@ -49,7 +49,7 @@ http-body-util = "0.1"
 http_extensions = { version = "0.16", default-features = false }
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
-observed = { version = "0.31", default-features = false }
+observed = { version = "0.32", default-features = false }
 ohno = { version = "0.5", default-features = false, features = ["app-err"] }
 p12-keystore = { version = "=0.4.1", default-features = false }
 pem = "=3.0.6"
