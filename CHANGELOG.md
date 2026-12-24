@@ -24,7 +24,8 @@ shows the command that stops them.
 
 **If you see "other users of this computer can add and rename files in ...",** run the
 command in that warning, or move the data to your user folder. Until then, someone could
-put their own files there.
+put their own files there. In the default log format, the command has extra
+backslashes. To copy it, start with `--log-format text`, or use the command below.
 
 **To protect a data folder now, before you update,** stop Azcipher and run one of these.
 Other accounts then lose access, except administrators, the system and, on Windows,
@@ -46,7 +47,8 @@ them:
   one. The old one must go: its key can still sign certificates.
 - Secrets, keys and certificates stored in Azcipher: create new ones, and change them
   wherever they are real. A new version doesn't remove the old one; delete and purge the
-  old object, or start over with `azcipher reset --yes`, which deletes everything.
+  old object. Or stop Azcipher and run `azcipher reset --yes`, which deletes all of them.
+  It doesn't delete the certificate authority, so replace that too, as described above.
 
 **If another user or container reads the database directly on Linux or macOS**, run it as
 the same user from now on. Public certificates stay readable there. On Windows, another

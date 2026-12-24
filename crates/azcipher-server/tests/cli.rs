@@ -32,6 +32,10 @@ mod external;
 #[path = "cli/host_reg.rs"]
 mod host_reg;
 
+#[cfg(windows)]
+#[path = "cli/private_files.rs"]
+mod private_files;
+
 /// A server whose output nobody reads.
 #[path = "cli/unread_log.rs"]
 mod unread_log;
