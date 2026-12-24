@@ -111,6 +111,32 @@ fn a_slow_operation_holds_up_no_other_one() {
     assert_eq!(quick, Ok(200), "signing waited for the slow request");
 }
 
+/// Panics on requests for the key `broken`.
+struct BrokenProbe;
+
+impl Dispatch for BrokenProbe {
+    fn now(&self) -> UnixMillis {
+        UnixMillis::new(0)
+    }
+
+    async fn dispatch(&self, request: VaultRequest) -> VaultResponse {
+        if request.path_and_query.starts_with("/keys/broken/") {
+            std::panic::resume_unwind(Box::new("expected"));
+        }
+        ThreadProbe.dispatch(request).await
+    }
+}
+
+#[test]
+fn an_operation_that_panics_gives_its_place_to_the_next_one() {
+    let (address, shutdown, server) = probe(BrokenProbe);
+    for _ in 0..=runtime::BLOCKING_THREADS {
+        assert_eq!(get(address, "POST", "/keys/broken/create").status, 500);
+    }
+    assert_eq!(get(address, "POST", "/keys/k/create").status, 200);
+    shutdown.trigger();
+    server.join().unwrap();
+}
 #[test]
 fn requests_run_on_arty_workers_and_heavy_operations_on_the_blocking_pool() {
     let (address, shutdown, server) = probe(ThreadProbe);
@@ -172,6 +198,19 @@ fn key_generation_is_offloaded_and_the_admin_listener_reports_it() {
             .starts_with("https://127.0.0.1:")
     );
     assert_eq!(get(admin, "GET", "/nothing").status, 404);
+}
+
+#[test]
+fn over_https_a_panic_ends_only_its_own_request() {
+    let harness = Harness::new();
+    let put = |value| harness.send("PUT", "/secrets/s", Some(json!({ "value": value })));
+    assert_eq!(put("one").status, 200);
+    harness.service.store().faults().panic_next_commit();
+    let reply = put("two");
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(reply.header("x-ms-request-id").is_some());
+    assert_eq!(harness.send("GET", "/secrets/s", None).body["value"], "one");
+    assert_eq!(put("two").status, 200);
 }
 
 #[test]

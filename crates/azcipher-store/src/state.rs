@@ -290,6 +290,13 @@ impl VaultState {
         if patch.key_ops.is_some() && kind != ObjectKind::Key {
             return Err(StoreError::invalid_command("key_ops apply to keys only").into());
         }
+        if patch
+            .policy
+            .as_ref()
+            .is_some_and(|policy| !policy.fits(kind))
+        {
+            return Err(StoreError::invalid_command("policy does not fit the object kind").into());
+        }
         let history = self.history_mut(kind, name)?;
         if is_backing(kind) && history.is_managed() {
             return Err(managed_by_key_vault(kind, "update").into());
@@ -315,6 +322,9 @@ impl VaultState {
             jwk.key_ops = Some(ops);
         }
         let version = record.version.clone();
+        if patch.policy.is_some() {
+            history.policy = patch.policy;
+        }
         let view = view_at(kind, history, index, ctx.retention)?;
         if kind == ObjectKind::Certificate {
             // Enabled state and validity follow the certificate onto its backing versions.

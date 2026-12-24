@@ -20,8 +20,9 @@ pub(crate) mod signing;
 pub mod store;
 mod ui;
 
-use crate::Clock;
+use crate::{Clock, telemetry};
 use admin::AdminPlane;
+use azuniverse_runtime::PanicGuard;
 pub use azuniverse_runtime::{AdminAccess, HealthRegistry, Readiness, Shutdown};
 use data::{DataPlane, EdgeMetrics};
 use identity::JwksAuth;
@@ -119,6 +120,10 @@ pub async fn start(
     let admin = Listener::bind(config.admin.unwrap_or(loopback(10021)), None).await?;
     let (data_addr, admin_addr) = (data.local_addr()?, admin.local_addr()?);
     let (data_url, admin_url) = (data.url()?, admin.url()?);
+    // Every change is one transaction and no lock stays poisoned, so a panic ends only its own
+    // request (azuniverse ADR-0019).
+    let panics = PanicGuard::new(telemetry::request_panicked);
+    platform.health.register(Arc::new(panics.clone()));
     let mut status = config.status;
     status.insert("data_url".into(), data_url.clone().into());
     let admin_plane = AdminPlane::new(
@@ -131,13 +136,15 @@ pub async fn start(
     let admin_plane = admin_plane
         .with_access(config.access.for_listener(admin_addr))
         .with_identity(config.identity)
-        .with_inventory(Arc::clone(&platform.service));
+        .with_inventory(Arc::clone(&platform.service))
+        .with_panics(panics.clone());
     admin_plane.set_admin_url(admin_url.clone());
     let data_plane = DataPlane::new(
         Arc::clone(&platform.service),
         platform.jwks.clone(),
         Arc::clone(&platform.metrics),
-    );
+    )
+    .with_panics(panics);
     platform.health.register_bound("data-plane");
     platform.health.register_bound("admin");
     let tasks = vec![

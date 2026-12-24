@@ -8,7 +8,7 @@
 //! [ADR-0006]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md
 
 use super::runtime;
-use azuniverse_runtime::Shutdown;
+use azuniverse_runtime::{PanicGuard, Shutdown};
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::server::conn::http1;
@@ -47,6 +47,12 @@ pub trait Handler: Send + Sync + 'static {
         self: Arc<Self>,
         request: Request<Incoming>,
     ) -> impl Future<Output = Response<Body>> + Send;
+
+    /// Keeps a panic in one connection from ending the process. A handler that returns one
+    /// uses it for each request too, so that the client gets a 500.
+    fn panics(&self) -> Option<&PanicGuard> {
+        None
+    }
 }
 
 /// A bound TCP listener, optionally terminating TLS.
@@ -119,7 +125,8 @@ pub async fn serve<H: Handler>(
             open.clone(),
             tls.clone(),
         );
-        drop(runtime::spawn_balanced(async move {
+        let panics = handler.panics().cloned();
+        let work = async move {
             let _permit = permit;
             match tls {
                 Some(acceptor) => {
@@ -132,6 +139,13 @@ pub async fn serve<H: Handler>(
                 None => connection(stream, handler, shutdown).await,
             }
             drop(open);
+        };
+        drop(runtime::spawn_balanced(async move {
+            match panics {
+                // It's already in the log, and the connection is closed by now.
+                Some(panics) => drop(panics.run(work).await),
+                None => work.await,
+            }
         }));
     }
     drop(open);

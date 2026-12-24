@@ -18,6 +18,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 pub struct Faults {
     being_deleted: AtomicBool,
     fail_next_commit: AtomicBool,
+    panic_next_commit: AtomicBool,
 }
 
 impl Faults {
@@ -32,11 +33,20 @@ impl Faults {
         self.fail_next_commit.store(true, Ordering::SeqCst);
     }
 
+    /// Panics in the next write after it is staged and before it is committed. For tests of
+    /// what a bug in Azcipher does to other requests.
+    pub fn panic_next_commit(&self) {
+        self.panic_next_commit.store(true, Ordering::SeqCst);
+    }
+
     pub(crate) fn being_deleted(&self) -> bool {
         self.being_deleted.load(Ordering::SeqCst)
     }
 
     pub(crate) fn take_commit_failure(&self) -> bool {
+        if self.panic_next_commit.swap(false, Ordering::SeqCst) {
+            std::panic::panic_any("injected panic in a write");
+        }
         self.fail_next_commit.swap(false, Ordering::SeqCst)
     }
 }

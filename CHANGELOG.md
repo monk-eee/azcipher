@@ -6,6 +6,80 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-24
+
+### Security
+
+**Keys and the database are now private to you.** You are affected only if other people
+have an account on the same computer; on Windows, only if the data folder is outside your
+own user folder, for example on `D:`.
+
+- On Windows, those people could read and change everything in such a folder, including
+  the private key of the local certificate authority.
+- On Linux and macOS, they could read the database, with every stored secret, key and
+  certificate, but not change it.
+
+The next start tightens existing files, the database's `-wal` and `-shm` files included.
+If it can't, a warning names the file and the reason. A new data folder on Windows is
+private too. One that exists stays as it is, but if others can add files to it, a warning
+shows the command that stops them.
+
+**If you see "other users of this computer can add and rename files in ...",** stop Azcipher
+and run the command in that warning. It appears on standard error, even with `--log-file`. On
+Windows you can instead copy the folder into your user profile, use the copy and delete
+the old one. Don't move it, because a moved folder keeps its old permissions. If you don't
+trust the other users, start with a new, empty data folder there instead, because a copy
+keeps anything they changed. Until you have done one of these, someone could put their own
+files in the old folder.
+
+**To protect a data folder now, before you update,** stop Azcipher and run one of these.
+Other accounts then lose access, except administrators, the system and, on Windows,
+accounts that the folder itself names. So don't use it if another user or a container with
+another user ID needs the folder.
+
+- Linux and macOS: `chmod 700 <data folder>`
+- Windows, PowerShell:
+
+  ```powershell
+  icacls "D:\data" /inheritance:r /remove:g "*S-1-1-0" "*S-1-5-11" "*S-1-5-32-545" /grant:r "$env:USERDOMAIN\${env:USERNAME}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+  ```
+
+**If someone you don't trust could already have read the files,** replace what was in
+them:
+
+- Certificate authority: stop Azcipher, delete `local-ca.pem` in the data folder and
+  start it again. Remove the old certificate wherever you trusted it, and trust the new
+  one. The old one must go: its key can still sign certificates.
+- Secrets, keys and certificates stored in Azcipher: create new ones, and change them
+  wherever they are real. A new version doesn't remove the old one; delete and purge the
+  old object. Or stop Azcipher and run `azcipher reset --yes`, which deletes all of them.
+  It doesn't delete the certificate authority, so replace that too, as described above.
+
+**If another user or container reads the database directly on Linux or macOS**, run it as
+the same user from now on. Public certificates stay readable there. On Windows, another
+account can't read the certificate in a new data folder: create the folder first, or copy
+the certificate.
+
+### Fixed
+
+- **Updating a certificate and its policy together is now one step.** Azcipher saved the
+  attributes and tags first and the policy second. If the client disconnected or
+  Azcipher stopped in between, the policy change was lost and the rest was kept.
+- **If the data folder can't be used, Azcipher says why.** It always asked "is another
+  azcipher using it?", even if a newer version had written the database, for example.
+
+### Changed
+
+- **A bug that makes one request fail no longer stops Azcipher.** Before, a panic while
+  answering a request ended the process, and with `--in-memory` everything in it was
+  lost. Now that request gets a 500, or its connection closes, and all others go on. The
+  log has an error, `azcipher.request.panicked`, with the place in the code and the same
+  ID as the answer's `x-ms-request-id`. `/status` reports `health` as `degraded` with the
+  number of panics. Please report it.
+- **For users of the azcipher-store crate:** `VersionPatch` has a new field, `policy`. Code
+  that lists every field needs it too, or `..Default::default()`.
+- Uses azuniverse 0.3.9.
+
 ## [0.2.5] - 2026-12-24
 
 ### Fixed

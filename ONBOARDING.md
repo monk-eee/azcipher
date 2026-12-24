@@ -26,15 +26,15 @@ Use `GET /ui` on the admin port to browse local vault metadata, or `GET /ui/data
 
 ## Workspace layout
 
-The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnable `azcipher` binary. Use a [published v0.2.5 binary or container image](docs/releases.md), follow the [native quick start](README.md#working-locally), or [build with Compose](docs/releases.md#run-locally-with-compose). To trace a request, compare [service replay](crates/azcipher-server/tests/cassette_replay.rs) with [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs): they exercise the same 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs.
+The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnable `azcipher` binary. Use a [published v0.2.6 binary or container image](docs/releases.md), follow the [native quick start](README.md#working-locally), or [build with Compose](docs/releases.md#run-locally-with-compose). To trace a request, compare [service replay](crates/azcipher-server/tests/cassette_replay.rs) with [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs): they exercise the same 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs.
 
 | Crate | Responsibility |
 | --- | --- |
 | [azcipher-wire](crates/azcipher-wire/) | DTOs, `api-version` policy, paging tokens and wire errors; Oxidizer `data_privacy` and `ohno` |
 | [azcipher-crypto](crates/azcipher-crypto/) | RSA/EC key generation and JWK import/export, pre-hashed and X.509 message signing, RSA encryption/wrapping, SHA-1 thumbprints and policy checks using `aws-lc-rs` 1.19 (`prebuilt-nasm`, native `secp256k1`) |
 | [azcipher-cert](crates/azcipher-cert/) | Prepare policy, issue `Self` certificates or `Unknown` CSRs, merge a signed certificate and import/export PFX or PEM. Uses `rcgen`, `x509-parser`, `pem` and `p12-keystore` over the crypto library; rejects `P-256K` certificates |
-| [azcipher-store](crates/azcipher-store/) | Memory and SQLite (`SqliteVaultStore` over `azuniverse-store = "=0.3.7"`) implement atomic managed families, soft delete, purge sweeps and `AZCB` v1 backup/restore |
-| [azcipher-server](crates/azcipher-server/) | The `azcipher` CLI and `arty` + `routerama` + `fundle` HTTP/HTTPS edge use exact Azuniverse `0.3.7` pins. The transport-independent `VaultService<S: VaultStore>` builds the `401` challenge, checks roles and applies `azcipher.toml` seeds. |
+| [azcipher-store](crates/azcipher-store/) | Memory and SQLite (`SqliteVaultStore` over `azuniverse-store = "=0.3.9"`) implement atomic managed families, soft delete, purge sweeps and `AZCB` v1 backup/restore |
+| [azcipher-server](crates/azcipher-server/) | The `azcipher` CLI and `arty` + `routerama` + `fundle` HTTP/HTTPS edge use exact Azuniverse `0.3.9` pins. The transport-independent `VaultService<S: VaultStore>` builds the `401` challenge, checks roles and applies `azcipher.toml` seeds. |
 
 ## Current repository layout
 

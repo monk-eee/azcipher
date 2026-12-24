@@ -32,6 +32,10 @@ mod external;
 #[path = "cli/host_reg.rs"]
 mod host_reg;
 
+#[cfg(windows)]
+#[path = "cli/private_files.rs"]
+mod private_files;
+
 /// A server whose output nobody reads.
 #[path = "cli/unread_log.rs"]
 mod unread_log;
@@ -650,6 +654,33 @@ fn serve_with_location_persists_vault_state_across_processes_without_reseeding()
     ]));
     assert!(doctor.contains("storage: SQLite at "), "{doctor}");
     assert!(!doctor.contains("not created yet"), "{doctor}");
+}
+
+#[test]
+fn serve_says_why_the_store_does_not_open() {
+    let folder = scratch("not-a-file");
+    std::fs::create_dir(folder.join("azcipher.sqlite3")).unwrap();
+    let text = scratch("not-a-database");
+    std::fs::write(text.join("azcipher.sqlite3"), "text ".repeat(1000)).unwrap();
+    for (location, reason) in [
+        (folder, "must be a regular file"),
+        (text, "file is not a database"),
+    ] {
+        let refused = azcipher(&[
+            "serve",
+            "--insecure-http",
+            "--port",
+            "0",
+            "--admin-port",
+            "0",
+            "--location",
+            location.to_str().unwrap(),
+        ]);
+        assert!(!refused.status.success());
+        let message = stderr(&refused);
+        assert!(message.contains(reason), "{message}");
+        assert!(!message.contains("another azcipher"), "{message}");
+    }
 }
 
 /// Fails if any object in `value` carries a secret value or a private JWK member.

@@ -6,7 +6,8 @@
 //! decides the challenge and RBAC. A `routerama` resolver picks the CPU-heavy operations (key
 //! generation, private-key operations, certificate signing) that run on `arty`'s blocking pool;
 //! everything else runs on the connection's worker. The service's status, headers and body are
-//! written verbatim, plus an `x-ms-request-id`.
+//! written verbatim, plus an `x-ms-request-id`. A panic becomes a `500` with the ID that is in
+//! the log.
 //!
 //! [ADR-0009]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0009-server-routing-auth-and-replay-harness.md
 
@@ -16,6 +17,7 @@ use super::serve::{Body, Handler};
 use crate::error::Failure;
 use crate::{MAX_BODY_BYTES, VaultRequest, VaultResponse, VaultService, request};
 use azcipher_store::{UnixMillis, VaultStore};
+use azuniverse_runtime::{PanicGuard, set_request_id};
 use http_body_util::{BodyExt as _, Full};
 use http_extensions::HeaderMapExt as _;
 use hyper::body::{Bytes, Incoming};
@@ -140,6 +142,7 @@ pub struct DataPlane<D> {
     metrics: Arc<EdgeMetrics>,
     /// Bounds queued blocking work to the pool size.
     offloads: Arc<Semaphore>,
+    panics: Option<PanicGuard>,
 }
 
 impl<D: Dispatch> DataPlane<D> {
@@ -149,7 +152,15 @@ impl<D: Dispatch> DataPlane<D> {
             jwks,
             metrics,
             offloads: Arc::new(Semaphore::new(runtime::BLOCKING_THREADS)),
+            panics: None,
         }
+    }
+
+    /// Answers `500` to a request that panics. Without this, a panic ends the process.
+    #[must_use]
+    pub fn with_panics(mut self, panics: PanicGuard) -> Self {
+        self.panics = Some(panics);
+        self
     }
 
     async fn answer(&self, request: VaultRequest, offload: bool) -> VaultResponse {
@@ -203,13 +214,13 @@ fn request_id() -> String {
     )
 }
 
-fn encode(response: VaultResponse) -> Response<Body> {
+fn encode(response: VaultResponse, request_id: &str) -> Response<Body> {
     let mut builder = Response::builder().status(response.status);
     for (name, value) in &response.headers {
         builder = builder.header(name.as_str(), value.as_str());
     }
     if response.header("x-ms-request-id").is_none() {
-        builder = builder.header("x-ms-request-id", request_id());
+        builder = builder.header("x-ms-request-id", request_id);
     }
     builder
         .body(Full::new(Bytes::from(response.body)))
@@ -222,6 +233,30 @@ fn encode(response: VaultResponse) -> Response<Body> {
 
 impl<D: Dispatch> Handler for DataPlane<D> {
     async fn call(self: Arc<Self>, http: Request<Incoming>) -> Response<Body> {
+        let id = request_id();
+        let Some(panics) = &self.panics else {
+            return self.respond(http, &id).await;
+        };
+        let work = async {
+            set_request_id(id.as_str());
+            self.respond(http, &id).await
+        };
+        panics.run(work).await.unwrap_or_else(|_| {
+            self.metrics.observe(500, false);
+            encode(
+                request::failure(&Failure::Internal("the request panicked")),
+                &id,
+            )
+        })
+    }
+
+    fn panics(&self) -> Option<&PanicGuard> {
+        self.panics.as_ref()
+    }
+}
+
+impl<D: Dispatch> DataPlane<D> {
+    async fn respond(&self, http: Request<Incoming>, request_id: &str) -> Response<Body> {
         let (parts, body) = http.into_parts();
         let method = parts.method.as_str().to_owned();
         let path = parts.uri.path().to_owned();
@@ -269,7 +304,7 @@ impl<D: Dispatch> Handler for DataPlane<D> {
         let offload = offloaded(&method, &path);
         let response = self.answer(vault_request, offload).await;
         self.metrics.observe(response.status, offload);
-        encode(response)
+        encode(response, request_id)
     }
 }
 

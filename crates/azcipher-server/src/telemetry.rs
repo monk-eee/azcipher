@@ -7,7 +7,7 @@
 //!
 //! [ADR-0006]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md
 
-use azuniverse_runtime::{DroppedLines, LogFormat};
+use azuniverse_runtime::{CaughtPanic, DroppedLines, LogFormat, LogWriter};
 use data_privacy::RedactionEngine;
 use data_privacy::simple_redactor::{SimpleRedactor, SimpleRedactorMode};
 use observed::metadata::EventDescription;
@@ -228,6 +228,44 @@ pub struct MaintenanceFailed {
 pub struct HostRegistrationFailed {
     #[unredacted]
     pub reason: String,
+}
+
+#[event("azcipher.request.panicked")]
+#[error("a request panicked; the others go on. This is a bug in Azcipher, please report it")]
+pub struct RequestPanicked {
+    #[unredacted]
+    pub location: String,
+    /// Only a fixed text: a message put together at run time can contain a request's data.
+    #[unredacted]
+    pub panic: &'static str,
+    #[unredacted]
+    pub request_id: String,
+    #[unredacted]
+    pub backtrace: String,
+}
+
+static LOG_FILE: OnceLock<LogWriter> = OnceLock::new();
+
+/// Makes [`request_panicked`] wait until its line is in the log file. A second panic can end
+/// the process at once, and the first one names the cause. On standard error,
+/// [`LogWriter::catch_panics`] takes care of that.
+pub(crate) fn write_panics_at_once(log: LogWriter) {
+    let _ = LOG_FILE.set(log);
+}
+
+/// Logs a panic that ended one request or connection.
+pub fn request_panicked(panic: &CaughtPanic) {
+    record(RequestPanicked {
+        location: panic.location.clone(),
+        panic: panic
+            .message
+            .unwrap_or("(left out, because it can contain data)"),
+        request_id: panic.request_id.clone().unwrap_or_default(),
+        backtrace: panic.backtrace.clone().unwrap_or_default(),
+    });
+    if let Some(log) = LOG_FILE.get() {
+        log.drain();
+    }
 }
 
 #[event("azcipher.server.stopped")]

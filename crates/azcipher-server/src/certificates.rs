@@ -386,18 +386,20 @@ impl<S: VaultStore> VaultService<S> {
     ) -> Outcome<VaultResponse> {
         let params: CertificateUpdateParameters = request::body(body)?;
         check_tags(params.tags.as_ref())?;
-        let patch = VersionPatch {
-            attributes: patch_attributes(params.attributes.as_ref())?,
-            tags: params.tags,
-            content_type: None,
-            key_ops: None,
-        };
-        // Validate the merged policy before the attribute write, so a rejection changes nothing.
-        let merged = match params.policy {
+        let attributes = patch_attributes(params.attributes.as_ref())?;
+        let policy = match params.policy {
             Some(patch) => Some(self.merge_validated(call, name, patch).await?),
             None => None,
         };
-        let mut view = run(self
+        // One write, so nothing can leave the attributes changed and the policy not.
+        let patch = VersionPatch {
+            attributes,
+            tags: params.tags,
+            content_type: None,
+            key_ops: None,
+            policy: policy.map(|policy| Policy::Certificate(Box::new(policy))),
+        };
+        let view = run(self
             .store
             .update(
                 &call.vault,
@@ -408,10 +410,6 @@ impl<S: VaultStore> VaultService<S> {
                 call.now,
             )
             .await)?;
-        if let Some(merged) = merged {
-            let stored = self.store_policy(call, name, merged).await?;
-            view.policy = Some(Policy::Certificate(Box::new(stored)));
-        }
         self.certificate_response(call, &view, 200).await
     }
 
