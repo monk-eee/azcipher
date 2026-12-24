@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-24
+
 ### Security
 
 **Keys and the database are now private to you.** You are affected only if other people
@@ -76,6 +78,7 @@ the certificate.
   number of panics. Please report it.
 - **For users of the azcipher-store crate:** `VersionPatch` has a new field, `policy`. Code
   that lists every field needs it too, or `..Default::default()`.
+- Uses azuniverse 0.3.9.
 
 ## [0.2.5] - 2026-12-24
 
