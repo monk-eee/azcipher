@@ -23,8 +23,7 @@ private too. One that exists stays as it is, but if others can add files to it, 
 shows the command that stops them.
 
 **If you see "other users of this computer can add and rename files in ...",** stop Azcipher
-and run the command in that warning. In the default log format, the command has extra
-backslashes. To copy it, start with `--log-format text`, or use the command below. On
+and run the command in that warning. It appears on standard error, even with `--log-file`. On
 Windows you can instead copy the folder into your user profile, use the copy and delete
 the old one. Don't move it, because a moved folder keeps its old permissions. If you don't
 trust the other users, start with a new, empty data folder there instead, because a copy
