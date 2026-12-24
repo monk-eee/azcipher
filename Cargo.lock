@@ -357,7 +357,7 @@ dependencies = [
  "azcipher-crypto",
  "azcipher-wire",
  "p12-keystore",
- "pem 3.0.6",
+ "pem",
  "rcgen",
  "x509-parser",
 ]
@@ -428,7 +428,7 @@ dependencies = [
 name = "azcipher-wire"
 version = "0.2.6"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "data_privacy",
  "ohno",
  "serde",
@@ -502,7 +502,7 @@ dependencies = [
  "azuniverse-clock",
  "azuniverse-http",
  "azuniverse-runtime",
- "base64 0.23.1",
+ "base64",
  "ring",
  "serde",
  "serde_json",
@@ -540,7 +540,7 @@ version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a518d20d08a0adc0377d7e31e0652fb5e149f8fe47f5860c31a9c3b9c3d58085"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "serde",
  "toml",
 ]
@@ -564,9 +564,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d904807e0c81755a86a3dc84e990b916e735896fcb614b4aefc162bf51fbbd78"
 dependencies = [
  "azuniverse-runtime",
- "base64 0.23.1",
+ "base64",
  "p12-keystore",
- "pem 4.0.1",
+ "pem",
  "rcgen",
  "rustls",
  "serde",
@@ -590,12 +590,6 @@ dependencies = [
  "rustc-demangle",
  "windows-link 0.2.1",
 ]
-
-[[package]]
-name = "base64"
-version = "0.22.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "base64"
@@ -1252,7 +1246,7 @@ version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "678f5943c57a74a5b404500b78813d9ef24e9d0bdbc5e4d0ea69f1751fc11340"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "http",
  "ohno",
  "rustls",
@@ -2403,21 +2397,11 @@ dependencies = [
 
 [[package]]
 name = "pem"
-version = "3.0.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
-dependencies = [
- "base64 0.22.1",
- "serde_core",
-]
-
-[[package]]
-name = "pem"
 version = "4.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "serde_core",
 ]
 
@@ -2674,7 +2658,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
 dependencies = [
  "aws-lc-rs",
- "pem 4.0.1",
+ "pem",
  "ring",
  "rustls-pki-types",
  "time",
