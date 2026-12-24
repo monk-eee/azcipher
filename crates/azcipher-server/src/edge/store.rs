@@ -63,19 +63,16 @@ impl EdgeStore {
             readers: NonZeroUsize::new(STORE_READERS),
             ..StoreOptions::default()
         };
-        let store = SqliteVaultStore::open_with(
-            Location::Disk(layout),
-            options,
-            pool.spawner(),
-            retention,
-        )
-        .await
-        .map_err(|_| {
-            app_err!(
-                "could not open the SQLite vault store under {} (is another azcipher using it?)",
-                directory.display()
-            )
-        })?;
+        let store =
+            SqliteVaultStore::open_with(Location::Disk(layout), options, pool.spawner(), retention)
+                .await
+                .map_err(|error| {
+                    app_err!(
+                        "could not open the SQLite vault store under {}: {}",
+                        directory.display(),
+                        error.message()
+                    )
+                })?;
         Ok(Self::Sqlite(store))
     }
 

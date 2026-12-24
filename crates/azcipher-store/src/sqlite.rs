@@ -36,7 +36,7 @@ impl SqliteVaultStore {
     ) -> Result<Self, StoreError> {
         let database = Store::open_with(location, SCHEMA, options, spawner)
             .await
-            .map_err(platform)?;
+            .map_err(not_opened)?;
         Ok(Self {
             database,
             retention,
@@ -60,6 +60,18 @@ fn platform(_: azuniverse_store::StoreError) -> StoreError {
         StoreErrorKind::Unavailable,
         "SQLite transaction or store lifecycle failure",
     )
+}
+
+/// Says why, unless SQLite's own words could hold stored values.
+fn not_opened(error: azuniverse_store::StoreError) -> StoreError {
+    use azuniverse_store::StoreError as Platform;
+    let reason = match error {
+        Platform::Locked { .. } => format!("{error}; is another azcipher using it?"),
+        Platform::Corrupt { .. } => "the database is corrupt".to_owned(),
+        Platform::Sqlite(_) => "SQLite could not open the database".to_owned(),
+        other => other.to_string(),
+    };
+    StoreError::new(StoreErrorKind::Unavailable, reason)
 }
 
 enum Rows {

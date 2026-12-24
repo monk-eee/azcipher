@@ -653,6 +653,26 @@ fn serve_with_location_persists_vault_state_across_processes_without_reseeding()
 }
 
 /// Fails if any object in `value` carries a secret value or a private JWK member.
+#[test]
+fn serve_says_why_the_store_does_not_open() {
+    let location = scratch("not-a-database");
+    std::fs::create_dir(location.join("azcipher.sqlite3")).unwrap();
+    let refused = azcipher(&[
+        "serve",
+        "--insecure-http",
+        "--port",
+        "0",
+        "--admin-port",
+        "0",
+        "--location",
+        location.to_str().unwrap(),
+    ]);
+    assert!(!refused.status.success());
+    let message = stderr(&refused);
+    assert!(message.contains("must be a regular file"), "{message}");
+    assert!(!message.contains("another azcipher"), "{message}");
+}
+
 fn assert_no_secret_fields(value: &Value) {
     match value {
         Value::Object(fields) => {
