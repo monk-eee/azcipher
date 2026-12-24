@@ -62,13 +62,16 @@ fn platform(_: azuniverse_store::StoreError) -> StoreError {
     )
 }
 
-/// Says why, unless SQLite's own words could hold stored values.
+/// Says why. SQLite's own message could hold stored values, so only its result code is used.
 fn not_opened(error: azuniverse_store::StoreError) -> StoreError {
     use azuniverse_store::StoreError as Platform;
     let reason = match error {
         Platform::Locked { .. } => format!("{error}; is another azcipher using it?"),
         Platform::Corrupt { .. } => "the database is corrupt".to_owned(),
-        Platform::Sqlite(_) => "SQLite could not open the database".to_owned(),
+        Platform::Sqlite(source) => match source.sqlite_error() {
+            Some(code) => format!("SQLite could not open the database: {code}"),
+            None => "SQLite could not open the database".to_owned(),
+        },
         other => other.to_string(),
     };
     StoreError::new(StoreErrorKind::Unavailable, reason)
