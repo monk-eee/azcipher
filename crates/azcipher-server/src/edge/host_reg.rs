@@ -30,15 +30,16 @@ pub struct HostRegistration {
 }
 
 impl HostRegistration {
-    /// Registers `azcipher` with a loopback `azuniverse` host at `host_admin_url`.
+    /// Registers `azcipher` with a loopback `azuniverse` host at `host_admin_url`, announcing
+    /// `vault_url`, the named vault host SDKs use.
     ///
     /// Returns `None` (without failing startup) if `host_admin_url` is not a valid loopback
     /// `http://` URL, if the host rejects the registration, or if the host is unreachable.
     pub async fn register(
         host_admin_url: &str,
         admin_addr: SocketAddr,
-        vault_addr: SocketAddr,
-        is_tls: bool,
+        vault_url: &str,
+        vault_port: u16,
         ca_file: Option<&Path>,
     ) -> Option<Self> {
         let Some((host_addr, host_header)) = parse_loopback_http(host_admin_url) else {
@@ -49,8 +50,6 @@ impl HostRegistration {
             return None;
         };
 
-        let scheme = if is_tls { "https" } else { "http" };
-        let vault_url = format!("{scheme}://{vault_addr}");
         let mut connection_strings = vec![json!({
             "env": "AZCIPHER_VAULT_URL",
             "value": vault_url,
@@ -68,7 +67,7 @@ impl HostRegistration {
                 {
                     "name": "vault",
                     "url": vault_url,
-                    "port": vault_addr.port(),
+                    "port": vault_port,
                 }
             ],
             "connection_strings": connection_strings,
@@ -280,13 +279,12 @@ mod tests {
         });
 
         let admin_addr = SocketAddr::from(([127, 0, 0, 1], 10021));
-        let vault_addr = SocketAddr::from(([127, 0, 0, 1], 10020));
         let ca_path = Path::new("/local/azcipher-ca.pem");
         let reg = HostRegistration::register(
             &format!("http://{host_addr}"),
             admin_addr,
-            vault_addr,
-            true,
+            "https://default.vault.azcipher.localhost:10020",
+            10020,
             Some(ca_path),
         )
         .await
@@ -320,14 +318,14 @@ mod tests {
                 "endpoints": [
                     {
                         "name": "vault",
-                        "url": "https://127.0.0.1:10020",
+                        "url": "https://default.vault.azcipher.localhost:10020",
                         "port": 10020,
                     }
                 ],
                 "connection_strings": [
                     {
                         "env": "AZCIPHER_VAULT_URL",
-                        "value": "https://127.0.0.1:10020",
+                        "value": "https://default.vault.azcipher.localhost:10020",
                     },
                     {
                         "env": "AZCIPHER_CA_FILE",
@@ -366,8 +364,8 @@ mod tests {
         let reg = HostRegistration::register(
             &format!("http://{host_addr}"),
             SocketAddr::from(([127, 0, 0, 1], 19021)),
-            SocketAddr::from(([127, 0, 0, 1], 19020)),
-            false,
+            "http://127.0.0.1:19020",
+            19020,
             None,
         )
         .await;
@@ -391,15 +389,15 @@ mod tests {
     #[tokio::test]
     async fn non_loopback_rejected_or_unreachable_host_returns_none() {
         let admin = SocketAddr::from(([127, 0, 0, 1], 10021));
-        let vault = SocketAddr::from(([127, 0, 0, 1], 10020));
+        let vault = "http://127.0.0.1:10020";
 
         assert!(
-            HostRegistration::register("https://127.0.0.1:10010", admin, vault, false, None)
+            HostRegistration::register("https://127.0.0.1:10010", admin, vault, 10020, None)
                 .await
                 .is_none()
         );
         assert!(
-            HostRegistration::register("http://10.0.0.5:10010", admin, vault, false, None)
+            HostRegistration::register("http://10.0.0.5:10010", admin, vault, 10020, None)
                 .await
                 .is_none()
         );
@@ -413,7 +411,7 @@ mod tests {
                 async move { read_http_request(&listener, "500 Internal Server Error").await },
             );
         assert!(
-            HostRegistration::register(&format!("http://{host_addr}"), admin, vault, false, None)
+            HostRegistration::register(&format!("http://{host_addr}"), admin, vault, 10020, None)
                 .await
                 .is_none()
         );
@@ -425,7 +423,7 @@ mod tests {
         let closed_addr = unused.local_addr().unwrap();
         drop(unused);
         assert!(
-            HostRegistration::register(&format!("http://{closed_addr}"), admin, vault, false, None)
+            HostRegistration::register(&format!("http://{closed_addr}"), admin, vault, 10020, None)
                 .await
                 .is_none()
         );

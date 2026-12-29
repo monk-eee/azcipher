@@ -2,7 +2,7 @@
 
 ## What to read first
 
-1. Read the [project overview](README.md) for current status, ports, the localhost SDK challenge caveat, and the test-tool security warning.
+1. Read the [project overview](README.md) for current status, ports, the named vault hosts that keep SDK challenge checks on, and the test-tool security warning.
 2. Read the [product specification](docs/specs/azcipher.md) to understand the `v0.1.0`–`v0.4.0` scope, SQLite schema, cryptography choices, seeding format, and non-goals.
 3. Browse the [ADR index](docs/adr.d/README.md) for each decision's status and verification criteria.
 4. Read [Contributing](CONTRIBUTING.md) and the [engineering rules](AGENTS.md) before opening an issue or pull request.
@@ -12,13 +12,13 @@
 Azcipher is a local Azure Key Vault data-plane emulator built on [Azuniverse](https://github.com/monk-eee/azuniverse):
 
 - **Azuniverse owns platform infrastructure:** CLI scaffolding, admin port (`10021`), shared test clock, fault injection, local CA and TLS leaf issuance, managed-identity/JWKS token helpers, SQLite writer/read-pool plumbing (`azuniverse-store`), event publishing, and recording sanitization (`azuniverse-testkit`).
-- **Azcipher owns Key Vault semantics only:** `api-version` routing (`2025-07-01`, `7.4`, `7.5`, `7.6`), host-based multi-vault addressing (`https://<name>.vault.localhost:10020`), Key Vault JSON error contracts, Secrets/Keys/Certificates lifecycles, soft delete and scheduled purge driven by the shared clock, managed backing keys/secrets for certificates, SKU and `key_ops` enforcement, and optional `--authz roles`.
+- **Azcipher owns Key Vault semantics only:** `api-version` routing (`2025-07-01`, `7.4`, `7.5`, `7.6`), host-based multi-vault addressing (`https://<name>.vault.azcipher.localhost:10020`), Key Vault JSON error contracts, Secrets/Keys/Certificates lifecycles, soft delete and scheduled purge driven by the shared clock, managed backing keys/secrets for certificates, SKU and `key_ops` enforcement, and optional `--authz roles`.
 
 ### Key Vault quirks to keep in mind from day one
 
 Use `GET /ui` on the admin port to browse local vault metadata, or `GET /ui/data.json` for the panel's JSON. Both are read-only and exclude secret values and private keys.
 
-- **Bearer challenge resource check:** Official Key Vault SDKs send an unauthenticated probe, receive `401 WWW-Authenticate`, and check that `resource` matches the vault host domain. On `localhost`, use the [SDK challenge setting](README.md#sdk-challenge-verification), or opt into [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-localhost-sdk-settings) with `--advertise-host <name>.vault.azure.net`.
+- **Bearer challenge resource check:** Official Key Vault SDKs send an unauthenticated probe, receive `401 WWW-Authenticate`, and check that `resource` matches the vault host domain. Azcipher serves each vault at `<name>.vault.azcipher.localhost` and names a matching resource, so the check passes with SDK defaults ([SDK challenge verification](README.md#sdk-challenge-verification)). [Hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-sdk-verification) with `--advertise-host <name>.vault.azure.net` remains for clients that can't change their vault URL.
 - **Soft delete is always on:** Deleting a secret, key, or certificate moves all versions into `deleted_objects` until recovered or purged. Scheduled purge uses the shared clock; `serve` currently rejects `--purge-protection`.
 - **Certificates create managed backing objects:** Creating or importing a certificate also creates a `managed` backing key and secret with the same name and version that cannot be modified or deleted directly.
 - **Nondeterministic signatures:** RSA-PSS and ECDSA signatures vary per call, so recordings and tests check format/length and cryptographically verify signatures with the public key rather than comparing raw bytes.

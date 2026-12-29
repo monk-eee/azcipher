@@ -12,6 +12,7 @@ mod doctor;
 mod env;
 mod serve;
 
+use azcipher_wire::VaultSuffix;
 use azuniverse_runtime::{
     ConformanceFormat, RuntimeArgs, StatusArgs, admin_get, format_uptime, print_error,
 };
@@ -59,6 +60,11 @@ pub struct EndpointArgs {
     /// Serve plain HTTP instead of HTTPS, for curl and debugging; most SDKs refuse it.
     #[arg(long, global = true)]
     pub insecure_http: bool,
+    /// DNS suffix, strictly under `.localhost`, of the vault hosts SDKs use: each vault answers
+    /// at `<name>.vault.<suffix>` and names `https://vault.<suffix>[:port]` in its challenge, so
+    /// SDKs verify the challenge resource unmodified [default: azcipher.localhost].
+    #[arg(long, global = true, value_name = "SUFFIX", value_parser = VaultSuffix::parse)]
+    pub name_suffix: Option<VaultSuffix>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -80,7 +86,7 @@ pub enum Command {
         #[command(subcommand)]
         command: ConformanceCommand,
     },
-    /// Print shell exports for SDKs: vault URL, CA trust and challenge-override hints.
+    /// Print shell exports for SDKs: the named vault URL and CA trust.
     Env {
         #[arg(long, value_enum, default_value_t = ShellArg::Bash)]
         shell: ShellArg,
@@ -126,18 +132,30 @@ impl Cli {
         SocketAddr::new(self.bind(), self.runtime.admin_port.unwrap_or(ADMIN_PORT))
     }
 
-    fn data_url(&self) -> String {
-        let scheme = if self.endpoint.insecure_http {
-            "http"
-        } else {
-            "https"
-        };
-        format!("{scheme}://{}", self.data_addr())
+    /// The suffix of the vault hosts SDKs use.
+    fn vault_suffix(&self) -> VaultSuffix {
+        self.endpoint.name_suffix.clone().unwrap_or_default()
+    }
+
+    /// The URL clients use for the default vault.
+    fn vault_url(&self, default_vault: &str) -> String {
+        vault_url(
+            !self.endpoint.insecure_http,
+            self.data_addr(),
+            &self.vault_suffix(),
+            default_vault,
+        )
     }
 
     fn admin_url(&self) -> String {
         format!("http://{}", self.admin_addr())
     }
+}
+
+/// The URL clients use for `vault`: `<vault>.vault.<suffix>:<port>`.
+fn vault_url(tls: bool, data: SocketAddr, suffix: &VaultSuffix, vault: &str) -> String {
+    let scheme = if tls { "https" } else { "http" };
+    format!("{scheme}://{}:{}", suffix.vault_host(vault), data.port())
 }
 
 /// Parses the process arguments and runs the command.
@@ -244,11 +262,32 @@ mod tests {
     #[test]
     fn global_endpoint_flags_reach_every_command() {
         let cli = parse(&["azcipher", "env", "--port", "1234", "--insecure-http"]);
-        assert_eq!(cli.data_url(), "http://127.0.0.1:1234");
+        assert_eq!(
+            cli.vault_url("default"),
+            "http://default.vault.azcipher.localhost:1234"
+        );
         let cli = parse(&["azcipher", "--admin-port", "9", "doctor"]);
         assert_eq!(cli.admin_url(), "http://127.0.0.1:9");
-        assert_eq!(cli.data_url(), "https://127.0.0.1:10020");
+        assert_eq!(
+            cli.vault_url("default"),
+            "https://default.vault.azcipher.localhost:10020"
+        );
         assert_eq!(cli.location(), PathBuf::from(DEFAULT_LOCATION));
+    }
+
+    #[test]
+    fn the_name_suffix_names_the_vault_url_for_every_command() {
+        let cli = parse(&["azcipher", "status", "--name-suffix", "Dev.localhost."]);
+        assert_eq!(
+            cli.vault_url("orders"),
+            "https://orders.vault.dev.localhost:10020"
+        );
+        for suffix in ["example.com", "localhost", "vault.azure.net"] {
+            assert!(
+                Cli::try_parse_from(["azcipher", "env", "--name-suffix", suffix]).is_err(),
+                "{suffix}"
+            );
+        }
     }
 
     #[test]

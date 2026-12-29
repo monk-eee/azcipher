@@ -13,12 +13,12 @@ use crate::{
     VaultSku,
 };
 use azcipher_store::{MemoryVaultStore, RetentionDays};
-use azcipher_wire::AdvertisedHost;
+use azcipher_wire::{AdvertisedHost, VaultSuffix};
 use azuniverse_runtime::{
     AdminAccess, AdminAccessArgs, DroppedLines, LogSettings, LogWriter, RuntimeConfig,
     RuntimeDefaults, prepare_data_dir, shutdown_on_signal, write_public_file,
 };
-use azuniverse_tls::{Settings, TlsOptions};
+use azuniverse_tls::{HostCertificates, LocalCa, Settings, TlsOptions};
 use clap::{Args, ValueEnum};
 use ohno::{AppError, IntoAppError as _, app_err};
 use serde_json::{Map, Value, json};
@@ -203,6 +203,18 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         }
         _ => {}
     }
+    let vault_suffix = cli.vault_suffix();
+    let domain = vault_suffix.vault_domain();
+    if let Some(host) = args
+        .advertise_hosts
+        .iter()
+        .find(|host| host.host() == domain || host.host().ends_with(&format!(".{domain}")))
+    {
+        return Err(app_err!(
+            "--advertise-host {} is under {domain}, which the named vault hosts already use",
+            host.host()
+        ));
+    }
     let clock: Arc<dyn Clock> = match config.test_clock.to_clock() {
         Some(clock) => Arc::new(clock),
         None => Arc::new(SystemClock),
@@ -280,6 +292,8 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         Some(Arc::new(crate::external::Signer::load(
             path,
             &args.advertise_hosts,
+            &vault_suffix,
+            &ServiceConfig::default().default_vault,
         )?))
     } else {
         None
@@ -301,6 +315,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         },
         vaults: args.vaults.clone(),
         advertise_hosts: args.advertise_hosts.clone(),
+        vault_suffix,
         faults: FaultConfig {
             enabled: config.fault_injection,
             seed: config.fault_seed,
@@ -368,14 +383,32 @@ struct PreparedTls {
 }
 
 /// Loads or issues the HTTPS identity and exports the public CA certificate (file I/O and
-/// key generation: run on the blocking pool). A generated leaf also names every named vault
-/// and `--advertise-host`; supplied certificates are used as given.
+/// key generation: run on the blocking pool).
+///
+/// A generated identity selects its leaf by server name: the local CA issues one for
+/// `*.vault.<suffix>`, the hosts SDKs use, and every other client, including one that connects
+/// by IP address, gets the loopback leaf, which also names every `*.vault.localhost` vault and
+/// `--advertise-host`. A supplied certificate is used as given but must name every
+/// `<vault>.vault.<suffix>` host.
 fn prepare_tls(
     settings: &Settings,
     location: &Path,
     service: &ServiceConfig,
 ) -> Result<PreparedTls, AppError> {
     prepare_data_dir(location).into_app_err("could not create the data directory")?;
+    let suffix = &service.vault_suffix;
+    if let Settings::Pem { .. } | Settings::Pfx { .. } = settings {
+        let names = settings
+            .certificate_names()
+            .into_app_err("could not read the TLS certificate")?;
+        if let Some(host) = uncovered_vault_host(&names, suffix, service) {
+            return Err(app_err!(
+                "Azcipher serves {host}, which the TLS certificate doesn't name; \
+                 add {} to its subject alternative names",
+                suffix.wildcard()
+            ));
+        }
+    }
     let mut sans = vec!["*.vault.localhost".to_owned()];
     sans.extend(
         service
@@ -390,9 +423,12 @@ fn prepare_tls(
             .map(|host| host.host().to_owned()),
     );
     let sans: Vec<&str> = sans.iter().map(String::as_str).collect();
-    let prepared = settings
-        .build(location, &sans, SystemTime::now())
-        .into_app_err("could not prepare TLS")?;
+    let prepared = match settings {
+        Settings::Generate => named_hosts_tls(location, &sans, suffix)?,
+        _ => settings
+            .build(location, &sans, SystemTime::now())
+            .into_app_err("could not prepare TLS")?,
+    };
     let ca_file = match prepared.ca_certificate_pem {
         Some(pem) => {
             let path = location.join(CA_CERTIFICATE_FILE);
@@ -411,6 +447,50 @@ fn prepare_tls(
     })
 }
 
+/// The local CA's leaf for `*.vault.<suffix>`, chosen by server name, with the loopback leaf
+/// naming `sans` for every other client.
+fn named_hosts_tls(
+    location: &Path,
+    sans: &[&str],
+    suffix: &VaultSuffix,
+) -> Result<azuniverse_tls::PreparedTls, AppError> {
+    let now = SystemTime::now();
+    let ca = LocalCa::load_or_create(location, now).into_app_err("could not load the local CA")?;
+    let loopback = ca
+        .issue_server(sans, now)
+        .into_app_err("could not issue the loopback certificate")?;
+    let ca_certificate_pem = Some(ca.certificate_pem().to_owned());
+    // Leaves are reissued while serving, so they need the wall clock, never --test-clock.
+    let config = HostCertificates::new(ca, &[&suffix.wildcard()], Box::new(SystemTime::now))
+        .and_then(|hosts| hosts.with_fallback(&loopback))
+        .and_then(HostCertificates::server_config)
+        .into_app_err("could not prepare TLS for named vault hosts")?;
+    Ok(azuniverse_tls::PreparedTls {
+        config,
+        ca_certificate_pem,
+    })
+}
+
+/// The first vault host under `suffix` that no certificate name covers, exactly or by a
+/// one-label wildcard.
+fn uncovered_vault_host(
+    names: &[String],
+    suffix: &VaultSuffix,
+    service: &ServiceConfig,
+) -> Option<String> {
+    let covers = |name: &str, host: &str| {
+        name.eq_ignore_ascii_case(host)
+            || name.strip_prefix("*.").is_some_and(|parent| {
+                host.split_once('.')
+                    .is_some_and(|(_, rest)| rest.eq_ignore_ascii_case(parent))
+            })
+    };
+    std::iter::once(&service.default_vault)
+        .chain(&service.vaults)
+        .map(|vault| suffix.vault_host(vault))
+        .find(|host| !names.iter().any(|name| covers(name, host)))
+}
+
 fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
     let mut fields = Map::new();
     let mut vaults = vec![Value::from(plan.service.default_vault.clone())];
@@ -423,6 +503,10 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
         .map(|host| host.authority().into())
         .collect();
     fields.insert("advertise_hosts".into(), advertised.into());
+    fields.insert(
+        "addressing".into(),
+        json!({ "suffix": plan.service.vault_suffix.as_str() }),
+    );
     fields.insert(
         "sku".into(),
         format!("{:?}", plan.service.sku).to_lowercase().into(),
@@ -454,7 +538,15 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
 }
 
 /// The `--auth jwks` validator over `--jwks-file` or `--jwks-url` and the managed identity's key.
-fn jwks_auth(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
+fn jwks_auth(
+    jwks: &Jwks,
+    clock: Arc<dyn Clock>,
+    vault_suffix: VaultSuffix,
+) -> Result<JwksAuth, AppError> {
+    jwks_validator(jwks, clock).map(|auth| auth.with_vault_suffix(vault_suffix))
+}
+
+fn jwks_validator(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
     if let Some(url) = &jwks.url {
         let local_mi = jwks.identity.as_ref().map(|identity| {
             (
@@ -520,7 +612,11 @@ fn run_plan(cli: &Cli, args: &ServeArgs, plan: Plan) -> Result<(), AppError> {
     let store_pool = pool.as_ref();
     let result = runtime::block_on(options, move || async move {
         let jwks = match &plan.jwks {
-            Some(jwks) => Some(Arc::new(jwks_auth(jwks, Arc::clone(&plan.clock))?)),
+            Some(jwks) => Some(Arc::new(jwks_auth(
+                jwks,
+                Arc::clone(&plan.clock),
+                plan.service.vault_suffix.clone(),
+            )?)),
             None => None,
         };
         let store = match (&plan.storage, store_pool) {
@@ -625,11 +721,17 @@ async fn serve(
     platform.readiness().set_ready(true);
     let host_reg = match &plan.host_admin_url {
         Some(url) => {
+            let vault_url = super::vault_url(
+                is_tls,
+                started.data_addr,
+                &plan.service.vault_suffix,
+                &plan.service.default_vault,
+            );
             HostRegistration::register(
                 url,
                 started.admin_addr,
-                started.data_addr,
-                is_tls,
+                &vault_url,
+                started.data_addr.port(),
                 ca_file.as_deref(),
             )
             .await
@@ -695,5 +797,42 @@ async fn maintenance(service: Arc<EdgeService>, shutdown: Shutdown) {
             Err(error) => error.to_string(),
         };
         telemetry::record(telemetry::MaintenanceFailed { error: failure });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_supplied_certificate_must_name_every_named_vault_host() {
+        let suffix = VaultSuffix::parse("dev.localhost").unwrap();
+        let service = ServiceConfig {
+            vaults: vec!["orders".to_owned()],
+            ..ServiceConfig::default()
+        };
+        let names = |list: &[&str]| list.iter().map(|&name| name.to_owned()).collect::<Vec<_>>();
+        let uncovered = |list: &[&str]| uncovered_vault_host(&names(list), &suffix, &service);
+
+        assert_eq!(uncovered(&["*.Vault.Dev.localhost"]), None);
+        assert_eq!(
+            uncovered(&["default.vault.dev.localhost", "ORDERS.vault.dev.localhost"]),
+            None
+        );
+        assert_eq!(
+            uncovered(&["default.vault.dev.localhost"]).as_deref(),
+            Some("orders.vault.dev.localhost")
+        );
+        for list in [
+            &["localhost", "*.vault.localhost"][..],
+            &["*.dev.localhost"],
+            &["*.vault.azcipher.localhost"],
+        ] {
+            assert_eq!(
+                uncovered(list).as_deref(),
+                Some("default.vault.dev.localhost"),
+                "{list:?}"
+            );
+        }
     }
 }

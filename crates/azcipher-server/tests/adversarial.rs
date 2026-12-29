@@ -816,3 +816,41 @@ fn standard_vaults_refuse_hsm_backups_atomically_and_premium_vaults_restore_them
     let versions = premium.json("GET", "/keys/older-hsm/versions", None);
     assert_eq!(versions["value"].as_array().unwrap().len(), 2, "{versions}");
 }
+
+#[test]
+fn named_vault_hosts_challenge_with_the_vault_domain_and_serve_the_vault() {
+    let fx = Fixture::with_config(ServiceConfig {
+        auth: AuthMode::Basic,
+        ..ServiceConfig::default()
+    });
+    let host = "default.vault.azcipher.localhost:8443";
+    let path = format!("/secrets/s?{API}");
+
+    let anonymous =
+        block_on(
+            fx.service
+                .handle(VaultRequest::new("GET", host, &path, UnixMillis::new(T0))),
+        );
+    assert_eq!(anonymous.status, 401);
+    assert_eq!(
+        anonymous.header("www-authenticate"),
+        Some(
+            "Bearer authorization=\"https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000\", resource=\"https://vault.azcipher.localhost:8443\""
+        )
+    );
+
+    let named = fx.send(
+        VaultRequest::new("GET", host, &path, UnixMillis::new(T0))
+            .with_header("Authorization", &fx.token),
+        "named host",
+    );
+    assert_eq!(named.status, 200, "{:?}", named.json());
+
+    // The loopback address keeps the recorded challenge, for curl and tools that don't verify it.
+    let loopback =
+        block_on(
+            fx.service
+                .handle(VaultRequest::new("GET", HOST, &path, UnixMillis::new(T0))),
+        );
+    assert_eq!(loopback.header("www-authenticate"), Some(BEARER_CHALLENGE));
+}

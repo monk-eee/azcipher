@@ -60,7 +60,10 @@ fn serve_registers_and_deregisters_over_http_with_azuniverse_host() {
         &["--insecure-http"],
         &[("AZUNIVERSE_ADMIN_URL", &host_url)],
     );
-    let expected_vault_url = format!("http://{}", server.data);
+    let expected_vault_url = format!(
+        "http://default.vault.azcipher.localhost:{}",
+        server.data.port()
+    );
     let expected_port = server.data.port();
     let expected_admin_url = server.admin_url.clone();
 
@@ -130,7 +133,10 @@ fn serve_registers_tls_endpoint_and_ca_file_with_azuniverse_host() {
         &["--tls-generate", "--location", location.to_str().unwrap()],
         &[("AZUNIVERSE_ADMIN_URL", &host_url)],
     );
-    let expected_vault_url = format!("https://{}", server.data);
+    let expected_vault_url = format!(
+        "https://default.vault.azcipher.localhost:{}",
+        server.data.port()
+    );
     let expected_port = server.data.port();
     let expected_admin_url = server.admin_url.clone();
     let expected_ca = std::path::absolute(location.join("azcipher-ca.pem"))

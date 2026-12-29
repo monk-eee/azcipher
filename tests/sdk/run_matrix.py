@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SDK_ROOT = Path(__file__).resolve().parent
 DRIVER = SDK_ROOT / "python" / "run_matrix.py"
@@ -33,6 +34,7 @@ PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 STARTUP_SECONDS = 60
 ROW_SECONDS = 900
 WINDOWS = os.name == "nt"
+NAMED_VAULT = "default.vault.azcipher.localhost"
 
 CA_CONFIG = """[req]
 distinguished_name = dn
@@ -202,7 +204,13 @@ def run_row(args, root, row, control, gate, command, cwd, trust_variable, venv_p
     vault = Vault(args.azcipher, workdir, header)
     redactor = Redactor(header)
     try:
-        data_url, identity_url = vault.endpoints()
+        loopback_url, identity_url = vault.endpoints()
+        # SDKs call the named vault host and keep challenge resource verification on. The
+        # challenge control calls the loopback origin instead, whose recorded challenge names
+        # the public resource, so the SDK's own check must refuse it.
+        data_url = loopback_url
+        if control != "challenge":
+            data_url = f"https://{NAMED_VAULT}:{urlsplit(loopback_url).port}"
         probe_ca = workdir / "vault" / "azcipher-ca.pem"
         # The tls control trusts an unrelated valid CA; the driver's probe keeps the vault CA.
         client_ca = probe_ca

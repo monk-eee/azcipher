@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Key Vault SDKs now work with their default settings.** Azcipher serves each vault at
+  `https://<vault>.vault.azcipher.localhost:<port>`, and its `401` challenge names
+  `https://vault.azcipher.localhost:<port>`, so the SDKs' challenge resource check passes
+  and clients no longer set `DisableChallengeResourceVerification` or its equivalent
+  ([ADR-0013](docs/adr.d/0013-serve-vaults-at-named-local-hosts.md)). `--name-suffix`
+  changes the domain. `--tls-generate` adds a `*.vault.azcipher.localhost` leaf, chosen by
+  server name.
+- **Breaking:** `azcipher env` and the vault URL registered with an Azuniverse host now
+  name the vault host instead of `127.0.0.1`. A certificate passed
+  with `--tls-cert` or `--tls-pfx` must name `*.vault.<suffix>`. `127.0.0.1` and
+  `localhost` still serve the vault, with the recorded `vault.azure.net` challenge.
+- An `--external-signer` descriptor may name `default.vault.azcipher.localhost:<port>`
+  as its authority, so signing clients keep the SDK check on too.
+
 ## [0.2.6] - 2026-12-24
 
 ### Security

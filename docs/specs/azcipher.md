@@ -223,32 +223,24 @@ RSA-PSS and ECDSA signatures vary per call. Recordings and replay tests never co
 
 | Port | Purpose |
 | --- | --- |
-| `10020` | Key Vault data plane over HTTPS (`https://127.0.0.1:10020`) |
+| `10020` | Key Vault data plane over HTTPS (`https://default.vault.azcipher.localhost:10020`) |
 | `10021` | Admin listener: `/healthz`, `/readyz`, `/status`, `/metrics`, `/ui`. Refuses requests from other websites. Answers loopback names, private names when not bound to loopback, and `--allow-admin-host` names |
 
-By default Azcipher serves a single vault at `https://127.0.0.1:10020`. Named vaults (`--vault <name>`) use host-based addressing (`https://<name>.vault.localhost:10020`), and returned `id`, `kid`, and `recoveryId` URLs echo the host the client called. All listeners bind to loopback (`127.0.0.1`) by default.
+Azcipher serves each vault at a named local host, `https://<vault>.vault.<suffix>:<port>`, where the suffix is `azcipher.localhost` unless `--name-suffix <name>.localhost` changes it ([ADR-0013](../adr.d/0013-serve-vaults-at-named-local-hosts.md)). The default vault is `default`; `--vault <name>` adds more. `https://127.0.0.1:10020`, `https://localhost:10020` and `https://<vault>.vault.localhost:10020` also reach the vaults for tools that don't verify the challenge. Returned `id`, `kid`, `sid` and `recoveryId` URLs echo the host the client called, including for seeded objects. All listeners bind to loopback (`127.0.0.1`) by default.
 
 ### TLS
 
-`--tls-generate` uses the Azuniverse local CA to issue a leaf certificate with SANs `localhost`, `127.0.0.1`, `::1`, and `*.vault.localhost`. Startup prints the CA path; `azuniverse ca export` writes PEM or PFX for language and OS trust stores (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, Java `keytool`, .NET/OS store).
+`--tls-generate` uses the Azuniverse local CA to issue a leaf certificate with SANs `localhost`, `127.0.0.1`, `::1`, and `*.vault.localhost`, and a second leaf for `*.vault.<suffix>`. The server picks the leaf by the server name the client sends, so vault-host clients get the vault leaf and every other client the loopback leaf. Startup prints the CA path; `azuniverse ca export` writes PEM or PFX for language and OS trust stores (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, Java `keytool`, .NET/OS store). A supplied `--tls-cert`/`--tls-pfx` certificate must name `*.vault.<suffix>`.
 
-### Bearer challenge and localhost SDK settings
+### Bearer challenge and SDK verification
 
 1. Client sends an unauthenticated request.
-2. Azcipher responds `401` with `WWW-Authenticate: Bearer authorization="<authority>/<tenant>", resource="https://vault.azure.net"`.
+2. Azcipher responds `401` with `WWW-Authenticate: Bearer authorization="<authority>/<tenant>", resource="<resource>"`.
 3. Client acquires a token for that resource and retries.
 
-Current Key Vault SDKs check that the challenge `resource` matches the vault host domain. On `localhost` or `*.vault.localhost`, clients must disable challenge resource verification:
+Current Key Vault SDKs check that the challenge `resource` shares a domain with the vault host. For a request to `<vault>.vault.<suffix>:<port>`, the resource is `https://vault.<suffix>:<port>`, so that check passes with SDK defaults and no client setting. Tokens for that resource and for `https://vault.azure.net` are accepted. Requests to a loopback name or `*.vault.localhost` keep the recorded `resource="https://vault.azure.net"`, which an SDK with default settings rejects.
 
-| SDK | Source-verified localhost override |
-| --- | --- |
-| .NET | `DisableChallengeResourceVerification = true` on `SecretClientOptions`, `KeyClientOptions`, `CryptographyClientOptions`, or `CertificateClientOptions` |
-| Python | `verify_challenge_resource=False` as a constructor keyword for `SecretClient`, `KeyClient`, `CryptographyClient`, or `CertificateClient` |
-| JavaScript | `{ disableChallengeResourceVerification: true }` as the options argument to `new SecretClient`, `KeyClient`, `CryptographyClient` (remote), or `CertificateClient` |
-| Java | `.disableChallengeResourceVerification()` on `SecretClientBuilder`, `KeyClientBuilder`, `CryptographyClientBuilder`, or `CertificateClientBuilder` |
-| Go | `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions` (including crypto), or `azcertificates.ClientOptions` |
-
-See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for pinned sources. The [five-SDK run](../../tests/sdk/README.md#observed-results) passed all secrets gates and challenge/TLS controls against `--tls-generate`, including Python 3.13+ with strict X.509 verification. JavaScript failed the certificate gate when reading a pending-only name. As an opt-in alternative to the challenge override, hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` in the hosts file and starts Azcipher with `--advertise-host <name>.vault.azure.net[:port]`. Requests carrying that `Host` (with any port) reach the vault, returned identifiers echo it, `--tls-generate` adds it to the leaf certificate's SANs, `/status` lists it, and `azcipher doctor --advertise-host <name>` checks that it resolves to loopback. Supplied `--tls-cert`/`--tls-pfx` certificates must already name it.
+Names under `localhost` are meant to resolve to the loopback address. Where a resolver doesn't do that, map the vault host to `127.0.0.1` in the hosts file; `azcipher doctor` checks resolution. See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for the SDK check and ADR-0013 for the platforms checked. The [five-SDK run](../../tests/sdk/README.md#observed-results) passed all secrets gates and challenge/TLS controls against `--tls-generate`, including Python 3.13+ with strict X.509 verification. JavaScript failed the certificate gate when reading a pending-only name. Hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` in the hosts file and starts Azcipher with `--advertise-host <name>.vault.azure.net[:port]`. Requests carrying that `Host` (with any port) reach the vault, returned identifiers echo it, `--tls-generate` adds it to the leaf certificate's SANs, `/status` lists it, and `azcipher doctor --advertise-host <name>` checks that it resolves to loopback. Supplied `--tls-cert`/`--tls-pfx` certificates must already name it.
 
 ### Token validation and optional RBAC
 
@@ -289,6 +281,7 @@ Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--in-memory`, `--l
 | `--purge-protection` | off | Purge returns `403` until retention ends |
 | `--authz off\|roles` | `off` | Optional RBAC enforcement |
 | `--vault <name>` (repeatable) | `default` | Named vaults addressed by host |
+| `--name-suffix <name>.localhost` | `azcipher.localhost` | Domain of the named vault hosts, `<vault>.vault.<suffix>` |
 | `--advertise-host <host[:port]>` (repeatable) | off | Hosts-file mode: also answer on this DNS name. A first label naming a `--vault` addresses that vault, otherwise the default vault |
 | `--insecure-http` | off | Plain HTTP for curl/debugging (refused by most SDKs) |
 

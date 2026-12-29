@@ -56,7 +56,7 @@ class VaultMatrix(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "challenge resource .* does not match"):
                     client.get_secret(name())
             return
-        self.options = dict(api_version=VERSION, verify_challenge_resource=False, retry_total=0)
+        self.options = dict(api_version=VERSION, retry_total=0)
         with SecretClient(url, self.credential, **self.options) as client:
             if mode == "tls":
                 with self.assertRaisesRegex(ServiceRequestError, "CERTIFICATE_VERIFY_FAILED.*(?:issuer|self.signed)"):

@@ -6,6 +6,7 @@
 //! [ADR-0004]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md
 
 use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
+use crate::ServiceConfig;
 use crate::telemetry::UNENCRYPTED_AT_REST_WARNING;
 use azcipher_wire::AdvertisedHost;
 use clap::Args;
@@ -22,10 +23,9 @@ pub struct DoctorArgs {
     pub advertise_hosts: Vec<AdvertisedHost>,
 }
 
-/// Whether `host` reaches this machine, as hosts-file mode needs.
-fn advertised_resolution(host: &AdvertisedHost, port: u16) -> Result<String, String> {
-    let name = host.host();
-    match (name, host.port().unwrap_or(port)).to_socket_addrs() {
+/// Whether `name` reaches this machine, as hosts-file mode and named vault hosts need.
+fn loopback_resolution(name: &str, port: u16) -> Result<String, String> {
+    match (name, port).to_socket_addrs() {
         Ok(found) => {
             let found: Vec<SocketAddr> = found.collect();
             if !found.is_empty() && found.iter().all(|address| address.ip().is_loopback()) {
@@ -157,10 +157,19 @@ pub fn run(cli: &Cli, args: &DoctorArgs) -> Result<ExitCode, AppError> {
         println!("hosts-file mode: off (see `serve --advertise-host`)");
     }
     for host in &args.advertise_hosts {
-        match advertised_resolution(host, cli.data_addr().port()) {
+        match loopback_resolution(host.host(), host.port().unwrap_or(cli.data_addr().port())) {
             Ok(line) => println!("hosts-file mode: {line}"),
             Err(problem) => println!("WARNING: hosts-file mode: {problem}"),
         }
+    }
+    // Most SDKs resolve through the same system resolver as this check.
+    match loopback_resolution(
+        &cli.vault_suffix()
+            .vault_host(&ServiceConfig::default().default_vault),
+        cli.data_addr().port(),
+    ) {
+        Ok(line) => println!("named vault hosts: {line}"),
+        Err(problem) => println!("WARNING: named vault hosts: {problem}"),
     }
     Ok(ExitCode::SUCCESS)
 }

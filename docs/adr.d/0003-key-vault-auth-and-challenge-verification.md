@@ -2,6 +2,12 @@
 
 - **Status:** Accepted
 
+> **Amended by [ADR-0013](0013-serve-vaults-at-named-local-hosts.md):** clients no
+> longer set the challenge-verification override. Vaults are served at
+> `<vault>.vault.<suffix>`, whose challenge passes the SDKs' unmodified check, and
+> `azcipher env` prints no override. Decision items 1 and 2 below now apply only to
+> the loopback origin. The SDK option table records upstream source, not current guidance.
+
 ## Context
 
 Official Azure Key Vault SDKs (.NET, Python, JavaScript, Java, Go) authenticate via a `401 WWW-Authenticate` Bearer challenge and verify that the challenge `resource` matches the vault's host domain. A local emulator listening on `https://127.0.0.1:10020` or `https://<name>.vault.localhost:10020` does not match `vault.azure.net`, so unconfigured SDK clients reject the challenge unless configured explicitly or routed via a custom hosts-file entry.

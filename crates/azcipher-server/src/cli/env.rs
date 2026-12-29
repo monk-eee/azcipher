@@ -1,12 +1,15 @@
 //! `azcipher env`: shell exports for SDK tests ([ADR-0003]).
 //!
 //! `azuniverse-discovery` renders the announcement and CA trust; Azcipher adds the vault URL
-//! SDK samples read, the CA variables Python and Node.js honour, and the per-SDK
-//! challenge-resource override that a loopback vault host requires.
+//! SDK samples read, which names a vault host whose challenge SDKs verify unmodified
+//! ([ADR-0013]), and the CA variables Python and Node.js honour.
 //!
 //! [ADR-0003]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0003-key-vault-auth-and-challenge-verification.md
+//! [ADR-0013]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0013-serve-vaults-at-named-local-hosts.md
 
 use super::{CA_CERTIFICATE_FILE, Cli, ShellArg};
+use crate::ServiceConfig;
+use azcipher_wire::VaultSuffix;
 use azuniverse_discovery::{
     ConnectionStringEntry, EndpointEntry, EnvironmentOptions, ServiceAnnouncement, ServiceRegistry,
     Shell,
@@ -14,14 +17,15 @@ use azuniverse_discovery::{
 use ohno::{AppError, app_err};
 use std::process::ExitCode;
 
-const CHALLENGE_HINTS: &str = "\
-Key Vault SDKs check that the challenge resource matches the vault host. For 127.0.0.1 or
-*.vault.localhost, disable that check (ADR-0003):
-  .NET:       DisableChallengeResourceVerification = true on the client options
-  Python:     verify_challenge_resource=False on the client constructor
-  JavaScript: { disableChallengeResourceVerification: true } as the client options
-  Java:       .disableChallengeResourceVerification() on the client builder
-  Go:         DisableChallengeResourceVerification: true in the client options";
+const HINTS: &str = "\
+Key Vault SDKs check that the challenge resource shares a domain with the vault URL. Call
+https://<vault>.vault.{suffix}:<port>, whose challenge passes that check (ADR-0013). If a
+client cannot resolve *.localhost names to loopback, map the vault host to 127.0.0.1 in the
+hosts file.";
+
+fn hints(suffix: &VaultSuffix) -> String {
+    HINTS.replace("{suffix}", suffix.as_str())
+}
 
 fn quote(shell: ShellArg, name: &str, value: &str) -> String {
     match shell {
@@ -31,7 +35,8 @@ fn quote(shell: ShellArg, name: &str, value: &str) -> String {
 }
 
 pub fn run(cli: &Cli, shell: ShellArg) -> Result<ExitCode, AppError> {
-    let data_url = cli.data_url();
+    let suffix = cli.vault_suffix();
+    let data_url = cli.vault_url(&ServiceConfig::default().default_vault);
     let port = cli.data_addr().port();
     let registry = ServiceRegistry::new();
     registry
@@ -78,7 +83,7 @@ pub fn run(cli: &Cli, shell: ShellArg) -> Result<ExitCode, AppError> {
         ),
         None => {}
     }
-    for line in CHALLENGE_HINTS.lines() {
+    for line in hints(&suffix).lines() {
         out.push_str("# ");
         out.push_str(line);
         out.push('\n');
@@ -91,6 +96,19 @@ pub fn run(cli: &Cli, shell: ShellArg) -> Result<ExitCode, AppError> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hints_name_the_suffix_and_no_client_override() {
+        let text = hints(&VaultSuffix::parse("dev.localhost").unwrap());
+        assert!(
+            text.contains("https://<vault>.vault.dev.localhost:<port>"),
+            "{text}"
+        );
+        assert!(!text.contains("{suffix}"), "{text}");
+        assert!(
+            !text.to_ascii_lowercase().contains("verification"),
+            "{text}"
+        );
+    }
     #[test]
     fn values_are_quoted_for_each_shell() {
         assert_eq!(quote(ShellArg::Bash, "A", "it's"), "export A='it'\\''s'\n");

@@ -36,6 +36,10 @@ mod host_reg;
 #[path = "cli/private_files.rs"]
 mod private_files;
 
+/// Named vault hosts (ADR-0013) through the built binary.
+#[path = "cli/named_hosts.rs"]
+mod named_hosts;
+
 /// A server whose output nobody reads.
 #[path = "cli/unread_log.rs"]
 mod unread_log;
@@ -117,21 +121,24 @@ fn conformance_export_renders_json_and_markdown_and_rejects_unverified_exact() {
 }
 
 #[test]
-fn env_prints_the_vault_url_ca_trust_and_challenge_override_hints() {
+fn env_prints_the_named_vault_url_and_ca_trust_without_a_client_override() {
     let location = scratch("env");
     let bash = azcipher(&["env", "--location", location.to_str().unwrap()]);
     assert!(bash.status.success(), "{}", stderr(&bash));
     let text = stdout(&bash);
     assert!(
-        text.contains("export AZURE_KEYVAULT_URL='https://127.0.0.1:10020/'"),
+        text.contains(
+            "export AZURE_KEYVAULT_URL='https://default.vault.azcipher.localhost:10020/'"
+        ),
         "{text}"
     );
     assert!(
-        text.contains("export AZCIPHER_CONNECTION_STRING='VaultUri=https://127.0.0.1:10020/'"),
+        text.contains(
+            "export AZCIPHER_CONNECTION_STRING='VaultUri=https://default.vault.azcipher.localhost:10020/'"
+        ),
         "{text}"
     );
     assert!(text.contains("# No local CA yet"), "{text}");
-    assert!(text.contains("verify_challenge_resource=False"), "{text}");
 
     std::fs::write(location.join("azcipher-ca.pem"), "public certificate").unwrap();
     let powershell = azcipher(&[
@@ -140,21 +147,24 @@ fn env_prints_the_vault_url_ca_trust_and_challenge_override_hints() {
         "powershell",
         "--port",
         "10029",
+        "--name-suffix",
+        "dev.localhost",
         "--location",
         location.to_str().unwrap(),
     ]);
     let text = stdout(&powershell);
     assert!(
-        text.contains("$env:AZURE_KEYVAULT_URL = 'https://127.0.0.1:10029/'"),
+        text.contains("$env:AZURE_KEYVAULT_URL = 'https://default.vault.dev.localhost:10029/'"),
         "{text}"
     );
     for variable in ["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS"] {
         assert!(text.contains(&format!("$env:{variable} = '")), "{text}");
     }
-    assert!(
-        text.contains("DisableChallengeResourceVerification"),
-        "{text}"
-    );
+    for text in [stdout(&bash), text] {
+        let lowered = text.to_ascii_lowercase();
+        assert!(!lowered.contains("challengeresourceverification"), "{text}");
+        assert!(!lowered.contains("verify_challenge_resource"), "{text}");
+    }
 }
 
 #[test]
@@ -724,6 +734,22 @@ fn ui_lists_masked_vault_inventory_without_secret_values_or_private_material() {
     let bundle = bundle["value"].as_str().unwrap().to_owned();
     assert!(bundle.len() > 64, "{bundle}");
     let certificate = json_body(&vault(&server, "GET", "/certificates/ui-cert", None));
+    // Read through the named vault host, the links name that host and port.
+    let named = format!("default.vault.azcipher.localhost:{}", server.data.port());
+    let via_named = json_body(&vault_at(
+        &server,
+        &named,
+        "GET",
+        "/certificates/ui-cert",
+        None,
+    ));
+    for (field, kind) in [("kid", "keys"), ("sid", "secrets")] {
+        let link = via_named[field].as_str().unwrap();
+        assert!(
+            link.starts_with(&format!("https://{named}/{kind}/ui-cert/")),
+            "{link}"
+        );
+    }
 
     let admin: SocketAddr = server
         .admin_url

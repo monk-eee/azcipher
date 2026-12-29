@@ -19,7 +19,7 @@ export IDENTITY_HEADER="$(python -c 'import secrets; print(secrets.token_urlsafe
 AZCIPHER_IDENTITY_HEADER="$IDENTITY_HEADER" azcipher serve --in-memory --tls-generate \
   --auth jwks --managed-identity --location "$RUNNER_TEMP/vault" \
   --port 0 --admin-port 0 --shutdown-on-stdin-eof
-# azcipher data plane: https://127.0.0.1:PORT          -> AZCIPHER_URL
+# azcipher data plane: https://127.0.0.1:PORT  -> AZCIPHER_URL=https://default.vault.azcipher.localhost:PORT
 # azcipher admin: http://127.0.0.1:ADMIN
 # azcipher identity endpoint: http://127.0.0.1:ADMIN/metadata/identity/oauth2/token
 #                                                       -> IDENTITY_ENDPOINT
@@ -30,7 +30,10 @@ The `azuniverse-tls` 0.2.0 server leaf carries RFC 5280 Subject and Authority
 Key Identifiers, `extendedKeyUsage=serverAuth` and
 `subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1,DNS:*.vault.localhost`, so
 Python 3.13+ `ssl.create_default_context()` and urllib3 2.3+ accept it with
-`VERIFY_X509_STRICT` enabled. Use that CA as `CA`. The driver's own probe keeps
+`VERIFY_X509_STRICT` enabled. A client that names a vault host such as
+`default.vault.azcipher.localhost` gets a second leaf from the same CA for
+`*.vault.azcipher.localhost`, selected by server name
+([ADR-0013](../../docs/adr.d/0013-serve-vaults-at-named-local-hosts.md)). Use that CA as `CA`. The driver's own probe keeps
 every default verification flag.
 
 ## Set up the runner
@@ -43,7 +46,7 @@ changes on a shared host, or a switch that disables TLS verification.
 
 | Environment | Meaning |
 | --- | --- |
-| `AZCIPHER_URL` | HTTPS loopback vault origin, e.g. `https://127.0.0.1:10020`. Its hostname must be in the server certificate. Use a localhost name or loopback IP, not a `vault.azure.net` alias. |
+| `AZCIPHER_URL` | HTTPS named vault origin, e.g. `https://default.vault.azcipher.localhost:10020`, for `positive` and `tls`; the loopback origin, e.g. `https://127.0.0.1:10020`, for `challenge`. Its hostname must resolve to loopback and be in the server certificate. Never use a `vault.azure.net` alias. |
 | `IDENTITY_ENDPOINT`, `IDENTITY_HEADER` | Local App Service token endpoint and its test-only header value, supplied by the issuer. Do not echo them, enable request logging, or set other identity selectors. |
 | `AZCIPHER_GATE` (optional) | `v0.1.0` (default): two secret versions, read, page, delete, recover, backup, purge and restore. `v0.2.0` adds key creation/import, fetch, rotation, versions, crypto round trips and a forbidden operation. `v0.3.0` also exercises Self issuance, Unknown CSR signing/merge, import and managed key/secret delete/recover. |
 
@@ -94,16 +97,21 @@ three. .NET, Java and Node select vault API `7.4`; Python and Go select `7.5`.
 ```
 
 The [driver](python/run_matrix.py) checks for an unauthenticated `401` with a
-Bearer authority and `resource="https://vault.azure.net"`. It starts the SDK
+Bearer authority and the resource the vault host advertises:
+`resource="https://vault.azcipher.localhost:PORT"` for a named vault host and
+`resource="https://vault.azure.net"` for the loopback origin. It starts the SDK
 in a fresh process and forwards identity traffic only when the SDK makes
 the App Service `GET` with `api-version=2019-08-01`, that exact resource,
 and a matching `X-IDENTITY-HEADER`. The header and token stay in memory.
 The positive row needs both a successful token exchange and successful vault
 operations under JWKS auth. This is not a test of `--auth basic` or `off`.
 
-The `challenge` row uses SDK defaults and must reject the domain mismatch
-**with working CA trust**. The `tls` row enables the documented challenge
-override but must fail chain validation. Neither may acquire a token. A bad
+Every row leaves challenge resource verification at its SDK default; no suite
+sets the SDK's verification override. The positive row passes the SDK's own
+check because the named vault host shares its domain with the advertised
+resource. The `challenge` row calls the loopback origin, whose recorded
+challenge names `vault.azure.net`, and must reject the domain mismatch
+**with working CA trust**. The `tls` row must fail chain validation. Neither may acquire a token. A bad
 port, a 404 or a timeout is not a passing negative control. See
 [ADR-0003](../../docs/adr.d/0003-key-vault-auth-and-challenge-verification.md)
 for the SDK option names and
@@ -118,7 +126,9 @@ fixture material. Destroy the runner and its temporary trust stores afterward.
 Python 3.10+, `openssl` and the SDK toolchain on `PATH`. For each row it
 starts a fresh `azcipher serve --in-memory --tls-generate --auth jwks
 --managed-identity` on ephemeral loopback ports with a random
-`AZCIPHER_IDENTITY_HEADER` and trusts the CA it exports. It configures the
+`AZCIPHER_IDENTITY_HEADER` and trusts the CA it exports. It points the
+suite at `https://default.vault.azcipher.localhost:PORT`, or at the loopback
+origin for the `challenge` row. It configures the
 client trust from the tables above and runs the [driver](python/run_matrix.py).
 The `tls` row trusts a second, unrelated openssl CA. Then it stops the vault, kills
 leftover child processes, and deletes the temporary directory. Child output that
@@ -149,6 +159,32 @@ from `go.mod`. JavaScript `v0.3.0` runs as a separate, labeled
 assertions.
 
 ## Observed results
+
+### Named vault hosts, SDK defaults (ADR-0013)
+
+Run on 2026-12-24 on Windows 11 x64 (build 26300) against a debug build of the
+named-vault-hosts change, validated against the Azuniverse ADR-0026 worktree
+through a local `[patch]`. Every suite called
+`https://default.vault.azcipher.localhost:<port>` and set no
+challenge-verification override. Each positive row recorded one App Service token
+request for `https://vault.azcipher.localhost:<port>`. The `challenge` row
+called the loopback origin, and the SDK refused its `vault.azure.net` challenge.
+Both controls recorded no token request. The system resolver answered the vault
+host with loopback; no hosts-file entry was used.
+
+| SDK (vault API) | Toolchain | Resolved packages | `v0.1.0` | `v0.2.0` | `v0.3.0` | challenge | tls |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| .NET (`7.4`) | .NET 8 (SDK 10.0.405) | Azure.Identity 1.21.0; KeyVault Secrets/Keys/Certificates 4.7.0 | pass | pass | pass | pass | pass |
+| Python (`7.5`) | CPython 3.14.11 venv (OpenSSL 3.5.10) | azure-identity 1.27.1; azure-keyvault-secrets/keys/certificates 4.12.0; azure-core 1.41.0; urllib3 2.8.0 | pass | pass | pass | pass | pass |
+| JavaScript (`7.4`) | Node 26.13.0 | @azure/identity 4.14.1; keyvault-secrets 4.12.0; keyvault-keys 4.11.0; keyvault-certificates 4.11.0 | pass | pass | fails as tracked | pass | pass |
+| Java | not run | No JDK or Maven on this host | | | | | |
+| Go | not run | No Go toolchain on this host | | | | | |
+
+JavaScript `v0.3.0` passed its secrets and keys stages and failed only at the
+certificates stage, the gap described below. Java and Go run in
+[`sdk-matrix.yml`](../../.github/workflows/sdk-matrix.yml) on Linux.
+
+### Loopback with the challenge override (before ADR-0013)
 
 Run on 2026-12-05 against a debug build of this branch, on Windows 11 x64 with
 one fresh `--in-memory` vault per language. The Python row was re-run on
