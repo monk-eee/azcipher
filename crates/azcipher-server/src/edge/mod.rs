@@ -10,9 +10,11 @@
 
 pub mod admin;
 pub mod data;
+pub mod directory;
 pub mod host_reg;
 pub mod identity;
 pub mod msi;
+mod outbound;
 pub mod runtime;
 pub mod serve;
 #[cfg(target_os = "linux")]

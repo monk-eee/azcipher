@@ -109,6 +109,7 @@ roles = ["Key Vault Secrets User"]
 | Azure Storage client-side encryption | SDK `CryptographyClient` talks to Azcipher while blobs live in Azuifer; end-to-end sample in both repositories. |
 | App Configuration Key Vault references | Future product resolves `keyVaultReference` URIs against Azcipher over REST. |
 | Events (`SecretNearExpiry`, `SecretNewVersionCreated`, …) | Published through `azuniverse-events` when `--events-endpoint` is set (`v0.4.0`). |
+| Group role assignments | With `--directory-url`, group memberships come from Azguard over Microsoft Graph `getMemberGroups`. |
 
 ## 6. System architecture
 
@@ -256,6 +257,7 @@ See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for p
 - `--auth jwks`: verifies locally issued tokens against signing keys. `--managed-identity` exposes an App Service-style endpoint on the admin listener and trusts its issuer. Configure the client with `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`; all five SDKs obtained and used local tokens.
 - `--auth off`: disables token validation for local debugging.
 - `--authz roles` (off by default, `v0.4.0`): enforces minimal RBAC from token `roles` claims or `[[rbac]]` seed entries and returns `403` (`Forbidden` / `ForbiddenByRbac` per recordings). Access policies are not emulated.
+- `--directory-url <url>` with `--directory-client-id <id>` (off by default, needs `--authz roles`): lets an `[[rbac]]` entry name a group. When no direct grant permits an action, Azcipher acquires an app token with client credentials in the caller's `tid` and asks the directory, normally [Azguard](https://github.com/monk-eee/azguard) with `--graph-shim`, for the caller's groups over `POST /v1.0/directoryObjects/{oid}/getMemberGroups` ([ADR-0014](../adr.d/0014-resolve-groups-through-the-shared-directory.md)). The client secret comes from `AZCIPHER_DIRECTORY_CLIENT_SECRET`. The URL must use `https://` unless it is loopback. A lookup that fails never allows: the `403` carries `DecisionReason` `DirectoryTenantUnknown`, `DirectoryCallerUnknown` or `DirectoryUnavailable`. With `--auth basic`, `tid` and `oid` aren't verified, so use `--auth jwks` when the caller's identity matters.
 
 | Role | Allowed operations |
 | --- | --- |
@@ -288,6 +290,7 @@ Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--in-memory`, `--l
 | `--soft-delete-days <7-90>` | `90` | Retention period before scheduled purge |
 | `--purge-protection` | off | Purge returns `403` until retention ends |
 | `--authz off\|roles` | `off` | Optional RBAC enforcement |
+| `--directory-url <url>` | off | Resolve group `[[rbac]]` entries through a Microsoft Graph directory; needs `--authz roles`, `--directory-client-id <id>` and `AZCIPHER_DIRECTORY_CLIENT_SECRET` |
 | `--vault <name>` (repeatable) | `default` | Named vaults addressed by host |
 | `--advertise-host <host[:port]>` (repeatable) | off | Hosts-file mode: also answer on this DNS name. A first label naming a `--vault` addresses that vault, otherwise the default vault |
 | `--insecure-http` | off | Plain HTTP for curl/debugging (refused by most SDKs) |

@@ -207,6 +207,13 @@ pub struct TokenRejected {
     pub reason: &'static str,
 }
 
+#[event("azcipher.directory.denied")]
+#[warning("the directory could not resolve the caller's groups; access denied")]
+pub struct DirectoryDenied {
+    #[unredacted]
+    pub reason: &'static str,
+}
+
 #[event("azcipher.seed.applied")]
 #[info("seed applied")]
 pub struct SeedApplied {

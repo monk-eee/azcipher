@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `azcipher serve --directory-url URL --directory-client-id ID` lets an `[[rbac]]` entry
+  name a group. With `--authz roles`, Azcipher asks the directory, normally Azguard with
+  `--graph-shim`, for the caller's groups over Microsoft Graph. The client secret comes from
+  `AZCIPHER_DIRECTORY_CLIENT_SECRET`. A lookup that fails denies with a named
+  `DecisionReason`: `DirectoryTenantUnknown`, `DirectoryCallerUnknown` or
+  `DirectoryUnavailable`. Off by default
+  ([ADR-0014](docs/adr.d/0014-resolve-groups-through-the-shared-directory.md)).
+
 ## [0.2.6] - 2026-12-24
 
 ### Security

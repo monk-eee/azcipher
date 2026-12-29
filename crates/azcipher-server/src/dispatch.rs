@@ -334,7 +334,7 @@ impl<S: VaultStore> VaultService<S> {
         let api = self.versions.admit(domain, target.api_version.as_deref())?;
         let route = route?;
         if let Some(action) = route.action() {
-            self.authorize(&caller, action, &vault)?;
+            self.authorize(&caller, action, &vault).await?;
         }
         // After admission, before any store or crypto work: denials never consume a hit and
         // an injected response writes nothing.

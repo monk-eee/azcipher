@@ -108,6 +108,8 @@ pub struct CallerIdentity {
     pub authenticated: bool,
     /// The `oid` claim (or `sub`), matched against `[[rbac]]` entries.
     pub object_id: Option<String>,
+    /// The `tid` claim, the tenant a directory resolves the caller in.
+    pub tenant_id: Option<String>,
     pub roles: BTreeSet<KeyVaultRole>,
 }
 
@@ -127,8 +129,16 @@ impl CallerIdentity {
         Self {
             authenticated: true,
             object_id: object_id.map(str::to_owned),
+            tenant_id: None,
             roles: roles.into_iter().collect(),
         }
+    }
+
+    /// The same caller, resolved in tenant `tenant_id`.
+    #[must_use]
+    pub fn in_tenant(mut self, tenant_id: Option<&str>) -> Self {
+        self.tenant_id = tenant_id.map(str::to_owned);
+        self
     }
 
     /// Reads a structurally well-formed `Authorization: Bearer <jwt>` header: three segments,
@@ -163,6 +173,7 @@ impl CallerIdentity {
         Some(Self {
             authenticated: true,
             object_id: claim("oid").or_else(|| claim("sub")).map(str::to_owned),
+            tenant_id: claim("tid").map(str::to_owned),
             roles,
         })
     }

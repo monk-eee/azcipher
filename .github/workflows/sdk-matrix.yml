@@ -8,6 +8,7 @@ on:
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'tests/sdk/**'
+      - 'tests/shared_directory.py'
       - '.github/workflows/sdk-matrix.yml'
   push:
     branches: [main]
@@ -17,6 +18,7 @@ on:
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'tests/sdk/**'
+      - 'tests/shared_directory.py'
       - '.github/workflows/sdk-matrix.yml'
   workflow_dispatch:
 
@@ -45,6 +47,44 @@ jobs:
           path: target/debug/azcipher
           retention-days: 1
           if-no-files-found: error
+
+  # ADR-0014: a real Azguard-issued token against this azcipher, with group RBAC resolved
+  # live from Azguard's Graph directory. Azguard is built from a reviewed commit, never a
+  # moving branch; change AZGUARD_SHA deliberately.
+  shared-directory:
+    name: Shared directory (Azguard)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AZGUARD_SHA: 75dc60a455eb5a2fdc170215aaa462482f991ca0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: monk-eee/azguard
+          ref: ${{ env.AZGUARD_SHA }}
+          path: azguard-src
+          persist-credentials: false
+      - name: Build azguard
+        working-directory: azguard-src
+        run: |
+          test "$(git rev-parse HEAD)" = "$AZGUARD_SHA"
+          cargo build --locked --bin azguard
+          target/debug/azguard --version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: azcipher-linux-debug
+          path: ${{ runner.temp }}/azcipher-bin
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Run the two-binary check
+        run: |
+          chmod +x "$RUNNER_TEMP/azcipher-bin/azcipher"
+          python tests/shared_directory.py --azguard azguard-src/target/debug/azguard --azcipher "$RUNNER_TEMP/azcipher-bin/azcipher"
 
   sdk:
     name: SDK (${{ matrix.sdk }})
