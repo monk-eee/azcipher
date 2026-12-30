@@ -248,7 +248,14 @@ fn group_assignments_resolve_through_the_directory_and_every_failure_denies() {
     let directory = StubDirectory::start();
     let seed = seed();
     let server = start(&directory.url(), &seed);
-    let status = azcipher(&["status", "--json", "--admin-url", &server.admin_url]);
+    let admin_args = server.admin_args();
+    let status = azcipher(
+        &[
+            &["status", "--json"][..],
+            &admin_args.iter().map(String::as_str).collect::<Vec<_>>(),
+        ]
+        .concat(),
+    );
     let status: serde_json::Value = serde_json::from_str(&stdout(&status)).unwrap();
     assert_eq!(status["directory"], true, "{status}");
 
