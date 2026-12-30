@@ -6,6 +6,11 @@
 //! platform's own admin server is `axum`-based and spawns on Tokio, so the routes are resolved
 //! with `routerama` and served by the same `arty` accept loop as the data plane.
 //!
+//! Every request passes [`AdminAccess`] (`Host` and `Origin`, 403) first. The managed-identity
+//! endpoint is an Azure wire endpoint with its own `X-IDENTITY-HEADER` check, not an admin
+//! route. Every other path, known or not, needs the admin bearer token ([`AdminAuth`], 401)
+//! except `/healthz` and `/readyz` (azuniverse ADR-0031).
+//!
 //! [spec §9]: https://github.com/monk-eee/azcipher/blob/main/docs/specs/azcipher.md#9-endpoints-tls-and-authentication
 //! [ADR-0006]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md
 
@@ -15,7 +20,7 @@ use super::serve::{Body, Handler};
 use super::store::EdgeService;
 use super::ui;
 use crate::Clock;
-use azuniverse_runtime::{AdminAccess, HealthRegistry, PanicGuard, Readiness};
+use azuniverse_runtime::{AdminAccess, AdminAuth, HealthRegistry, PanicGuard, Readiness};
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
@@ -62,6 +67,8 @@ pub struct AdminPlane {
     inventory: Option<Arc<EdgeService>>,
     /// Which `Host` and `Origin` this listener answers.
     access: AdminAccess,
+    /// The bearer token admin routes require.
+    auth: AdminAuth,
     panics: Option<PanicGuard>,
 }
 
@@ -72,6 +79,7 @@ impl AdminPlane {
         metrics: Arc<EdgeMetrics>,
         clock: Arc<dyn Clock>,
         status: Map<String, Value>,
+        auth: AdminAuth,
     ) -> Self {
         Self {
             readiness,
@@ -84,6 +92,7 @@ impl AdminPlane {
             identity: None,
             inventory: None,
             access: AdminAccess::new(),
+            auth,
             panics: None,
         }
     }
@@ -241,6 +250,11 @@ impl AdminPlane {
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return response;
         }
+        if let Err(refused) = self.auth.check(uri.path(), request.headers()) {
+            return refused
+                .into_response()
+                .map(|body| Full::new(Bytes::from(body)));
+        }
         match AdminRoute::resolver().resolve(method.as_str(), uri.path()) {
             Ok(AdminRoute::Ui) => self.ui(false).await,
             Ok(AdminRoute::UiData) => self.ui(true).await,
@@ -290,6 +304,10 @@ mod tests {
             Arc::new(EdgeMetrics::default()),
             Arc::new(clock),
             fields,
+            AdminAuth::new(
+                "azcipher",
+                azuniverse_runtime::AdminToken::generate().unwrap(),
+            ),
         );
         assert_eq!(route(&admin, "GET", "/healthz").0, StatusCode::OK);
         assert_eq!(

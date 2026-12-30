@@ -6,6 +6,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Key Vault SDKs now work with their default settings.** Azcipher serves each vault at
+  `https://<vault>.vault.azcipher.localhost:<port>`, and its `401` challenge names
+  `https://vault.azcipher.localhost:<port>`, so the SDKs' challenge resource check passes
+  and clients no longer set `DisableChallengeResourceVerification` or its equivalent
+  ([ADR-0013](docs/adr.d/0013-serve-vaults-at-named-local-hosts.md)). `--name-suffix`
+  changes the domain. `--tls-generate` adds a `*.vault.azcipher.localhost` leaf, chosen by
+  server name.
+- **Breaking:** `azcipher env` and the vault URL registered with an Azuniverse host now
+  name the vault host instead of `127.0.0.1`. A certificate passed
+  with `--tls-cert` or `--tls-pfx` must name `*.vault.<suffix>`. `127.0.0.1` and
+  `localhost` still serve the vault, with the recorded `vault.azure.net` challenge.
+- An `--external-signer` descriptor may name `default.vault.azcipher.localhost:<port>`
+  as its authority, so signing clients keep the SDK check on too.
+- **Breaking:** the admin API needs a token ([Azuniverse ADR-0031](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0031-authenticate-the-admin-api.md)).
+  `/status`, `/metrics`, `/ui` and `/ui/data.json` answer `401` without
+  `Authorization: Bearer <admin token>`; `/healthz`, `/readyz` and the managed-identity
+  endpoint stay open. `serve` reads the token from `--admin-token-file`,
+  `AZCIPHER_ADMIN_TOKEN_FILE` or `AZCIPHER_ADMIN_TOKEN`, or generates one into
+  `<location>/admin-token` (a private temporary folder with `--in-memory`), and prints
+  where it is, never the token, after the admin URL. `azcipher status` finds it the same
+  way. A browser can't send the header, so opening `/ui` directly now answers `401`.
+- **Breaking:** with a non-loopback `--bind`, the admin listener stays on `127.0.0.1`
+  unless `--admin-bind same` ([Azuniverse ADR-0018](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0018-give-the-admin-listener-its-own-address.md)).
+  The container image keeps its admin API inside the container; `compose.yml` publishes it
+  with `--admin-bind same` and a token file named by `AZCIPHER_ADMIN_TOKEN_FILE`.
+- Registration with an `azuniverse` host sends the host's token from
+  `AZUNIVERSE_ADMIN_TOKEN_FILE` or `AZUNIVERSE_ADMIN_TOKEN` and announces Azcipher's own
+  admin token. If the host's token can't be read, Azcipher warns and runs standalone.
+- Built on the Azuniverse `0.4.0` platform crates, with `anyspawn` 0.14, `arty` 0.9 and
+  `rallocator` 0.6, which they require.
+
 ## [0.2.6] - 2026-12-24
 
 ### Security

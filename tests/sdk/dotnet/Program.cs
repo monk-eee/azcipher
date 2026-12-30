@@ -29,8 +29,7 @@ internal static class Matrix
             Require(control is "positive" or "challenge" or "tls");
             var credential = new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
             var transport = VaultTransport();
-            var options = new SecretClientOptions(SecretClientOptions.ServiceVersion.V7_4)
-                { DisableChallengeResourceVerification = control != "challenge" };
+            var options = new SecretClientOptions(SecretClientOptions.ServiceVersion.V7_4);
             if (transport is not null) options.Transport = transport;
             options.Retry.MaxRetries = 0;
             options.AddPolicy(new FirstPageSize(), HttpPipelinePosition.PerCall);
@@ -57,8 +56,7 @@ internal static class Matrix
             if (gate != "v0.1.0")
             {
                 stage = "keys";
-                var keyOptions = new KeyClientOptions(KeyClientOptions.ServiceVersion.V7_4)
-                    { DisableChallengeResourceVerification = true };
+                var keyOptions = new KeyClientOptions(KeyClientOptions.ServiceVersion.V7_4);
                 if (transport is not null) keyOptions.Transport = transport;
                 var keys = new KeyClient(vault, credential, keyOptions);
                 await KeysAsync(keys, credential, name, transport);
@@ -66,8 +64,7 @@ internal static class Matrix
                 if (gate == "v0.3.0")
                 {
                     stage = "certificates";
-                    var certOptions = new CertificateClientOptions(CertificateClientOptions.ServiceVersion.V7_4)
-                        { DisableChallengeResourceVerification = true };
+                    var certOptions = new CertificateClientOptions(CertificateClientOptions.ServiceVersion.V7_4);
                     if (transport is not null) certOptions.Transport = transport;
                     var certs = new CertificateClient(vault, credential, certOptions);
                     await CertificatesAsync(certs, keys, secrets, name + "-cert");
@@ -216,8 +213,7 @@ internal static class Matrix
         var imported = (await keys.ImportKeyAsync(name + "-import", new JsonWebKey(rsa, includePrivateParameters: true,
             keyOps: [KeyOperation.Sign]))).Value;
         Require((await keys.GetKeyAsync(imported.Name)).Value.Key.N.SequenceEqual(rsa.ExportParameters(false).Modulus!));
-        var options = new CryptographyClientOptions(CryptographyClientOptions.ServiceVersion.V7_4)
-            { DisableChallengeResourceVerification = true };
+        var options = new CryptographyClientOptions(CryptographyClientOptions.ServiceVersion.V7_4);
         if (transport is not null) options.Transport = transport;
         options.AddPolicy(new NoPublicKeyDownload(), HttpPipelinePosition.PerCall);
         CryptographyClient Remote(Uri id)

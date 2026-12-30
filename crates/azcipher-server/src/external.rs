@@ -11,7 +11,7 @@ use azcipher_crypto::verify_rsa_digest;
 use azcipher_wire::{
     AdvertisedHost, Attributes, Base64Url, ErrorCode, JsonWebKey, KeyBundle, KeyOperation,
     KeyOperationResult, KeySignParameters, KeyType, KeyVaultError, ObjectKind, ObjectName,
-    ObjectVersion, Secret, SignatureAlgorithm, VaultHost,
+    ObjectVersion, Secret, SignatureAlgorithm, VaultHost, VaultSuffix,
 };
 use ohno::{AppError, IntoAppError as _, app_err};
 use serde::Deserialize;
@@ -38,7 +38,15 @@ pub(crate) struct Signer {
 }
 
 impl Signer {
-    pub(crate) fn load(path: &Path, advertised: &[AdvertisedHost]) -> Result<Self, AppError> {
+    /// Loads the descriptor. Its authority must address the default vault: a loopback
+    /// address, an `--advertise-host`, or `<default_vault>.vault.<suffix>`, which SDKs call
+    /// with challenge verification on (ADR-0013).
+    pub(crate) fn load(
+        path: &Path,
+        advertised: &[AdvertisedHost],
+        suffix: &VaultSuffix,
+        default_vault: &str,
+    ) -> Result<Self, AppError> {
         let mut bytes = Vec::new();
         std::fs::File::open(path)
             .and_then(|file| file.take(4097).read_to_end(&mut bytes))
@@ -48,9 +56,11 @@ impl Signer {
         }
         let config: Descriptor = serde_json::from_slice(&bytes)
             .map_err(|_| app_err!("invalid external signer descriptor"))?;
-        let host = VaultHost::resolve(&config.authority, advertised)
+        let host = VaultHost::resolve_with(&config.authority, advertised, Some(suffix))
             .map_err(|_| app_err!("invalid external signer authority"))?;
-        if host.vault().is_some()
+        if host
+            .vault()
+            .is_some_and(|vault| vault.as_str() != default_vault)
             || !config.socket.is_absolute()
             || config.caller_oid.trim().is_empty()
         {

@@ -64,9 +64,14 @@ signature with OpenSSL (`Verified OK`). No input credentials are needed.
      --authz roles --external-signer /config/signer.json
    ```
 
-   Trust the generated CA in the test client. For SDK challenge verification
-   use a loopback hosts-file mapping with `--advertise-host` and change the
-   descriptor authority to match. The verified Key Vault audience token
+   Trust the generated CA in the test client. SDKs keep challenge
+   verification on when they call the default vault's named host: set the
+   descriptor authority to `default.vault.azcipher.localhost:10020` and use
+   `https://default.vault.azcipher.localhost:10020` as the vault URL
+   ([ADR-0013](../../docs/adr.d/0013-serve-vaults-at-named-local-hosts.md)).
+   The token audience is then `https://vault.azcipher.localhost:10020`.
+   `127.0.0.1:10020` and an `--advertise-host` name also work as authorities,
+   but only the one the descriptor names reaches the signer. The verified Key Vault audience token
    must carry the pinned `oid` and `Key Vault Crypto User` role. No seed,
    additional vaults, built-in identity, remote JWKS, persistent storage,
    monitor, test clock or fault injection is allowed.

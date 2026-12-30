@@ -17,7 +17,7 @@ from azure.storage.blob import BlobServiceClient
 
 
 class LocalCredential:
-    """Unsigned, in-memory test identity for Azcipher's loopback basic mode."""
+    """Unsigned, in-memory test identity for Azcipher's local basic mode."""
 
     def get_token(self, *scopes, **kwargs):
         expires = int(time.time()) + 600
@@ -51,11 +51,10 @@ class WrappingKey:
 
 def main():
     credential = LocalCredential()
-    options = dict(verify_challenge_resource=False, api_version="7.5",
-                   connection_verify=os.environ["AZCIPHER_CA_FILE"])
+    options = dict(api_version="7.5", connection_verify=os.environ["AZCIPHER_CA_FILE"])
     account = "devstoreaccount1"
     payload = b"synthetic client-side encryption example"
-    with KeyClient("https://127.0.0.1:10020", credential, **options) as vault:
+    with KeyClient("https://default.vault.azcipher.localhost:10020", credential, **options) as vault:
         key_id = vault.get_key("cmk").id  # Store the versioned key ID in blob metadata.
     with (
         CryptographyClient(key_id, credential, **options) as crypto,

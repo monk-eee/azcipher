@@ -23,7 +23,9 @@ mod ui;
 use crate::{Clock, telemetry};
 use admin::AdminPlane;
 use azuniverse_runtime::PanicGuard;
-pub use azuniverse_runtime::{AdminAccess, HealthRegistry, Readiness, Shutdown};
+pub use azuniverse_runtime::{
+    AdminAccess, AdminAuth, AdminToken, HealthRegistry, Readiness, Shutdown,
+};
 use data::{DataPlane, EdgeMetrics};
 use identity::JwksAuth;
 use msi::ManagedIdentity;
@@ -84,6 +86,10 @@ pub struct EdgeConfig {
     pub identity: Option<Arc<ManagedIdentity>>,
     /// Who may call the admin listener.
     pub access: AdminAccess,
+    /// The bearer token every admin route except `/healthz` and `/readyz` requires
+    /// (azuniverse ADR-0031). Without one, [`start`] generates a random token, so the admin API
+    /// is never open.
+    pub admin_auth: Option<AdminAuth>,
 }
 
 /// Bound listeners and their serving tasks.
@@ -126,12 +132,20 @@ pub async fn start(
     platform.health.register(Arc::new(panics.clone()));
     let mut status = config.status;
     status.insert("data_url".into(), data_url.clone().into());
+    let admin_auth = match config.admin_auth {
+        Some(auth) => auth,
+        None => AdminAuth::new(
+            "azcipher",
+            AdminToken::generate().into_app_err("could not generate an admin API token")?,
+        ),
+    };
     let admin_plane = AdminPlane::new(
         platform.readiness.clone(),
         platform.health.clone(),
         Arc::clone(&platform.metrics),
         Arc::clone(&platform.clock),
         status,
+        admin_auth,
     );
     let admin_plane = admin_plane
         .with_access(config.access.for_listener(admin_addr))

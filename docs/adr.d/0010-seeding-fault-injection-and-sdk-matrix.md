@@ -43,6 +43,13 @@ Keep a deleted history until `now >= scheduled_purge_at`; a sweep must recheck i
 
 ### Five SDK suites, one loopback service
 
+> **Amended by [ADR-0013](0013-serve-vaults-at-named-local-hosts.md):** no suite sets
+> the challenge override in the table below any more. The positive and `tls` rows call
+> `https://default.vault.azcipher.localhost:<port>` with SDK defaults and expect
+> `resource="https://vault.azcipher.localhost:<port>"`; the `challenge` row calls the
+> loopback origin and its recorded `https://vault.azure.net` challenge, which the SDK
+> must reject. The trust column still applies.
+
 The [SDK suites](../../tests/sdk/) use one locked, official Key Vault + Identity SDK project per language. Start a fresh in-memory vault with loopback HTTPS, an admitted API version and `--auth jwks --managed-identity`. Trust the development **CA**, not a leaf or private key. The options below are [source-verified in ADR-0003](0003-key-vault-auth-and-challenge-verification.md); the trust setup is for isolated test processes, not a global developer-machine change. Keep chain and hostname validation on.
 
 | Directory | Trusted loopback challenge override | Test CA trust |

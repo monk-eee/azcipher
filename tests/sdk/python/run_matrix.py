@@ -16,6 +16,18 @@ from urllib.parse import parse_qs, urlsplit
 
 RESOURCE = "https://vault.azure.net"
 GATES = ("v0.1.0", "v0.2.0", "v0.3.0")
+NAMED_HOST = re.compile(r"[a-z0-9-]+\.vault\.((?:[a-z0-9-]+\.)+localhost)")
+
+
+def vault_resource(url):
+    """The challenge resource the vault at `url` advertises: named vault hosts
+    name `https://vault.<suffix>[:port]`, every other origin the public Key Vault resource."""
+    url = urlsplit(url)
+    named = NAMED_HOST.fullmatch(url.hostname or "")
+    if not named:
+        return RESOURCE
+    port = f":{url.port}" if url.port else ""
+    return f"https://vault.{named.group(1)}{port}"
 
 
 def endpoint(value, schemes):
@@ -39,14 +51,14 @@ def connection(url, context):
     return http.client.HTTPConnection(url.hostname, url.port, timeout=15)
 
 
-def check_challenge(vault, context):
+def check_challenge(vault, resource, context):
     conn = connection(vault, context)
     try:
         conn.request("GET", "/secrets/azcipher-sdk-probe?api-version=7.5")
         response = conn.getresponse()
         header = response.getheader("WWW-Authenticate", "")
         if (response.status != 401 or not header.lower().startswith("bearer ")
-                or not re.search(r'(?:\s|,)resource="https://vault\.azure\.net"(?:,|\s|$)', header)
+                or not re.search(r'(?:\s|,)resource="' + re.escape(resource) + r'"(?:,|\s|$)', header)
                 or not re.search(r'(?:\s|,)authorization="https?://[^"]+"', header)):
             raise RuntimeError("Expected a 401 vault Bearer challenge with authority and vault resource")
     finally:
@@ -67,8 +79,9 @@ def run(mode, ca_file, command):
         env.pop(key, None)
         env.pop(key.lower(), None)
     env.update(NO_PROXY="*", no_proxy="*", AZCIPHER_CONTROL=mode, PYTHONDONTWRITEBYTECODE="1")
+    resource = vault_resource(env["AZCIPHER_URL"])
     context = ssl.create_default_context(cafile=ca_file)
-    check_challenge(vault, context)
+    check_challenge(vault, resource, context)
     accepted = []
 
     class IdentityObserver(BaseHTTPRequestHandler):
@@ -79,7 +92,7 @@ def run(mode, ca_file, command):
             path = urlsplit(self.path)
             valid = (path.path == (upstream.path or "/")
                      and parse_qs(path.query, keep_blank_values=True) ==
-                     {"resource": [RESOURCE], "api-version": ["2019-08-01"]}
+                     {"resource": [resource], "api-version": ["2019-08-01"]}
                      and hmac.compare_digest(self.headers.get("X-IDENTITY-HEADER", ""), header))
             if not valid or mode != "positive":
                 accepted.append(False)
