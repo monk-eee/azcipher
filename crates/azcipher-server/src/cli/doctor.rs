@@ -136,7 +136,7 @@ pub fn run(cli: &Cli, args: &DoctorArgs) -> Result<ExitCode, AppError> {
         }
     }
     println!("data plane: {}", port(cli.data_addr()));
-    println!("admin: {}", port(cli.admin_addr()));
+    println!("admin: {}", port(cli.runtime_config()?.admin_addr));
     let ca = location.join(CA_CERTIFICATE_FILE);
     if cli.endpoint.insecure_http {
         println!("tls: off (--insecure-http); most Key Vault SDKs refuse plain HTTP");
