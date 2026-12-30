@@ -122,10 +122,11 @@ also give up the loopback origin's independence from name resolution: they
 depend on `*.localhost` resolving to loopback, or on a one-line hosts entry
 where it doesn't.
 
-Azcipher's pins name the published `azuniverse-tls` 0.3.9, which has no
-`HostCertificates`. This change builds and passes its tests against the
-Azuniverse ADR-0026 change through a local `[patch]`, and can merge only after
-that Azuniverse release and a repin.
+Azcipher pins the published Azuniverse 0.4.0, whose `azuniverse-tls` carries
+`HostCertificates` (Azuniverse ADR-0026). Before that release, this change was
+built and tested against the Azuniverse ADR-0026 change through a test-only
+`[patch]`, which never merged.
+
 ## Verification criteria
 
 - `azcipher-wire` unit tests: suffix parsing and limits, `challenge_resource`

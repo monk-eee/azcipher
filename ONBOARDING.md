@@ -16,7 +16,7 @@ Azcipher is a local Azure Key Vault data-plane emulator built on [Azuniverse](ht
 
 ### Key Vault quirks to keep in mind from day one
 
-Use `GET /ui` on the admin port to browse local vault metadata, or `GET /ui/data.json` for the panel's JSON. Both are read-only and exclude secret values and private keys.
+Use `GET /ui` on the admin port to browse local vault metadata, or `GET /ui/data.json` for the panel's JSON, with `Authorization: Bearer <admin token>` from the token file `serve` prints. Both are read-only and exclude secret values and private keys.
 
 - **Bearer challenge resource check:** Official Key Vault SDKs send an unauthenticated probe, receive `401 WWW-Authenticate`, and check that `resource` matches the vault host domain. Azcipher serves each vault at `<name>.vault.azcipher.localhost` and names a matching resource, so the check passes with SDK defaults ([SDK challenge verification](README.md#sdk-challenge-verification)). [Hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-sdk-verification) with `--advertise-host <name>.vault.azure.net` remains for clients that can't change their vault URL.
 - **Soft delete is always on:** Deleting a secret, key, or certificate moves all versions into `deleted_objects` until recovered or purged. Scheduled purge uses the shared clock; `serve` currently rejects `--purge-protection`.
@@ -33,8 +33,8 @@ The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnabl
 | [azcipher-wire](crates/azcipher-wire/) | DTOs, `api-version` policy, paging tokens and wire errors; Oxidizer `data_privacy` and `ohno` |
 | [azcipher-crypto](crates/azcipher-crypto/) | RSA/EC key generation and JWK import/export, pre-hashed and X.509 message signing, RSA encryption/wrapping, SHA-1 thumbprints and policy checks using `aws-lc-rs` 1.19 (`prebuilt-nasm`, native `secp256k1`) |
 | [azcipher-cert](crates/azcipher-cert/) | Prepare policy, issue `Self` certificates or `Unknown` CSRs, merge a signed certificate and import/export PFX or PEM. Uses `rcgen`, `x509-parser`, `pem` and `p12-keystore` over the crypto library; rejects `P-256K` certificates |
-| [azcipher-store](crates/azcipher-store/) | Memory and SQLite (`SqliteVaultStore` over `azuniverse-store = "=0.3.9"`) implement atomic managed families, soft delete, purge sweeps and `AZCB` v1 backup/restore |
-| [azcipher-server](crates/azcipher-server/) | The `azcipher` CLI and `arty` + `routerama` + `fundle` HTTP/HTTPS edge use exact Azuniverse `0.3.9` pins. The transport-independent `VaultService<S: VaultStore>` builds the `401` challenge, checks roles and applies `azcipher.toml` seeds. |
+| [azcipher-store](crates/azcipher-store/) | Memory and SQLite (`SqliteVaultStore` over `azuniverse-store = "=0.4.0"`) implement atomic managed families, soft delete, purge sweeps and `AZCB` v1 backup/restore |
+| [azcipher-server](crates/azcipher-server/) | The `azcipher` CLI and `arty` + `routerama` + `fundle` HTTP/HTTPS edge use exact Azuniverse `0.4.0` pins. The transport-independent `VaultService<S: VaultStore>` builds the `401` challenge, checks roles and applies `azcipher.toml` seeds. |
 
 ## Current repository layout
 

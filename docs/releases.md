@@ -37,15 +37,20 @@ In a GitHub Actions job, pin both the [setup action](../action.yml) and the bina
 
 Use synthetic data only. Vault payloads, backups and generated CA material are not encrypted at rest. The container runs as `65532:65532` and uses an in-memory vault. Removing the container also discards its generated TLS material.
 
-The CLI defaults to loopback. A container must listen on `0.0.0.0` for Docker port forwarding; `serve` refuses unsigned `basic` or `off` authentication on that address. The bare image CMD therefore needs an auth override. Compose supplies it and publishes both ports only on `127.0.0.1`. Supply your local test token issuer's **public** JWKS (readable by UID 65532, never its private signing key) and the exact `iss` it puts in tokens:
+The CLI defaults to loopback. A container must listen on `0.0.0.0` for Docker port forwarding; `serve` refuses unsigned `basic` or `off` authentication on that address. The bare image CMD therefore needs an auth override. With a non-loopback `--bind`, the admin listener stays on the container's loopback address unless `--admin-bind same` is given ([Azuniverse ADR-0018](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0018-give-the-admin-listener-its-own-address.md)); the image health check still reaches it. Compose supplies the auth override and `--admin-bind same`, and publishes both ports only on `127.0.0.1`. Every admin endpoint except `/healthz` and `/readyz` then needs the admin token ([Azuniverse ADR-0031](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0031-authenticate-the-admin-api.md)), which Compose reads from the file named by `AZCIPHER_ADMIN_TOKEN_FILE`. Supply your local test token issuer's **public** JWKS (readable by UID 65532, never its private signing key) and the exact `iss` it puts in tokens:
 
 ```sh
 export AZCIPHER_JWKS_FILE=/absolute/path/to/test-public-jwks.json
 export AZCIPHER_JWKS_ISSUER=https://your-test-issuer.example
+export AZCIPHER_ADMIN_TOKEN_FILE="$PWD/azcipher-admin-token"
+(umask 077 && openssl rand -hex 32 > "$AZCIPHER_ADMIN_TOKEN_FILE")
 docker compose up --build --wait
 docker compose cp azcipher:/data/.azcipher/azcipher-ca.pem ./azcipher-ca.pem
 curl --fail http://127.0.0.1:10021/readyz
+azcipher status   # reads the token from AZCIPHER_ADMIN_TOKEN_FILE
 ```
+
+The container reads the token file as UID 65532. On Linux, where the bind mount keeps the private mode, grant that user read access, for example with `setfacl -m u:65532:r "$AZCIPHER_ADMIN_TOKEN_FILE"`.
 
 Trust the copied public CA for the test client on `https://127.0.0.1:10020`; keep TLS verification enabled. See the [SDK challenge settings](../README.md#sdk-challenge-verification). Stop and remove the container with `docker compose down`. If you don't have a test issuer, use the [native loopback quick start](../README.md#working-locally) instead.
 

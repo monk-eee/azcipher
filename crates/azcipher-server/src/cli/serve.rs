@@ -15,8 +15,8 @@ use crate::{
 use azcipher_store::{MemoryVaultStore, RetentionDays};
 use azcipher_wire::{AdvertisedHost, VaultSuffix};
 use azuniverse_runtime::{
-    AdminAccess, AdminAccessArgs, DroppedLines, LogSettings, LogWriter, RuntimeConfig,
-    RuntimeDefaults, prepare_data_dir, shutdown_on_signal, write_public_file,
+    AdminAccess, AdminAccessArgs, AdminAuth, AdminToken, DroppedLines, LogSettings, LogWriter,
+    RuntimeConfig, prepare_data_dir, shutdown_on_signal, write_public_file,
 };
 use azuniverse_tls::{HostCertificates, LocalCa, Settings, TlsOptions};
 use clap::{Args, ValueEnum};
@@ -143,7 +143,11 @@ struct Plan {
     seed: Option<Seed>,
     /// Optional supervising `azuniverse` host admin URL (`AZUNIVERSE_ADMIN_URL`).
     host_admin_url: Option<String>,
+    /// The host's admin token for registration, or why it couldn't be read.
+    host_token: Result<Option<AdminToken>, String>,
     access: AdminAccess,
+    /// The admin API token; for `--in-memory` it also owns the temporary token folder.
+    admin_auth: AdminAuth,
 }
 
 /// `--auth jwks` trust: an optional JWKS file or live URL, its issuers, and the local managed identity.
@@ -155,15 +159,7 @@ struct Jwks {
 }
 
 fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
-    let defaults = RuntimeDefaults {
-        admin_port: super::ADMIN_PORT,
-        location: cli.location(),
-    };
-    let config = cli
-        .runtime
-        .clone()
-        .resolve(&defaults)
-        .into_app_err("invalid serve flags")?;
+    let config = cli.runtime_config()?;
     // `resolve` checked the admin listener; the data plane shares the bind address.
     azuniverse_runtime::validate_bind_safety(
         &[cli.data_addr().ip(), config.admin_addr.ip()],
@@ -331,6 +327,14 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         .ok()
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty());
+    let host_token = host_reg::host_token(
+        std::env::var(host_reg::HOST_TOKEN_ENV).ok().as_deref(),
+        std::env::var_os(host_reg::HOST_TOKEN_FILE_ENV).as_deref(),
+    );
+    // Last, so a refused start leaves no generated token behind.
+    let admin_auth = config
+        .load_admin_token()
+        .into_app_err("could not load the admin API token")?;
     Ok(Plan {
         #[cfg(target_os = "linux")]
         external,
@@ -345,7 +349,9 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         jwks,
         seed,
         host_admin_url,
+        host_token,
         access,
+        admin_auth,
     })
 }
 
@@ -592,7 +598,7 @@ pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
     let plan = plan(cli, args)?;
     let log = install_logging(&plan.config.log)?;
     let served = run_plan(cli, args, plan);
-    log.drain();
+    telemetry::drain(&log);
     served
 }
 
@@ -710,12 +716,31 @@ async fn serve(
         status: status_fields(plan, platform.service().store().kind()),
         identity: identity.clone(),
         access: plan.access.clone(),
+        admin_auth: Some(plan.admin_auth.clone()),
     };
     let started = edge::start(&platform, config, &shutdown).await?;
     for (listener, url) in [("data", &started.data_url), ("admin", &started.admin_url)] {
         telemetry::record(telemetry::Listening {
             listener,
             url: url.clone(),
+        });
+    }
+    let token_file = plan.admin_auth.file().map(|path| {
+        std::path::absolute(path)
+            .unwrap_or_else(|_| path.to_owned())
+            .display()
+            .to_string()
+    });
+    match &token_file {
+        Some(path) => telemetry::record(telemetry::AdminTokenFile { path: path.clone() }),
+        None => telemetry::record(telemetry::AdminTokenVariable {
+            variable: "AZCIPHER_ADMIN_TOKEN".to_owned(),
+        }),
+    }
+    if plan.config.admin_moved_by_default() {
+        telemetry::record(telemetry::AdminOnLoopback {
+            admin_addr: started.admin_addr.to_string(),
+            bind: plan.config.bind.to_string(),
         });
     }
     platform.readiness().set_ready(true);
@@ -729,6 +754,8 @@ async fn serve(
             );
             HostRegistration::register(
                 url,
+                &plan.host_token,
+                plan.admin_auth.token(),
                 started.admin_addr,
                 &vault_url,
                 started.data_addr.port(),
@@ -743,6 +770,14 @@ async fn serve(
     let mut out = std::io::stdout();
     let _ = writeln!(out, "azcipher data plane: {}", started.data_url);
     let _ = writeln!(out, "azcipher admin: {}", started.admin_url);
+    match &token_file {
+        Some(path) => {
+            let _ = writeln!(out, "azcipher admin token file: {path}");
+        }
+        None => {
+            let _ = writeln!(out, "azcipher admin token variable: AZCIPHER_ADMIN_TOKEN");
+        }
+    }
     if identity.is_some() {
         let _ = writeln!(
             out,

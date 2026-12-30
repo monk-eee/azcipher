@@ -12,7 +12,7 @@ SDK interoperability, not live-Azure wire conformance
 `--managed-identity` serves an App Service token endpoint on the admin listener
 and makes `--auth jwks` trust the tokens it mints. The token-endpoint header
 secret comes from `AZCIPHER_IDENTITY_HEADER`. It is never a flag or log entry.
-Read the three endpoint lines from standard output:
+Read the endpoint lines from standard output; the identity endpoint needs no admin token:
 
 ```sh
 export IDENTITY_HEADER="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
@@ -21,6 +21,7 @@ AZCIPHER_IDENTITY_HEADER="$IDENTITY_HEADER" azcipher serve --in-memory --tls-gen
   --port 0 --admin-port 0 --shutdown-on-stdin-eof
 # azcipher data plane: https://127.0.0.1:PORT  -> AZCIPHER_URL=https://default.vault.azcipher.localhost:PORT
 # azcipher admin: http://127.0.0.1:ADMIN
+# azcipher admin token file: /tmp/azuniverse-admin-XXXX/admin-token
 # azcipher identity endpoint: http://127.0.0.1:ADMIN/metadata/identity/oauth2/token
 #                                                       -> IDENTITY_ENDPOINT
 ```

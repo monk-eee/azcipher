@@ -42,7 +42,7 @@ pub fn run(cli: &Cli, shell: ShellArg) -> Result<ExitCode, AppError> {
     registry
         .register(ServiceAnnouncement {
             name: "azcipher".to_owned(),
-            admin_url: cli.admin_url(),
+            admin_url: cli.runtime_config()?.admin_url(),
             endpoints: vec![EndpointEntry {
                 name: "keyvault".to_owned(),
                 url: data_url.clone(),
@@ -52,6 +52,8 @@ pub fn run(cli: &Cli, shell: ShellArg) -> Result<ExitCode, AppError> {
                 "AZCIPHER_CONNECTION_STRING",
                 format!("VaultUri={data_url}/"),
             )],
+            // Exported variables never carry the admin token (azuniverse ADR-0031).
+            admin_token: None,
         })
         .map_err(|error| app_err!("invalid endpoint: {error}"))?;
     let ca = cli.location().join(CA_CERTIFICATE_FILE);

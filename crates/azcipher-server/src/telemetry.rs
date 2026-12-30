@@ -264,8 +264,46 @@ pub fn request_panicked(panic: &CaughtPanic) {
         backtrace: panic.backtrace.clone().unwrap_or_default(),
     });
     if let Some(log) = LOG_FILE.get() {
-        log.drain();
+        drain(log);
     }
+}
+
+#[event("azcipher.log.drain_timed_out")]
+#[warning("the log did not finish writing within a second; lines still queued may be lost")]
+pub struct LogDrainTimedOut;
+
+/// Waits briefly for queued log lines. A reader that stopped reading must not hold up a
+/// panicking request or the exit, so a timeout queues a warning (dropped too if the queue is
+/// full) instead of writing to a blocked output.
+pub(crate) fn drain(log: &LogWriter) {
+    if log.drain().is_err() {
+        record(LogDrainTimedOut);
+    }
+}
+
+#[event("azcipher.admin.token_file")]
+#[info("the admin API needs a bearer token; it is in this file")]
+pub struct AdminTokenFile {
+    #[unredacted]
+    pub path: String,
+}
+
+#[event("azcipher.admin.token_variable")]
+#[info("the admin API needs a bearer token; it comes from this variable")]
+pub struct AdminTokenVariable {
+    #[unredacted]
+    pub variable: String,
+}
+
+#[event("azcipher.admin.loopback")]
+#[info(
+    "the admin API listens on loopback only; pass --admin-bind same or set AZCIPHER_ADMIN_BIND to listen on the --bind address"
+)]
+pub struct AdminOnLoopback {
+    #[unredacted]
+    pub admin_addr: String,
+    #[unredacted]
+    pub bind: String,
 }
 
 #[event("azcipher.server.stopped")]

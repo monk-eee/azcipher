@@ -224,7 +224,9 @@ RSA-PSS and ECDSA signatures vary per call. Recordings and replay tests never co
 | Port | Purpose |
 | --- | --- |
 | `10020` | Key Vault data plane over HTTPS (`https://default.vault.azcipher.localhost:10020`) |
-| `10021` | Admin listener: `/healthz`, `/readyz`, `/status`, `/metrics`, `/ui`. Refuses requests from other websites. Answers loopback names, private names when not bound to loopback, and `--allow-admin-host` names |
+| `10021` | Admin listener: `/healthz`, `/readyz`, `/status`, `/metrics`, `/ui`, and the managed-identity endpoint. Every path except `/healthz`, `/readyz` and the managed-identity endpoint needs `Authorization: Bearer <admin token>` ([Azuniverse ADR-0031](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0031-authenticate-the-admin-api.md)). Refuses requests from other websites. Answers loopback names, private names when not bound to loopback, and `--allow-admin-host` names. With a non-loopback `--bind` it stays on `127.0.0.1` unless `--admin-bind same` ([ADR-0018](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0018-give-the-admin-listener-its-own-address.md)) |
+
+`serve` reads the admin token from `--admin-token-file`, `AZCIPHER_ADMIN_TOKEN_FILE` or `AZCIPHER_ADMIN_TOKEN`; otherwise it generates one into `<location>/admin-token`, or into a private temporary folder with `--in-memory`. It prints where the token is, never the token, as `azcipher admin token file: <path>` or `azcipher admin token variable: AZCIPHER_ADMIN_TOKEN`. `azcipher status` finds the token the same way. When `azuniverse up` starts Azcipher, it registers with the host's token from `AZUNIVERSE_ADMIN_TOKEN_FILE` or `AZUNIVERSE_ADMIN_TOKEN` and announces its own token so the host can call this admin API.
 
 Azcipher serves each vault at a named local host, `https://<vault>.vault.<suffix>:<port>`, where the suffix is `azcipher.localhost` unless `--name-suffix <name>.localhost` changes it ([ADR-0013](../adr.d/0013-serve-vaults-at-named-local-hosts.md)). The default vault is `default`; `--vault <name>` adds more. `https://127.0.0.1:10020`, `https://localhost:10020` and `https://<vault>.vault.localhost:10020` also reach the vaults for tools that don't verify the challenge. Returned `id`, `kid`, `sid` and `recoveryId` URLs echo the host the client called, including for seeded objects. All listeners bind to loopback (`127.0.0.1`) by default.
 
@@ -272,7 +274,7 @@ azcipher conformance export --format markdown
 azcipher env --shell bash
 ```
 
-Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--in-memory`, `--location`, `--seed`, `--test-clock`, `--fault-injection`, `--fault-seed`, `--tls-*`, `--auth off|basic|jwks`) plus Azcipher flags:
+Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--admin-bind loopback|same`, `--admin-token-file`, `--in-memory`, `--location`, `--seed`, `--test-clock`, `--fault-injection`, `--fault-seed`, `--tls-*`, `--auth off|basic|jwks`) plus Azcipher flags:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -287,7 +289,7 @@ Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--in-memory`, `--l
 
 ## 11. Security requirements
 
-Bind loopback by default, keep unencrypted-at-rest warnings visible in [README.md](../../README.md), startup logs, and `azcipher doctor` (flagging shared or world-readable `--location` paths), and never log or persist bearer tokens, secret values, or private keys in diagnostics or cassettes. Enforce `unsafe_code = "forbid"`, deny `clippy::unwrap_used` and `clippy::expect_used` outside tests, bound request sizes and background work, and run `cargo-deny` in CI. Document private reporting in [SECURITY.md](../../SECURITY.md). Direct exposure to untrusted networks is unsupported.
+Bind loopback by default, keep unencrypted-at-rest warnings visible in [README.md](../../README.md), startup logs, and `azcipher doctor` (flagging shared or world-readable `--location` paths), and never log or persist bearer tokens, secret values, or private keys in diagnostics or cassettes. The admin token is kept only in its private token file and never logged. Enforce `unsafe_code = "forbid"`, deny `clippy::unwrap_used` and `clippy::expect_used` outside tests, bound request sizes and background work, and run `cargo-deny` in CI. Document private reporting in [SECURITY.md](../../SECURITY.md). Direct exposure to untrusted networks is unsupported.
 
 ## 12. Testing and conformance
 
