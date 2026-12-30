@@ -6,7 +6,9 @@
 //! socket and every response parsed back from HTTP.
 
 use azcipher_server::edge::runtime::RuntimeOptions;
-use azcipher_server::edge::{BackgroundServer, EdgeConfig, EdgeService, EdgeStore, Platform};
+use azcipher_server::edge::{
+    AdminAuth, AdminToken, BackgroundServer, EdgeConfig, EdgeService, EdgeStore, Platform,
+};
 use azcipher_server::{ServiceConfig, TestClock, VaultRequest, VaultResponse, VaultService};
 use azcipher_store::{MemoryVaultStore, RetentionDays, UnixMillis};
 use azcipher_wire::{Base64, Base64Url};
@@ -29,6 +31,8 @@ pub const API: &str = "2025-07-01";
 /// 2026-01-01T00:00:00.123Z.
 pub const T0: i64 = 1_767_225_600_123;
 pub const DAY: i64 = 86_400;
+/// The admin API token of every edge the HTTP driver starts.
+pub const ADMIN_TOKEN: &str = "replay-admin-token-0123456789abcdef01234567";
 
 /// Store and service futures never wait, so a no-op waker drives them.
 pub fn block_on<F: Future>(future: F) -> F::Output {
@@ -192,6 +196,10 @@ impl HttpDriver {
             data: Some(SocketAddr::from(([127, 0, 0, 1], 0))),
             admin: Some(SocketAddr::from(([127, 0, 0, 1], 0))),
             tls: server_tls,
+            admin_auth: Some(AdminAuth::new(
+                "azcipher",
+                AdminToken::parse(ADMIN_TOKEN).unwrap(),
+            )),
             ..EdgeConfig::default()
         };
         let server = BackgroundServer::start(options, platform, config).unwrap();

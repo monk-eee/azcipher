@@ -9,6 +9,7 @@
 
 use crate::telemetry::{self, TokenRejected};
 use crate::{CallerIdentity, Clock};
+use azcipher_wire::VaultSuffix;
 use azuniverse_http::Uri;
 use azuniverse_identity::{
     JwksCache, KeySet, Principal, RemoteJwksOptions, RemoteJwksValidator, ValidationMode,
@@ -31,6 +32,7 @@ const MAX_JWKS_FILE_BYTES: u64 = 1024 * 1024;
 pub struct JwksAuth {
     static_validator: Option<Validator>,
     remote_validator: Option<RemoteJwksValidator>,
+    vault_suffix: VaultSuffix,
 }
 
 impl JwksAuth {
@@ -47,6 +49,7 @@ impl JwksAuth {
         Ok(Self {
             static_validator: Some(validator),
             remote_validator: None,
+            vault_suffix: VaultSuffix::default(),
         })
     }
 
@@ -94,7 +97,24 @@ impl JwksAuth {
         Ok(Self {
             static_validator,
             remote_validator: Some(remote_validator),
+            vault_suffix: VaultSuffix::default(),
         })
+    }
+
+    /// Accepts the `https://vault.<suffix>[:port]` audience of the named vault hosts for
+    /// `suffix` instead of the default suffix's.
+    #[must_use]
+    pub fn with_vault_suffix(mut self, suffix: VaultSuffix) -> Self {
+        self.vault_suffix = suffix;
+        self
+    }
+
+    fn accepts_audience(&self, audience: &str) -> bool {
+        let audience = audience.strip_suffix('/').unwrap_or(audience);
+        KEY_VAULT_AUDIENCES
+            .iter()
+            .any(|accepted| accepted.eq_ignore_ascii_case(audience))
+            || self.vault_suffix.accepts_audience(audience)
     }
 
     /// Reads the JWKS from a local file (bounded), for example one `azuniverse` issued.
@@ -129,13 +149,14 @@ impl JwksAuth {
     /// The verified caller for an `Authorization` header, or `None` to challenge.
     pub async fn caller(&self, authorization: Option<&str>) -> Option<CallerIdentity> {
         let token = authorization.and_then(bearer)?;
+        let accept = |audience: &str| self.accepts_audience(audience);
         let outcome = match (&self.remote_validator, &self.static_validator) {
-            (Some(remote), Some(local)) => match remote.validate(token).await {
+            (Some(remote), Some(local)) => match remote.validate_with(token, accept).await {
                 Ok(principal) => Ok(principal),
-                Err(remote_err) => local.validate(token).map_err(|_| remote_err),
+                Err(remote_err) => local.validate_with(token, accept).map_err(|_| remote_err),
             },
-            (Some(remote), None) => remote.validate(token).await,
-            (None, Some(local)) => local.validate(token),
+            (Some(remote), None) => remote.validate_with(token, accept).await,
+            (None, Some(local)) => local.validate_with(token, accept),
             (None, None) => return None,
         };
         match outcome {
@@ -242,6 +263,42 @@ mod tests {
         assert_eq!(auth.caller(None).await, None);
         clock.advance(Duration::from_secs(7200));
         assert_eq!(auth.caller(Some(&token)).await, None, "expired");
+    }
+
+    #[tokio::test]
+    async fn named_vault_hosts_add_the_vault_domain_audience_for_their_suffix() {
+        let clock = TestClock::frozen(SystemTime::now());
+        let local = issuer(&clock);
+        let jwks = local.jwks().to_string();
+        let new = || {
+            JwksAuth::new(
+                jwks.as_bytes(),
+                vec![local.issuer()],
+                Arc::new(clock.clone()),
+            )
+            .unwrap()
+        };
+        let default = new();
+        let custom = new().with_vault_suffix(VaultSuffix::parse("dev.localhost").unwrap());
+        let token = mint(&local, "https://vault.azcipher.localhost:8443", &[]);
+        assert!(default.caller(Some(&token)).await.is_some());
+        assert_eq!(custom.caller(Some(&token)).await, None);
+        let token = mint(&local, "https://vault.dev.localhost:8443", &[]);
+        assert!(custom.caller(Some(&token)).await.is_some());
+        for audience in KEY_VAULT_AUDIENCES {
+            assert!(
+                default
+                    .caller(Some(&mint(&local, audience, &[])))
+                    .await
+                    .is_some()
+            );
+        }
+        for audience in ["https://vault.other.localhost", "https://storage.azure.com"] {
+            assert_eq!(
+                default.caller(Some(&mint(&local, audience, &[]))).await,
+                None
+            );
+        }
     }
 
     #[tokio::test]

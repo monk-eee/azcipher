@@ -14,6 +14,76 @@ use std::time::SystemTime;
 const OID: &str = "00000000-0000-0000-0000-0000000000bb";
 const ROLE: &str = "Key Vault Crypto User";
 
+/// A local token issuer whose JWKS is written to `jwks`.
+fn issuer(jwks: &std::path::Path) -> LocalIssuer {
+    let issuer = LocalIssuer::new(
+        SigningKey::generate().unwrap().0,
+        IssuerConfig {
+            base_url: "http://127.0.0.1:10011".to_owned(),
+            tenant: "00000000-0000-0000-0000-000000000000".to_owned(),
+            token_ttl: Duration::from_secs(3600),
+            clients: ClientPolicy::AnyClient,
+            managed_identity: None,
+        },
+        Arc::new(TestClock::frozen(SystemTime::now())),
+    );
+    std::fs::write(jwks, issuer.jwks().to_string()).unwrap();
+    issuer
+}
+
+fn mint(issuer: &LocalIssuer, audience: &str, oid: &str, role: &str) -> String {
+    issuer
+        .mint(&MintRequest {
+            audience: audience.to_owned(),
+            object_id: oid.to_owned(),
+            app_id: None,
+            roles: vec![role.to_owned()],
+            extra: serde_json::Map::new(),
+        })
+        .unwrap()
+        .access_token
+}
+
+fn write_descriptor(
+    path: &std::path::Path,
+    authority: &str,
+    socket: &std::path::Path,
+    key: &KeyPair,
+) {
+    std::fs::write(
+        path,
+        json!({
+            "authority":authority, "name":"demo", "caller_oid":OID,
+            "public_der":Base64Url::new(key.public_key().as_ref().to_vec()), "socket":socket,
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+fn external_args<'a>(
+    location: &'a std::path::Path,
+    descriptor: &'a std::path::Path,
+    jwks: &'a std::path::Path,
+    issuer: &'a str,
+) -> [&'a str; 13] {
+    [
+        "--tls-generate",
+        "--location",
+        location.to_str().unwrap(),
+        "--external-signer",
+        descriptor.to_str().unwrap(),
+        "--auth",
+        "jwks",
+        "--authz",
+        "roles",
+        "--jwks-file",
+        jwks.to_str().unwrap(),
+        "--jwks-issuer",
+        issuer,
+    ]
+}
+
 #[test]
 fn external_requires_private_authenticated_configuration() {
     for flag in [
@@ -54,57 +124,14 @@ fn pinned_external_key_over_https() {
     let socket = location.join("sign.sock");
     let descriptor = location.join("descriptor.json");
     let jwks = location.join("jwks.json");
-    let issuer = LocalIssuer::new(
-        SigningKey::generate().unwrap().0,
-        IssuerConfig {
-            base_url: "http://127.0.0.1:10011".to_owned(),
-            tenant: "00000000-0000-0000-0000-000000000000".to_owned(),
-            token_ttl: Duration::from_secs(3600),
-            clients: ClientPolicy::AnyClient,
-            managed_identity: None,
-        },
-        Arc::new(TestClock::frozen(SystemTime::now())),
-    );
-    std::fs::write(&jwks, issuer.jwks().to_string()).unwrap();
-    let mint = |oid: &str, role: &str| {
-        issuer
-            .mint(&MintRequest {
-                audience: "https://vault.azure.net".to_owned(),
-                object_id: oid.to_owned(),
-                app_id: None,
-                roles: vec![role.to_owned()],
-                extra: serde_json::Map::new(),
-            })
-            .unwrap()
-            .access_token
-    };
+    let issuer = issuer(&jwks);
+    let mint = |oid: &str, role: &str| mint(&issuer, "https://vault.azure.net", oid, role);
     let token = mint(OID, ROLE);
     let key = KeyPair::generate(KeySize::Rsa2048).unwrap();
     let public = key.public_key().as_ref();
-    std::fs::write(
-        &descriptor,
-        json!({
-            "authority":"127.0.0.1:10020", "name":"demo", "caller_oid":OID,
-            "public_der":Base64Url::new(public.to_vec()), "socket":socket,
-        })
-        .to_string(),
-    )
-    .unwrap();
-    let server = Server::start(&[
-        "--tls-generate",
-        "--location",
-        location.to_str().unwrap(),
-        "--external-signer",
-        descriptor.to_str().unwrap(),
-        "--auth",
-        "jwks",
-        "--authz",
-        "roles",
-        "--jwks-file",
-        jwks.to_str().unwrap(),
-        "--jwks-issuer",
-        &issuer.issuer(),
-    ]);
+    write_descriptor(&descriptor, "127.0.0.1:10020", &socket, &key);
+    let issuer_name = issuer.issuer();
+    let server = Server::start(&external_args(&location, &descriptor, &jwks, &issuer_name));
     let tls = trusting_local_ca(&location);
     let alternate = request(
         server.data,
@@ -223,4 +250,87 @@ fn pinned_external_key_over_https() {
     for sensitive in [token.as_str(), &encoded, value] {
         assert!(!log.contains(sensitive));
     }
+}
+
+/// A descriptor may name the default vault's named host, which SDKs call with challenge
+/// verification on (ADR-0013); only that authority reaches the signer.
+#[test]
+fn external_key_at_the_named_default_vault_host() {
+    const NAMED: &str = "default.vault.azcipher.localhost";
+    let location = scratch("external-named");
+    let socket = location.join("sign.sock");
+    let descriptor = location.join("descriptor.json");
+    let jwks = location.join("jwks.json");
+    let issuer = issuer(&jwks);
+    let issuer_name = issuer.issuer();
+    let key = KeyPair::generate(KeySize::Rsa2048).unwrap();
+
+    write_descriptor(
+        &descriptor,
+        "orders.vault.azcipher.localhost:10020",
+        &socket,
+        &key,
+    );
+    let refused = azcipher(
+        &[
+            &[
+                "serve",
+                "--in-memory",
+                "--port",
+                "0",
+                "--admin-port",
+                "0",
+                "--shutdown-on-stdin-eof",
+            ][..],
+            &external_args(&location, &descriptor, &jwks, &issuer_name)[..],
+        ]
+        .concat(),
+    );
+    assert!(!refused.status.success());
+    assert!(
+        stderr(&refused).contains("expected default vault authority"),
+        "{}",
+        stderr(&refused)
+    );
+
+    write_descriptor(
+        &descriptor,
+        "Default.vault.azcipher.localhost:10020",
+        &socket,
+        &key,
+    );
+    let server = Server::start(&external_args(&location, &descriptor, &jwks, &issuer_name));
+    let name = rustls::pki_types::ServerName::try_from(NAMED.to_owned()).unwrap();
+    let send = |host: &str, token: Option<&str>| {
+        let authorization = token
+            .map(|token| format!("authorization: Bearer {token}\r\n"))
+            .unwrap_or_default();
+        exchange(
+            server.data,
+            Some((trusting_local_ca(&location), name.clone())),
+            &format!(
+                "GET /keys/demo?api-version=7.6 HTTP/1.1\r\nhost: {host}\r\n\
+                 {authorization}connection: close\r\n\r\n"
+            ),
+        )
+    };
+    let challenge = send(&format!("{NAMED}:10020"), None);
+    assert!(challenge.starts_with("HTTP/1.1 401"), "{challenge}");
+    assert!(
+        challenge.contains("resource=\"https://vault.azcipher.localhost:10020\""),
+        "{challenge}"
+    );
+    let token = mint(&issuer, "https://vault.azcipher.localhost:10020", OID, ROLE);
+    let get = send(&format!("{NAMED}:10020"), Some(&token));
+    assert!(get.starts_with("HTTP/1.1 200"), "{get}");
+    let kid = json_body(&get)["key"]["kid"].as_str().unwrap().to_owned();
+    assert!(
+        kid.starts_with(&format!("https://{NAMED}:10020/keys/demo/")),
+        "{kid}"
+    );
+    let loopback = send("127.0.0.1:10020", Some(&token));
+    assert!(loopback.starts_with("HTTP/1.1 403"), "{loopback}");
+    let (success, log) = server.stop();
+    assert!(success, "{log}");
+    assert!(!log.contains(token.as_str()));
 }

@@ -7,7 +7,7 @@ the private key in Azcipher. Azuifer stores the encrypted blob and envelope
 metadata, not the wrapping key. No Azuifer server-side CMK feature is needed.
 
 From the Azcipher repository root, start a native build with a generated
-loopback TLS identity in a private temporary directory. `--tls-generate` exports
+local TLS identity in a private temporary directory. `--tls-generate` exports
 the public development CA; its RFC 5280 leaf passes Python 3.13+ strict X.509
 verification.
 
@@ -36,6 +36,7 @@ unset AZUIFER_ACCOUNT_KEY
 
 Expect `Encrypted blob round trip passed`. The script checks envelope metadata,
 stored length and decrypted bytes, then deletes its unique test container.
-It disables only SDK challenge *resource* verification for loopback; HTTPS
-still verifies the loopback certificate. Stop Azcipher and remove `$vault_dir`
+It calls the vault at `https://default.vault.azcipher.localhost:10020` with SDK
+defaults, so both challenge resource verification and HTTPS certificate
+verification stay on. Stop Azcipher and remove `$vault_dir`
 when finished.

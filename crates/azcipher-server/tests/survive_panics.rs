@@ -8,7 +8,9 @@
 )]
 
 use azcipher_server::edge::runtime::{self, RuntimeOptions, StorePool};
-use azcipher_server::edge::{BackgroundServer, EdgeConfig, EdgeStore, Platform};
+use azcipher_server::edge::{
+    AdminAuth, AdminToken, BackgroundServer, EdgeConfig, EdgeStore, Platform,
+};
 use azcipher_server::telemetry::{self, LineProcessor};
 use azcipher_server::{AuthMode, Clock, ServiceConfig, VaultService};
 use azcipher_store::RetentionDays;
@@ -62,7 +64,20 @@ fn connect(address: &str) -> TcpStream {
     stream
 }
 
-fn ask(mut stream: TcpStream, method: &str, path: &str, body: &Value) -> Answer {
+/// The admin API token of the server under test.
+const ADMIN_TOKEN: &str = "panics-admin-token-0123456789abcdef01234567";
+
+fn ask(stream: TcpStream, method: &str, path: &str, body: &Value) -> Answer {
+    ask_with(stream, method, path, body, "")
+}
+
+fn ask_with(
+    mut stream: TcpStream,
+    method: &str,
+    path: &str,
+    body: &Value,
+    headers: &str,
+) -> Answer {
     let body = if body.is_null() {
         String::new()
     } else {
@@ -70,7 +85,7 @@ fn ask(mut stream: TcpStream, method: &str, path: &str, body: &Value) -> Answer 
     };
     write!(
         stream,
-        "{method} {path}?api-version=7.6 HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n\
+        "{method} {path}?api-version=7.6 HTTP/1.1\r\nhost: 127.0.0.1\r\n{headers}connection: close\r\n\
          content-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
         body.len()
     )
@@ -120,13 +135,26 @@ fn a_panic_ends_only_its_own_request_and_is_logged_once() {
         EdgeConfig {
             data: Some(SocketAddr::from(([127, 0, 0, 1], 0))),
             admin: Some(SocketAddr::from(([127, 0, 0, 1], 0))),
+            admin_auth: Some(AdminAuth::new(
+                "azcipher",
+                AdminToken::parse(ADMIN_TOKEN).unwrap(),
+            )),
             ..EdgeConfig::default()
         },
     )
     .unwrap();
     let data =
         |method: &str, path: &str, body: Value| ask(connect(&server.data_url), method, path, &body);
-    let admin = |path: &str| ask(connect(&server.admin_url), "GET", path, &Value::Null);
+    let bearer = format!("authorization: Bearer {ADMIN_TOKEN}\r\n");
+    let admin = |path: &str| {
+        ask_with(
+            connect(&server.admin_url),
+            "GET",
+            path,
+            &Value::Null,
+            &bearer,
+        )
+    };
     let faults = service.store().faults();
 
     assert_eq!(
@@ -179,7 +207,7 @@ fn a_panic_ends_only_its_own_request_and_is_logged_once() {
     let (open_data, open_admin) = waiting;
     let write = json!({"value": "two"});
     assert_eq!(ask(open_data, "PUT", "/secrets/s", &write).status, 200);
-    let status = ask(open_admin, "GET", "/status", &Value::Null).body;
+    let status = ask_with(open_admin, "GET", "/status", &Value::Null, &bearer).body;
     assert_eq!(status["health"]["status"], "degraded", "{status}");
     assert!(
         status["health"].to_string().contains("5 requests"),

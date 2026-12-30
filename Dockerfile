@@ -17,6 +17,9 @@ WORKDIR /data
 USER 65532:65532
 EXPOSE 10020 10021
 ENTRYPOINT ["/usr/local/bin/azcipher"]
+# The admin listener stays on the container's loopback address (azuniverse ADR-0018), where
+# `azcipher status --ready` inside the container reaches /readyz; publish it with
+# --admin-bind same and an admin token file (azuniverse ADR-0031).
 CMD ["serve", "--bind", "0.0.0.0", "--port", "10020", "--admin-port", "10021", "--in-memory", "--tls-generate"]
 
 FROM runtime AS prebuilt

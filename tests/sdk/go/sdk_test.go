@@ -122,8 +122,7 @@ func TestSDKMatrix(t *testing.T) {
 	s.ok(err)
 	options.APIVersion = apiVersion
 	options.PerCallPolicies = []policy.Policy{pageSize{}}
-	override := control != "challenge"
-	s.secrets, err = azsecrets.NewClient(vault, credential, &azsecrets.ClientOptions{ClientOptions: options, DisableChallengeResourceVerification: override})
+	s.secrets, err = azsecrets.NewClient(vault, credential, &azsecrets.ClientOptions{ClientOptions: options})
 	s.ok(err)
 	if control != "positive" {
 		_, err = s.secrets.GetSecret(ctx, "matrix-control", "", nil)
@@ -141,11 +140,11 @@ func TestSDKMatrix(t *testing.T) {
 	if gate == "v0.1.0" {
 		return
 	}
-	s.keys, err = azkeys.NewClient(vault, credential, &azkeys.ClientOptions{ClientOptions: options, DisableChallengeResourceVerification: true})
+	s.keys, err = azkeys.NewClient(vault, credential, &azkeys.ClientOptions{ClientOptions: options})
 	s.ok(err)
 	s.keyLifecycle()
 	if gate == "v0.3.0" {
-		s.certs, err = azcertificates.NewClient(vault, credential, &azcertificates.ClientOptions{ClientOptions: options, DisableChallengeResourceVerification: true})
+		s.certs, err = azcertificates.NewClient(vault, credential, &azcertificates.ClientOptions{ClientOptions: options})
 		s.ok(err)
 		s.certificateLifecycle()
 	}

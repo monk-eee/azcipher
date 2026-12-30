@@ -17,7 +17,6 @@ const prefix = `js-${randomUUID()}`;
 const options = {
   serviceVersion: api,
   retryOptions: { maxRetries: 0 },
-  ...(control === "challenge" ? {} : { disableChallengeResourceVerification: true }),
 };
 
 async function checkLoopback(raw, protocols) {

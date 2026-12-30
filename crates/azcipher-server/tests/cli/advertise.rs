@@ -118,12 +118,14 @@ fn serve_with_advertise_host_routes_and_echoes_the_advertised_names() {
     let foreign = vault_at(&server, "other.vault.azure.net", "GET", "/secrets", None);
     assert!(foreign.starts_with("HTTP/1.1 400"), "{foreign}");
 
-    let status: Value = serde_json::from_str(&stdout(&azcipher(&[
-        "status",
-        "--json",
-        "--admin-url",
-        &server.admin_url,
-    ])))
+    let admin_args = server.admin_args();
+    let status: Value = serde_json::from_str(&stdout(&azcipher(
+        &[
+            &["status", "--json"][..],
+            &admin_args.iter().map(String::as_str).collect::<Vec<_>>(),
+        ]
+        .concat(),
+    )))
     .unwrap();
     assert_eq!(
         status["advertise_hosts"],

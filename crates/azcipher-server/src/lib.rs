@@ -65,7 +65,9 @@ pub use seed_apply::{SeedEntryError, SeedFailure};
 use crate::error::Outcome;
 use crate::faults::FaultInjector;
 use azcipher_store::{UnixMillis, VaultStore};
-use azcipher_wire::{AdvertisedHost, ApiVersionPolicy, KeyVaultError, VaultHost, VaultName};
+use azcipher_wire::{
+    AdvertisedHost, ApiVersionPolicy, KeyVaultError, VaultHost, VaultName, VaultSuffix,
+};
 use ohno::{AppError, IntoAppError as _};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -84,6 +86,9 @@ pub struct ServiceConfig {
     /// Hosts-file mode names. One whose first label names a `--vault` addresses that vault;
     /// any other addresses the default vault.
     pub advertise_hosts: Vec<AdvertisedHost>,
+    /// `--name-suffix`: every vault also answers at `<name>.vault.<suffix>`, the host SDKs
+    /// use, and the challenge there names `https://vault.<suffix>` (ADR-0013).
+    pub vault_suffix: VaultSuffix,
     /// Off unless `--fault-injection` is given.
     pub faults: FaultConfig,
 }
@@ -97,6 +102,7 @@ impl Default for ServiceConfig {
             default_vault: "default".to_owned(),
             vaults: Vec::new(),
             advertise_hosts: Vec::new(),
+            vault_suffix: VaultSuffix::default(),
             faults: FaultConfig::default(),
         }
     }
@@ -112,6 +118,7 @@ pub struct VaultService<S> {
     vaults: BTreeSet<VaultName>,
     /// `--advertise-host` names, each routed to a configured vault.
     advertised: Vec<AdvertisedHost>,
+    vault_suffix: VaultSuffix,
     versions: ApiVersionPolicy,
     /// `[[rbac]]` role assignments by object id.
     assignments: RwLock<BTreeMap<String, BTreeSet<KeyVaultRole>>>,
@@ -134,6 +141,7 @@ impl<S> std::fmt::Debug for VaultService<S> {
             .field("default_vault", &self.default_vault)
             .field("vaults", &self.vaults)
             .field("advertised", &self.advertised)
+            .field("vault_suffix", &self.vault_suffix)
             .field("fault_injection", &self.faults.is_enabled())
             .field("directory", &self.directory.is_some())
             .finish_non_exhaustive()
@@ -173,6 +181,7 @@ impl<S: VaultStore> VaultService<S> {
             default_vault,
             vaults,
             advertised,
+            vault_suffix: config.vault_suffix,
             versions: ApiVersionPolicy::bundled()?,
             assignments: RwLock::new(BTreeMap::new()),
             clock: Arc::new(SystemClock),
