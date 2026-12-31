@@ -1,6 +1,7 @@
 //! `azcipher serve`: one [`VaultService`] behind the `arty` data-plane and admin listeners.
 
 use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
+use crate::edge::directory::{DIRECTORY_SECRET_ENV, GraphDirectory};
 use crate::edge::host_reg::{self, HostRegistration};
 use crate::edge::identity::JwksAuth;
 use crate::edge::msi::{MANAGED_IDENTITY_PATH, ManagedIdentity};
@@ -67,6 +68,14 @@ pub struct ServeArgs {
     /// Optional Key Vault RBAC from token roles and `[[rbac]]` seed entries.
     #[arg(long, value_enum, default_value_t = AuthzArg::Off)]
     pub authz: AuthzArg,
+    /// Resolve `[[rbac]]` entries that name groups through the Microsoft Graph v1.0 directory
+    /// at this URL, for example Azguard (`--authz roles`; HTTPS or loopback HTTP). Off by default.
+    #[arg(long, value_name = "URL")]
+    pub directory_url: Option<String>,
+    /// The app this vault uses to call `--directory-url`. Its secret comes from
+    /// `AZCIPHER_DIRECTORY_CLIENT_SECRET`.
+    #[arg(long, value_name = "CLIENT_ID")]
+    pub directory_client_id: Option<String>,
     /// Additional vault addressed as `<name>.vault.localhost`; repeatable.
     #[arg(long = "vault", value_name = "NAME")]
     pub vaults: Vec<String>,
@@ -140,6 +149,7 @@ struct Plan {
     /// The SQLite store directory; `None` is `--in-memory`.
     storage: Option<PathBuf>,
     jwks: Option<Jwks>,
+    directory: Option<DirectoryPlan>,
     seed: Option<Seed>,
     /// Optional supervising `azuniverse` host admin URL (`AZUNIVERSE_ADMIN_URL`).
     host_admin_url: Option<String>,
@@ -156,6 +166,13 @@ struct Jwks {
     url: Option<azuniverse_http::Uri>,
     issuers: Vec<String>,
     identity: Option<Arc<ManagedIdentity>>,
+}
+
+/// `--directory-url`: where group assignments are resolved and the app that asks.
+struct DirectoryPlan {
+    url: String,
+    client_id: String,
+    client_secret: String,
 }
 
 fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
@@ -295,6 +312,28 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         None
     };
     let seed = config.seed.as_deref().map(Seed::load).transpose()?;
+    let directory = match (&args.directory_url, &args.directory_client_id) {
+        (Some(url), Some(client_id)) => {
+            if args.authz != AuthzArg::Roles {
+                return Err(app_err!("--directory-url requires --authz roles"));
+            }
+            let url = GraphDirectory::parse_url(url)?;
+            let client_secret = std::env::var(DIRECTORY_SECRET_ENV).map_err(|_| {
+                app_err!("--directory-url requires {DIRECTORY_SECRET_ENV} in the environment")
+            })?;
+            Some(DirectoryPlan {
+                url,
+                client_id: client_id.clone(),
+                client_secret,
+            })
+        }
+        (None, None) => None,
+        _ => {
+            return Err(app_err!(
+                "--directory-url and --directory-client-id must be given together"
+            ));
+        }
+    };
     let service = ServiceConfig {
         sku: match args.sku {
             SkuArg::Standard => VaultSku::Standard,
@@ -347,6 +386,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         tls,
         location: cli.location(),
         jwks,
+        directory,
         seed,
         host_admin_url,
         host_token,
@@ -534,6 +574,7 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
             .into(),
     );
     fields.insert("encrypted_at_rest".into(), false.into());
+    fields.insert("directory".into(), plan.directory.is_some().into());
     fields.insert("tls".into(), plan.tls.is_some().into());
     fields.insert("fault_injection".into(), plan.config.fault_injection.into());
     fields.insert(
@@ -636,6 +677,14 @@ fn run_plan(cli: &Cli, args: &ServeArgs, plan: Plan) -> Result<(), AppError> {
         });
         let service =
             VaultService::new(store, plan.service.clone())?.with_clock(Arc::clone(&plan.clock));
+        let service = match &plan.directory {
+            Some(directory) => service.with_directory(Arc::new(GraphDirectory::new(
+                &directory.url,
+                directory.client_id.clone(),
+                directory.client_secret.clone(),
+            )?)),
+            None => service,
+        };
         #[cfg(target_os = "linux")]
         let service = VaultService {
             external: plan.external.clone(),

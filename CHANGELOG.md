@@ -13,7 +13,18 @@ the admin API and the vault. Anything that calls `/status`, `/metrics` or `/ui` 
 admin token; with a non-loopback `--bind`, add `--admin-bind same` to publish the admin port; and
 if you register with an Azuniverse host, start Azcipher with the host's admin token. Clients that
 use the vault URL from `azcipher env` or the host now get a `*.vault.azcipher.localhost` name, and
-a certificate passed with `--tls-cert` or `--tls-pfx` must name `*.vault.<suffix>`.
+a certificate passed with `--tls-cert` or `--tls-pfx` must name `*.vault.<suffix>`. New and off by default:
+an `[[rbac]]` entry can name a group that Azguard's directory resolves.
+
+### Added
+
+- `azcipher serve --directory-url URL --directory-client-id ID` lets an `[[rbac]]` entry
+  name a group. With `--authz roles`, Azcipher asks the directory, normally Azguard with
+  `--graph-shim`, for the caller's groups over Microsoft Graph. The client secret comes from
+  `AZCIPHER_DIRECTORY_CLIENT_SECRET`. A lookup that fails denies with a named
+  `DecisionReason`: `DirectoryTenantUnknown`, `DirectoryCallerUnknown` or
+  `DirectoryUnavailable`. Off by default
+  ([ADR-0014](docs/adr.d/0014-resolve-groups-through-the-shared-directory.md)).
 
 ### Changed
 

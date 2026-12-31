@@ -143,29 +143,7 @@ impl JwksAuth {
     /// Validates `--jwks-url`: requires `https://` unless pointing at loopback (`localhost`,
     /// `127.0.0.1`, `[::1]`).
     pub fn parse_url(raw: &str) -> Result<Uri, AppError> {
-        let parsed = raw
-            .parse::<hyper::Uri>()
-            .into_app_err("--jwks-url is not a valid URL")?;
-        let scheme = parsed
-            .scheme_str()
-            .ok_or_else(|| app_err!("--jwks-url must include http:// or https://"))?;
-        let host = parsed
-            .host()
-            .filter(|host| !host.is_empty())
-            .ok_or_else(|| app_err!("--jwks-url must include a host"))?;
-        let loopback = host.eq_ignore_ascii_case("localhost")
-            || host
-                .trim_matches(['[', ']'])
-                .parse::<std::net::IpAddr>()
-                .is_ok_and(|address| address.is_loopback());
-        if !scheme.eq_ignore_ascii_case("https")
-            && !(scheme.eq_ignore_ascii_case("http") && loopback)
-        {
-            return Err(app_err!(
-                "--jwks-url must use https:// unless it points at loopback"
-            ));
-        }
-        Uri::try_from(raw).into_app_err("--jwks-url is not a valid URL")
+        super::outbound::https_unless_loopback(raw, "--jwks-url")
     }
 
     /// The verified caller for an `Authorization` header, or `None` to challenge.
@@ -199,7 +177,7 @@ fn caller_from(principal: Principal) -> CallerIdentity {
         .unwrap_or_default()
         .iter()
         .filter_map(|role| role.parse().ok());
-    CallerIdentity::with_roles(principal.oid.as_deref(), roles)
+    CallerIdentity::with_roles(principal.oid.as_deref(), roles).in_tenant(principal.tid.as_deref())
 }
 
 #[cfg(test)]
@@ -256,6 +234,11 @@ mod tests {
         assert_eq!(
             caller.object_id.as_deref(),
             Some("00000000-0000-0000-0000-0000000000aa")
+        );
+        assert_eq!(
+            caller.tenant_id.as_deref(),
+            Some("00000000-0000-0000-0000-000000000000"),
+            "the directory resolves a verified caller in its token's tenant"
         );
         assert_eq!(
             caller.roles.into_iter().collect::<Vec<_>>(),
