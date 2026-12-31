@@ -40,7 +40,7 @@ A `console` block whose line before the fence is `<!-- replay -->` is checked ag
 uv run https://raw.githubusercontent.com/monk-eee/azuniverse/1808335c2ce25d93a0382b8e70b2cb767c312166/scripts/replay-docs.py --repo-root .
 ```
 
-Without `--binary target/debug/azcipher` (add `.exe` on Windows) it builds the binary with `cargo build --locked`. Don't copy the script into this repository; move the pin in this section and in [rust.yml](.github/workflows/rust.yml) to take a fix.
+To skip the build, pass `--binary` with the absolute path of a built `azcipher` (`azcipher.exe` on Windows); otherwise the script runs `cargo build --locked`. Don't copy the script into this repository; move the pin in this section and in [rust.yml](.github/workflows/rust.yml) to take a fix.
 
 ## Conformance manifests and recordings
 

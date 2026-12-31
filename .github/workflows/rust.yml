@@ -29,12 +29,13 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       # Replays the README's `<!-- replay -->` blocks against the binary the tests just built
-      # (Azuniverse ADR-0032). The `.exe` keeps Windows printing `azcipher.exe`, which the
-      # replay normalises, rather than the `azcipher.EXE` a PATHEXT lookup would find.
+      # (Azuniverse ADR-0032). The path is absolute because the replay runs each command from a
+      # temporary directory. The `.exe` keeps Windows printing `azcipher.exe`, which the replay
+      # normalises, rather than the `azcipher.EXE` a PATHEXT lookup would find.
       - name: Replay documented commands
         uses: monk-eee/azuniverse/.github/actions/replay-docs@1808335c2ce25d93a0382b8e70b2cb767c312166
         with:
-          binary: target/debug/azcipher${{ runner.os == 'Windows' && '.exe' || '' }}
+          binary: ${{ github.workspace }}/target/debug/azcipher${{ runner.os == 'Windows' && '.exe' || '' }}
       - name: Test the isolated signing companion
         if: runner.os == 'Linux'
         env:
