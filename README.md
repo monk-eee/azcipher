@@ -32,6 +32,48 @@ azcipher serve --in-memory --location ./vault-data --tls-generate --auth off
 curl --noproxy 127.0.0.1 --fail http://127.0.0.1:10021/readyz
 ```
 
+Check what you installed. CI runs these against the build and compares the output ([CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands)):
+
+<!-- replay -->
+```console
+$ azcipher --version
+azcipher [version]
+```
+
+<!-- replay -->
+```console
+$ azcipher --help
+A local Azure Key Vault data-plane emulator (secrets, keys, certificates)
+
+Usage: azcipher [OPTIONS] <COMMAND>
+
+Commands:
+  serve        Serve the Key Vault data plane and the admin listener
+  status       Show the status of a running instance
+  doctor       Diagnose configuration, ports, TLS material and the data directory
+  reset        Delete the vault store under the storage location
+  conformance  Operation-level conformance manifests (ADR-0005)
+  env          Print shell exports for SDKs: the named vault URL and CA trust
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+...
+```
+
+`serve` prints where it listens and where it wrote the admin token; `/readyz` and `/healthz` on the admin port need no token:
+
+<!-- Not replayed yet: replay-docs.py waits for a `ready` line, which `azcipher serve` does not print. -->
+```console
+$ azcipher serve --in-memory --tls-generate &
+azcipher data plane: https://127.0.0.1:10020
+azcipher admin: http://127.0.0.1:10021
+azcipher admin token file: [..]/admin-token
+$ curl -s http://127.0.0.1:10021/readyz
+ready
+$ curl -s http://127.0.0.1:10021/healthz
+ok
+```
+
 On Linux, you can run the multi-arch distroless container from GHCR instead. `--auth off` works only on loopback, so this uses the host's network, and `./vault-data` receives the `azcipher-ca.pem` that clients must trust. On macOS and Windows, use the native binary or [Docker Compose](docs/releases.md#run-locally-with-compose):
 
 ```sh

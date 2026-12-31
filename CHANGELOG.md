@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- CI replays the README's `<!-- replay -->` blocks, `azcipher --version` and `azcipher --help`,
+  against the build on every system the Rust checks run on, with Azuniverse's shared
+  `replay-docs.py` and a new [replay.toml](replay.toml); see
+  [CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands) (Azuniverse ADR-0032). The
+  `serve` example isn't replayed yet because `azcipher serve` prints no `ready` line.
+
 ## [0.3.0] - 2026-12-31
 
 **Upgrading from 0.2.6:** this release is built on Azuniverse 0.4.0 and changes how you reach

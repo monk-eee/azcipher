@@ -1,0 +1,17 @@
+# Replays the `<!-- replay -->` console blocks in this repository's pages against the
+# workspace build with Azuniverse's shared scripts/replay-docs.py (Azuniverse ADR-0032).
+program = "azcipher"
+package = "azcipher-server"
+env_prefix = "AZCIPHER_"
+host_subcommands = ["serve"]
+
+# The vault (data plane), HTTPS unless --insecure-http.
+[[ports]]
+port = 10020
+announce = '^azcipher data plane: https?://[^:/]+:(\d+)/?$'
+flag = "--port"
+
+[[ports]]
+port = 10021
+announce = '^azcipher admin: http://[^:/]+:(\d+)/?$'
+flag = "--admin-port"
