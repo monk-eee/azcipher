@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
+**Upgrading from 0.2.6:** this release is built on Azuniverse 0.4.0 and changes how you reach
+the admin API and the vault. Anything that calls `/status`, `/metrics` or `/ui` must now send the
+admin token; with a non-loopback `--bind`, add `--admin-bind same` to publish the admin port; and
+if you register with an Azuniverse host, start Azcipher with the host's admin token. Clients that
+use the vault URL from `azcipher env` or the host now get a `*.vault.azcipher.localhost` name, and
+a certificate passed with `--tls-cert` or `--tls-pfx` must name `*.vault.<suffix>`.
+
 ### Changed
 
 - **Key Vault SDKs now work with their default settings.** Azcipher serves each vault at
