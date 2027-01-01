@@ -62,7 +62,7 @@ Options:
 
 `serve` prints where it listens and where it wrote the admin token; `/readyz` and `/healthz` on the admin port need no token:
 
-<!-- Not replayed yet: replay-docs.py waits for a `ready` line, which `azcipher serve` does not print. -->
+<!-- replay -->
 ```console
 $ azcipher serve --in-memory --tls-generate &
 azcipher data plane: https://127.0.0.1:10020

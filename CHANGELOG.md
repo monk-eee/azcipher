@@ -8,11 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- CI replays the README's `<!-- replay -->` blocks, `azcipher --version` and `azcipher --help`,
-  against the build on every system the Rust checks run on, with Azuniverse's shared
-  `replay-docs.py` and a new [replay.toml](replay.toml); see
-  [CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands) (Azuniverse ADR-0032). The
-  `serve` example isn't replayed yet because `azcipher serve` prints no `ready` line.
+- CI replays the README's `<!-- replay -->` blocks (`azcipher --version`, `azcipher --help`,
+  and an in-memory `serve` probed on `/readyz` and `/healthz`) against the build on every
+  system the Rust checks run on, with Azuniverse's shared `replay-docs.py` and a new
+  [replay.toml](replay.toml); see
+  [CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands) (Azuniverse ADR-0032).
 
 ## [0.3.0] - 2026-12-31
 

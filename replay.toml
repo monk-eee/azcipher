@@ -4,6 +4,8 @@ program = "azcipher"
 package = "azcipher-server"
 env_prefix = "AZCIPHER_"
 host_subcommands = ["serve"]
+# `serve` is ready once it has said where the admin token is, its last startup line.
+ready = '^azcipher admin token (file|variable): '
 
 # The vault (data plane), HTTPS unless --insecure-http.
 [[ports]]
