@@ -60,10 +60,13 @@ fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
 }
 
-/// A fresh directory under Cargo's per-target temporary directory.
+/// A fresh directory under Cargo's per-target temporary directory, unique to each call: parallel
+/// tests may pass the same name, and must not empty each other's directory.
 fn scratch(name: &str) -> PathBuf {
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("azcipher-cli-{name}-{}", std::process::id()));
+        .join(format!("azcipher-cli-{name}-{}-{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     path
