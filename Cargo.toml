@@ -11,10 +11,9 @@ members = [
 [workspace.package]
 version = "0.3.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/monk-eee/azcipher"
-homepage = "https://github.com/monk-eee/azcipher"
 readme = "README.md"
 keywords = ["azure", "key-vault", "emulator", "testing", "local"]
 categories = ["development-tools::testing", "emulators"]
