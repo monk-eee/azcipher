@@ -24,3 +24,4 @@ Number records consecutively from `0001`, with no gaps or duplicate numbers. Kee
 | [ADR-0012: Isolate a single external signing key](0012-external-signing.md) | Accepted |
 | [ADR-0013: Serve vaults at named local hosts so SDK challenge checks pass](0013-serve-vaults-at-named-local-hosts.md) | Accepted |
 | [ADR-0014: Resolve groups through the shared directory](0014-resolve-groups-through-the-shared-directory.md) | Accepted |
+| [ADR-0015: Trust several token sources](0015-trust-several-token-sources.md) | Proposed |

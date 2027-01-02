@@ -1,4 +1,4 @@
-//! Checks shared by every outbound URL flag (`--jwks-url`, `--directory-url`).
+//! Checks shared by every outbound URL flag (`--jwks-url`, `--jwks-source`, `--directory-url`).
 
 use azuniverse_http::Uri;
 use ohno::{AppError, IntoAppError as _, app_err};
