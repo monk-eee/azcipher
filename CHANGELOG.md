@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   system the Rust checks run on, with Azuniverse's shared `replay-docs.py` and a new
   [replay.toml](replay.toml); see
   [CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands) (Azuniverse ADR-0032).
+- `azcipher.exe` has Windows version details. Its product name, version, description and
+  copyright now show in Windows and in code-signing checks; see
+  [Running and releasing](docs/releases.md#release-workflow).
 
 ## [0.3.0] - 2026-12-31
 

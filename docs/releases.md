@@ -79,6 +79,8 @@ Each archive contains the binary and both licenses. After verifying the bundle c
 
 The [release workflow](../.github/workflows/release.yml) requires a `v*` tag matching the workspace version. GitHub build attestations are not Windows Authenticode signatures or macOS notarization. The release page starts with that version's section of [CHANGELOG.md](../CHANGELOG.md), and the workflow, including a preview, stops if the section is missing or empty. The `latest` image tag moves to the newest stable version after its GitHub release is published. There is no Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
 
+`azcipher.exe` carries a Windows version resource, which code signing and Windows security tools read. The [build script](../crates/azcipher-server/build.rs) embeds it for Windows targets only, using [`winresource`](https://crates.io/crates/winresource) and the resource compiler of the Windows SDK. It takes the file and product versions from the crate version and the company and copyright from `crates/azcipher-server/LICENSE-MIT`, so they can't drift. The [`version_resource` test](../crates/azcipher-server/tests/version_resource.rs) reads them back from the built executable in the Windows leg of CI. To check a downloaded executable, run `(Get-Item azcipher.exe).VersionInfo | Format-List` in PowerShell.
+
 ### Render the Homebrew formula
 
 The [formula renderer](../packaging/render-homebrew-formula.py) reads the verified bundle's `SHA256SUMS` offline. From the repository root, for a `0.3.0` bundle:
