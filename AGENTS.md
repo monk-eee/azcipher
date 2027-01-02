@@ -33,7 +33,7 @@ Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/R
 
 ## Rust, cryptography, and safety
 
-- Use the [pinned toolchain](rust-toolchain.toml) (`1.100.0`), Rust `2024` edition, and the committed [Cargo.lock](Cargo.lock).
+- Use the [pinned toolchain](rust-toolchain.toml) (`1.101.0`), Rust `2024` edition, and the committed [Cargo.lock](Cargo.lock).
 - Forbid unsafe code (`unsafe_code = "forbid"`) in every crate. No `unwrap()`, `expect()`, `panic!()`, or `todo!()` on normal request or library paths (tests may use them); deny `clippy::unwrap_used` and `clippy::expect_used` outside tests. Scope and explain any `#[allow(...)]`.
 - Bound request bodies, paging limits, and concurrent background work; keep blocking SQLite and CPU-heavy key generation off async executor threads.
 - **Crypto supply chain ([ADR-0004](docs/adr.d/0004-crypto-supply-chain-and-unencrypted-local-storage.md)):** Prefer `aws-lc-rs` for RSA and NIST EC operations to avoid `RUSTSEC-2023-0071` in the `rsa` crate. Do not add a `cargo-deny` advisory ignore without completing the cross-compile spike and recording the scoped justification in an ADR and [deny.toml](deny.toml).

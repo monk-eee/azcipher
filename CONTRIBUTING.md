@@ -23,7 +23,7 @@ When comparing a feature branch against `main`, pass `--base origin/main` (or se
 
 Local pre-commit hooks are configured in [.pre-commit-config.yaml](.pre-commit-config.yaml) and can be run via `pre-commit run --all-files` in a virtualenv (never install Python packages globally).
 
-Every PR must also pass the Rust merge gate on the [pinned toolchain](rust-toolchain.toml) (`1.100.0`):
+Every PR must also pass the Rust merge gate on the [pinned toolchain](rust-toolchain.toml) (`1.101.0`):
 
 ```sh
 cargo fmt --all -- --check
