@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -184,28 +185,51 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
         guide.write_text(guide.read_text(encoding="utf-8") + text, encoding="utf-8")
         self.guide_lines = len(guide.read_text(encoding="utf-8").splitlines())
 
-    def test_release_versions_follow_the_latest_tag_not_the_manifest(self) -> None:
-        manifest = (self.tmp / "Cargo.toml").read_text(encoding="utf-8")
-        pin = audit_docs.PLATFORM_PIN_RE.search(manifest).group(1)
+    def set_prepared_version(self, version: str) -> None:
+        manifest = self.tmp / "Cargo.toml"
+        text = manifest.read_text(encoding="utf-8")
+        current = audit_docs.WORKSPACE_VERSION_RE.search(text)
+        manifest.write_text(
+            text[: current.start(1)] + version + text[current.end(1) :], encoding="utf-8"
+        )
+
+    def new_release_errors(self, before: int) -> list[str]:
+        """Release errors on the lines appended to docs/releases.md after line ``before``."""
+        return [
+            e
+            for e in self.release_errors()
+            if (m := re.match(r"docs/releases\.md:(\d+):", e)) and int(m[1]) > before
+        ]
+
+    def test_docs_name_the_latest_tag_or_the_prepared_version(self) -> None:
+        pin = audit_docs.PLATFORM_PIN_RE.search(
+            (self.tmp / "Cargo.toml").read_text(encoding="utf-8")
+        ).group(1)
+        self.set_prepared_version("9.9.1")
+        self.append_doc("")
+        before = self.guide_lines
         self.append_doc(
-            "\n```sh\ndocker pull ghcr.io/monk-eee/azcipher:0.0.1\n```\n"
-            + '\nThe store uses `azuniverse-store = "=0.0.2"`.\n'
+            "\nTagged ghcr.io/monk-eee/azcipher:9.9.0\n"
+            "Prepared ghcr.io/monk-eee/azcipher:9.9.1\n"
+            "Old ghcr.io/monk-eee/azcipher:9.8.0\n"
+            "Too new ghcr.io/monk-eee/azcipher:9.9.2\n"
+            'The store uses `azuniverse-store = "=0.0.2"`.\n'
         )
         changelog = self.tmp / "CHANGELOG.md"
         changelog.write_text(
             changelog.read_text(encoding="utf-8") + "\nOld image ghcr.io/monk-eee/azcipher:0.0.1.\n",
             encoding="utf-8",
         )
-        released = RELEASED
-        self.assertEqual(
-            self.release_errors(),
-            [
-                f"docs/releases.md:{self.guide_lines - 3}: names Azcipher 0.0.1; the latest release is v{released}",
-                f"docs/releases.md:{self.guide_lines}: names Azuniverse 0.0.2; Cargo.toml pins ={pin}",
-            ],
-        )
-        with mock.patch.object(audit_docs, "latest_release", return_value="0.0.1"):
-            self.assertTrue(all("0.0.1;" not in e for e in self.release_errors()))
+        allowed = "the latest release is v9.9.0 and Cargo.toml prepares 9.9.1"
+        with mock.patch.object(audit_docs, "latest_release", return_value="9.9.0"):
+            self.assertEqual(
+                self.new_release_errors(before),
+                [
+                    f"docs/releases.md:{before + 4}: names Azcipher 9.8.0; {allowed}",
+                    f"docs/releases.md:{before + 5}: names Azcipher 9.9.2; {allowed}",
+                    f"docs/releases.md:{before + 6}: names Azuniverse 0.0.2; Cargo.toml pins ={pin}",
+                ],
+            )
         with mock.patch.object(audit_docs, "latest_release", return_value=None):
             self.assertIn(audit_docs.NO_RELEASE_TAG, audit_docs.audit(self.tmp)[1])
 
