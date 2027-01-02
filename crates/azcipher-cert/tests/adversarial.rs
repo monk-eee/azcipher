@@ -16,7 +16,9 @@ use azcipher_wire::{
     KeyProperties, KeyType, ObjectName, Secret, SecretProperties, SignatureAlgorithm,
     SubjectAlternativeNames, VaultHost, X509CertificateProperties,
 };
-use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair};
+use rcgen::{
+    BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
+};
 
 const BAD_PFX: &str = "The specified PKCS#12 X.509 certificate content can not be read. Please check if certificate is in valid PKCS#12 format.";
 const NOW: i64 = 1_767_225_600;
@@ -94,7 +96,8 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    let pair = KeyPair::generate().unwrap();
+    // The leaf key is imported as P-256 below; rcgen's default curve is not stable.
+    let pair = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
     let ca_key = KeyPair::generate().unwrap();
     let mut ca = CertificateParams::default();
     ca.distinguished_name.push(DnType::CommonName, "Test CA");
