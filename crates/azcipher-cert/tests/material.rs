@@ -128,7 +128,8 @@ fn merge_checks_request_identity_and_consumes_every_der_value() {
 
 #[test]
 fn corrupt_pfx_and_wrong_password_use_the_recorded_error() {
-    let pair = KeyPair::generate().unwrap();
+    // The leaf key is imported as P-256 below; rcgen's default curve is not stable.
+    let pair = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
     let (x5c, csr) = external_chain(&pair);
     let chain = CertificateChain::from_merge(&x5c, &csr).unwrap();
     let key =
