@@ -8,13 +8,13 @@
 
 Azcipher is an open-source Rust implementation of the Azure Key Vault data plane (Secrets, Keys, and Certificates) for local development, CI, integration testing, and compatibility testing.
 
-Applications keep their official Key Vault SDKs and change endpoint configuration (plus the localhost challenge-resource setting documented in Section 9). Azcipher builds on `azuniverse-*` platform crates for CLI plumbing, admin endpoints, shared test clock, fault injection, seeding, local CA/TLS, identity validation, recordings, and events; Azcipher itself contains only Key Vault semantics. Its distribution target is one Rust binary and a non-root Azure Linux OCI image, under `MIT OR Apache-2.0`.
+Applications keep their official Key Vault SDKs with default settings and change only endpoint configuration and CA trust; the named vault hosts in Section 9 pass the SDKs' challenge-resource check. Azcipher builds on `azuniverse-*` platform crates for CLI plumbing, admin endpoints, shared test clock, fault injection, seeding, local CA/TLS, identity validation, recordings, and events; Azcipher itself contains only Key Vault semantics. Its distribution target is one Rust binary and a non-root Azure Linux OCI image, under `MIT OR Apache-2.0`.
 
 ## 2. Positioning relative to existing emulators
 
 `azure-keyvault-emulator` (.NET) provides Aspire and Testcontainers integration on the .NET runtime. Lowkey Vault (Java) provides broad Key Vault API coverage including current API versions on the JVM. Mocking `SecretClient` avoids running a process but skips HTTP wire serialization, authentication challenges, and pagination.
 
-Azcipher's intended differentiation is a native Rust executable without a JVM or .NET runtime dependency, operation-level conformance backed by sanitized recordings of real Azure Key Vault, a shared test clock and local identity with [Azuifer](https://github.com/monk-eee/azuifer), and opt-in Storage + Key Vault workflows (customer-managed keys and Storage client-side encryption). The language choice alone is not a claim about performance or compatibility; startup time, memory, and throughput will be measured with benchmarks once the implementation exists.
+Azcipher's intended differentiation is a native Rust executable without a JVM or .NET runtime dependency, operation-level conformance backed by sanitized recordings of real Azure Key Vault, a shared test clock and local identity with [Azuifer](https://github.com/monk-eee/azuifer), and opt-in Storage + Key Vault workflows (customer-managed keys and Storage client-side encryption). The language choice alone is not a claim about performance or compatibility; startup time, memory, and request latency are measured with the [benchmark harness](../benchmarks.md).
 
 ## 3. Engineering goals
 
@@ -282,7 +282,7 @@ Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--admin-bind loopb
 | --- | --- | --- |
 | `--sku standard\|premium` | `premium` | `standard` rejects `-HSM` key types, including in restored key and certificate backups |
 | `--soft-delete-days <7-90>` | `90` | Retention period before scheduled purge |
-| `--purge-protection` | off | Purge returns `403` until retention ends |
+| `--purge-protection` | off | Purge returns `403` until retention ends (not implemented yet; `serve` refuses it at startup) |
 | `--authz off\|roles` | `off` | Optional RBAC enforcement |
 | `--directory-url <url>` | off | Resolve group `[[rbac]]` entries through a Microsoft Graph directory; needs `--authz roles`, `--directory-client-id <id>` and `AZCIPHER_DIRECTORY_CLIENT_SECRET` |
 | `--vault <name>` (repeatable) | `default` | Named vaults addressed by host |

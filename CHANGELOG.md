@@ -223,13 +223,14 @@ the certificate.
 
 ### Added
 
-- **Live-refreshing external JWKS auth (#39):** Added --jwks-url auto-refresh backed by zuniverse-identity::RemoteJwksValidator so Azcipher validates Entra ID / Azguard RS256 tokens and picks up live JWKS rotations automatically without restart.
-- **Crates.io publication metadata (#35):** Shared package metadata, exact intra-workspace pins, per-crate licence copies, and byte-identical bundled specs/ JSON across all five workspace crates.
+- **Live-refreshing external JWKS auth (#39):** Added `--jwks-url` auto-refresh backed by `azuniverse-identity::RemoteJwksValidator` so Azcipher validates Entra ID / Azguard RS256 tokens and picks up live JWKS rotations automatically without restart.
+- **Crates.io publication metadata (#35):** Shared package metadata, exact intra-workspace pins, per-crate licence copies, and byte-identical bundled `specs/` JSON across all five workspace crates.
 
 ### Changed
 
-- **Azuniverse =0.3.0 & Oxidizer rty 0.8 lockstep (#40):** Upgraded all nine pinned zuniverse-* crates from =0.2.0 to =0.3.0 and migrated RuntimeBuilder to the rty 0.8 ThreadPool API (rty 0.8, rty_tokio 0.4, nyspawn 0.13, 	ick 0.11).
-- **Windows setup action zip fallback (#40, #41):** Added portable python zipfile / Windows sdtar fallback in ction.yml when Git Bash omits unzip.
+- **Azuniverse `=0.3.0` & Oxidizer `arty` 0.8 lockstep (#40):** Upgraded all nine pinned `azuniverse-*` crates from `=0.2.0` to `=0.3.0` and migrated `RuntimeBuilder` to the `arty` 0.8 `ThreadPool` API (`arty` 0.8, `arty_tokio` 0.4, `anyspawn` 0.13, `tick` 0.11).
+- **Windows setup action zip fallback (#40, #41):** Added portable Python `zipfile` / Windows `bsdtar` fallback in `action.yml` when Git Bash omits `unzip`.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

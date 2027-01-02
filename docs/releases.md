@@ -1,6 +1,6 @@
 # Running and releasing Azcipher
 
-[Azcipher v0.1.0](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) shipped on 2026-12-08 from commit `ed281e4`. The [release run](https://github.com/monk-eee/azcipher/actions/runs/47941924759) published six native archives and the `ghcr.io/monk-eee/azcipher:0.1.0` image for `linux/amd64` and `linux/arm64`. The image uses the non-root [Azure Linux 3.0 distroless base](../Dockerfile) and includes a BuildKit SBOM.
+The latest release is [Azcipher v0.3.0](https://github.com/monk-eee/azcipher/releases/tag/v0.3.0) (2026-12-31). Each release publishes six native archives, a Cargo SPDX SBOM, `SHA256SUMS`, the rendered Homebrew formula and the `ghcr.io/monk-eee/azcipher:<version>` image for `linux/amd64` and `linux/arm64`; the five crates follow on [crates.io](https://crates.io/crates/azcipher-server) and the formula in the [`monk-eee/homebrew-tap`](https://github.com/monk-eee/homebrew-tap) repository (`brew install monk-eee/tap/azcipher`). The image uses the non-root [Azure Linux 3.0 distroless base](../Dockerfile) and includes a BuildKit SBOM. The first release, [v0.1.0](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0), shipped on 2026-12-08 from commit `ed281e4` ([release run](https://github.com/monk-eee/azcipher/actions/runs/47941924759)).
 
 ### Download and verify v0.3.0
 
@@ -52,7 +52,7 @@ azcipher status   # reads the token from AZCIPHER_ADMIN_TOKEN_FILE
 
 The container reads the token file as UID 65532. On Linux, where the bind mount keeps the private mode, grant that user read access, for example with `setfacl -m u:65532:r "$AZCIPHER_ADMIN_TOKEN_FILE"`.
 
-Trust the copied public CA for the test client on `https://127.0.0.1:10020`; keep TLS verification enabled. See the [SDK challenge settings](../README.md#sdk-challenge-verification). Stop and remove the container with `docker compose down`. If you don't have a test issuer, use the [native loopback quick start](../README.md#working-locally) instead.
+Trust the copied public CA for the test client and call `https://default.vault.azcipher.localhost:10020`, so SDKs keep their default challenge check; keep TLS verification enabled. See [SDK challenge verification](../README.md#sdk-challenge-verification). Stop and remove the container with `docker compose down`. If you don't have a test issuer, use the [native loopback quick start](../README.md#working-locally) instead.
 
 ## Release workflow
 
@@ -75,16 +75,16 @@ The release page links to the preview, because the signed provenance names the t
 | macOS | `x86_64-apple-darwin`, `aarch64-apple-darwin` | `.tar.gz` |
 | Windows MSVC | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | `.zip` |
 
-Each archive contains the binary and both licenses. After verifying the bundle checksums, the workflow renders `azcipher.rb` from them and checks its syntax with `ruby -c`. The [v0.1.0 formula](https://github.com/monk-eee/azcipher/releases/download/v0.1.0/azcipher.rb) is attached to the release. There is no separate Homebrew tap repository.
+Each archive contains the binary and both licenses. After verifying the bundle checksums, the workflow renders `azcipher.rb` from them and checks its syntax with `ruby -c`. The formula is attached to the release (for example, the [v0.3.0 formula](https://github.com/monk-eee/azcipher/releases/download/v0.3.0/azcipher.rb)). The release workflow does not push it anywhere; a separate pull request copies it into [`monk-eee/homebrew-tap`](https://github.com/monk-eee/homebrew-tap), which serves `brew install monk-eee/tap/azcipher`.
 
 The [release workflow](../.github/workflows/release.yml) requires a `v*` tag matching the workspace version. GitHub build attestations are not Windows Authenticode signatures or macOS notarization. The release page starts with that version's section of [CHANGELOG.md](../CHANGELOG.md), and the workflow, including a preview, stops if the section is missing or empty. The `latest` image tag moves to the newest stable version after its GitHub release is published. There is no Alpine image or musl archive ([ADR-0006](adr.d/0006-adopt-microsoft-oxidizer-and-arty-platform.md)).
 
 ### Render the Homebrew formula
 
-The [formula renderer](../packaging/render-homebrew-formula.py) reads the verified bundle's `SHA256SUMS` offline. From the repository root, for a `0.1.0` bundle:
+The [formula renderer](../packaging/render-homebrew-formula.py) reads the verified bundle's `SHA256SUMS` offline. From the repository root, for a `0.3.0` bundle:
 
 ```sh
-python packaging/render-homebrew-formula.py --version v0.1.0 --checksums dist/SHA256SUMS --output azcipher.rb
+python packaging/render-homebrew-formula.py --version v0.3.0 --checksums dist/SHA256SUMS --output azcipher.rb
 ```
 
 The version may include or omit the `v` prefix. The formula pins the release URL and digest for each macOS and Linux architecture; Windows ZIPs and the SBOM are not install targets. Omit `--output` to print the same formula to stdout, or use `--repo owner/repo` for a fork. Rendering does not publish anything.
@@ -107,7 +107,7 @@ It stops unless the tag matches `Cargo.toml`, the commit is on `main` or a `rele
 | 4 | `azcipher-server` |
 
 - `dry_run: true` (the default) can start from any branch. It runs the [Rust checks](../.github/workflows/rust.yml), checks every archive lists `README.md` and both licences, with no cassettes or `..` paths, and runs `cargo publish --dry-run` for stage 1. Later stages cannot dry-run until their dependencies exist on crates.io.
-- `auth_mode: bootstrap_token` uses a scoped `CARGO_REGISTRY_TOKEN` in the `release` environment for the first upload. Afterwards, revoke that token and register Trusted Publishing (`monk-eee/azcipher`, `publish-crates.yml`, environment `release`) so `auth_mode: oidc` (the default) needs no stored secret.
+- `auth_mode: oidc` (the default) publishes through crates.io Trusted Publishing, registered for `monk-eee/azcipher`, `publish-crates.yml`, environment `release`, and needs no stored registry token. The [v0.3.0 run](https://github.com/monk-eee/azcipher/actions/runs/52890419547) published this way. `auth_mode: bootstrap_token` and a scoped `CARGO_REGISTRY_TOKEN` were only for the first `0.1.0` upload.
 
 Cargo cannot package files outside a crate, so each crate carries copies of `LICENSE-MIT` and `LICENSE-APACHE`. `azcipher-wire` and `azcipher-server` also carry copies of `specs/versions.json` and `specs/conformance/*.json`. The root files stay canonical; [audit-docs.py](../scripts/audit-docs.py) fails if any copy differs by a byte. The `azcipher-wire` and `azcipher-server` archives exclude their integration tests, which replay the workspace cassettes.
 

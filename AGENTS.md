@@ -4,11 +4,11 @@
 >
 > Build on Azuniverse for platform plumbing and keep Azcipher focused strictly on Key Vault wire, crypto, certificate, and vault-storage semantics. Introduce an abstraction only once its boundary is understood and it removes more complexity than it adds. Every compatibility claim must be backed by testable evidence.
 
-Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The [locked workspace](Cargo.toml) contains five libraries and the runnable `azcipher` CLI. The [release guide](docs/releases.md) covers the published v0.1.0 binaries and container image. Treat the specification and proposed ADRs as targets; use the [manifests](specs/conformance/) for published conformance.
+Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/README.md), and [convention adoption record](docs/conventions.md). The [locked workspace](Cargo.toml) contains five libraries and the runnable `azcipher` CLI. The [release guide](docs/releases.md) covers the published binaries, container image, Homebrew formula and crates (latest release: [v0.3.0](https://github.com/monk-eee/azcipher/releases/tag/v0.3.0)). Treat the specification and proposed ADRs as targets; use the [manifests](specs/conformance/) for published conformance.
 
 ## Before writing
 
-- Search the workspace (and `azuniverse-*` platform crates once present) for existing types, parsers, error mappings, and boundaries. Extend or refactor an existing implementation instead of creating a parallel one. Do not refactor unrelated code.
+- Search the workspace and the pinned `azuniverse-*` platform crates for existing types, parsers, error mappings, and boundaries. Extend or refactor an existing implementation instead of creating a parallel one. Do not refactor unrelated code.
 - Find the decision that covers the change. If the work introduces a new architectural, cryptographic, persistence, security, protocol, or distribution choice, draft a bounded ADR in [docs/adr.d/](docs/adr.d/README.md) with alternatives, trade-offs, and falsifiable verification criteria before writing code. Link relevant records in the pull request.
 - Keep pull requests focused and never silently edit sibling repositories (`Azuifer`, `Azuniverse`).
 
@@ -19,7 +19,7 @@ Start with the [specification](docs/specs/azcipher.md), [ADR index](docs/adr.d/R
   - `azcipher-wire` — Key Vault DTOs, error codes, paging tokens and `api-version` policy; Oxidizer `data_privacy` and `ohno`. No HTTP server framework, `tokio`, or SQLite dependencies.
   - `azcipher-crypto` — RSA/EC key generation, JWK import/export, pre-hashed and X.509 message signing, RSA encryption/wrapping, SHA-1 thumbprints and policy checks. Use `aws-lc-rs` 1.19 with `prebuilt-nasm` and native `secp256k1`, not a second EC backend.
   - `azcipher-cert` — Policy preparation, `Self` issuance, `Unknown` CSR and merge, and PFX/PEM import/export over `azcipher-crypto` and `azcipher-wire`. Use `rcgen`, `x509-parser`, `pem` and `p12-keystore`; reject `P-256K` for certificates.
-  - `azcipher-store` — `MemoryVaultStore` and `SqliteVaultStore` implement `VaultStore` for atomic managed families, soft delete, `tick`-tested purge sweeps and `AZCB` v1 backup/restore. `serve --location` uses SQLite (`azuniverse-store = "=0.2.0"`); `--in-memory` selects the disposable store.
+  - `azcipher-store` — `MemoryVaultStore` and `SqliteVaultStore` implement `VaultStore` for atomic managed families, soft delete, `tick`-tested purge sweeps and `AZCB` v1 backup/restore. `serve --location` uses SQLite (`azuniverse-store = "=0.4.0"`); `--in-memory` selects the disposable store.
   - `azcipher-server` — `VaultService<S: VaultStore>` handles the `401` challenge, RBAC authorization and `azcipher.toml` seeding. Keep it independent of the `arty` HTTP/HTTPS and CLI edge ([ADR-0009](docs/adr.d/0009-server-routing-auth-and-replay-harness.md)).
 - **Dependencies point down.** Keep HTTP transport types (`HeaderMap`, `Request<Body>`, `routerama` resolvers/extractors) strictly at the `azcipher-server` edge. Parse and validate wire input once at the protocol boundary, then pass validated domain types downward.
 - **Start concrete.** Prefer a function, then a module, concrete type, generic type, trait, or macro. Use traits for real substitution boundaries (`VaultStore`, clock, identity validation, crypto backend if needed), not hypothetical mocking. Apply the rule of three with judgment before extracting helpers.

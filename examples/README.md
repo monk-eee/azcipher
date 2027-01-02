@@ -8,7 +8,7 @@ production keys or cloud credentials in these examples.
   from the repository root. This creates a secret, a key, a self-issued certificate
   and a role assignment in the default vault. Add `--authz roles` to enforce RBAC.
 - [Azuifer customer-managed key](azuifer-cmk/README.md): seed an RSA wrapping key
-  and connect a CMK-capable storage build. Stock Azuifer does not yet provide this switch.
+  and connect a CMK-capable storage build. Stock Azuifer (through v0.7.0) does not provide this switch.
 - [Storage client-side encryption](storage-cse/README.md): let the Blob SDK encrypt
   the data before uploading it. This does not require server-side CMK support.
 

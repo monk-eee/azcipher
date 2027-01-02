@@ -28,4 +28,4 @@ Recordings, logs, metrics, and error messages must never retain live bearer toke
 
 ## Scope and releases
 
-The [v0.1.0 release](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) includes a Cargo SPDX SBOM and `SHA256SUMS`. The release workflow uses the pinned `Cargo.lock` and runs `cargo-deny` advisory and license checks ([deny.toml](deny.toml)). Follow the [release guide](docs/releases.md) to verify signed GitHub build provenance for the native archives and container image. GitHub attestations are not operating-system code signatures.
+Every release, starting with [v0.1.0](https://github.com/monk-eee/azcipher/releases/tag/v0.1.0) and currently [v0.3.0](https://github.com/monk-eee/azcipher/releases/tag/v0.3.0), includes a Cargo SPDX SBOM and `SHA256SUMS`. The release workflow uses the pinned `Cargo.lock` and runs `cargo-deny` advisory and license checks ([deny.toml](deny.toml)). Follow the [release guide](docs/releases.md) to verify signed GitHub build provenance for the native archives and container image. GitHub attestations are not operating-system code signatures.

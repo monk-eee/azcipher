@@ -1,8 +1,8 @@
 # Customer-managed key (opt-in)
 
 This is the wiring for a storage service that wraps and unwraps keys over Key
-Vault REST. Azcipher does not depend on Azuifer code. Azuifer v0.4.0 does **not**
-offer server-side CMK configuration; starting stock Azuifer alongside Azcipher
+Vault REST. Azcipher does not depend on Azuifer code. Azuifer (through v0.7.0) does
+**not** offer server-side CMK configuration; starting stock Azuifer alongside Azcipher
 would not exercise CMK. The `cmk` Compose profile is for a build that implements
 this contract. For stock Azuifer use [client-side encryption](../storage-cse/README.md).
 

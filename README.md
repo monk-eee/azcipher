@@ -161,24 +161,28 @@ azcipher serve --in-memory --location ./vault-data --tls-generate \
   --jwks-issuer http://127.0.0.1:10050/<tenant-id>/v2.0
 ```
 
+- **Group role assignments from Azguard's directory:** With `--authz roles`, `--directory-url <url> --directory-client-id <id>` (secret in `AZCIPHER_DIRECTORY_CLIENT_SECRET`) lets an `[[rbac]]` entry name a group; Azcipher asks the directory, normally Azguard with `--graph-shim`, for the caller's groups over Microsoft Graph. A failed lookup denies. Off by default ([ADR-0014](docs/adr.d/0014-resolve-groups-through-the-shared-directory.md)).
+- **Register with an `azuniverse` host:** When `AZUNIVERSE_ADMIN_URL` names a host, `serve` registers its vault as `https://default.vault.azcipher.localhost:<port>`. Azuniverse 0.4 requires the host's admin token, read from `AZUNIVERSE_ADMIN_TOKEN_FILE` or `AZUNIVERSE_ADMIN_TOKEN`; without it Azcipher warns and runs standalone.
 - **Test a seven-day purge in one session.** Start `azcipher serve --location ./clock-demo --tls-generate --auth off --soft-delete-days 7 --test-clock=2026-01-01T00:00:00Z` on a private loopback host. Create and soft-delete a synthetic secret; it is still recoverable. Stop the server and repeat the command against the same SQLite directory with `--test-clock=2026-01-08T00:00:00Z`. After the maintenance sweep, the deleted secret is gone and its name can be reused. Retention defaults to 90 days. There is no HTTP clock-advance endpoint; the [in-process lifecycle tests](crates/azcipher-server/tests/cassette_replay/lifecycle.rs) advance the clock directly to check purge, key expiry and rotation at their deadlines.
-- **Encrypt a blob across two services ([Azuifer](https://github.com/monk-eee/azuifer) + Azcipher).** In the [Storage client-side encryption example](examples/storage-cse/README.md), the official Blob SDK encrypts before uploading to Azuifer. Its Key Vault client can wrap the data key locally with the public key, but must call Azcipher over REST to unwrap it. Azuifer stores the encrypted blob, not the private key. The separate [server-side CMK preview](examples/azuifer-cmk/README.md) requires a CMK-capable Storage build; stock Azuifer v0.4.0 does not provide that feature.
-- **One-command local stack & Workbench UI:** Launch Azcipher alongside Azuifer, Azbus, Azguard, Azcrate, and the optional `azuniverse` Workbench UI (`http://127.0.0.1:10010/ui`, with masked click-to-reveal Key Vault Explorer, Fault Studio, and synchronized `TestClock`) via the [Azuniverse local stack guide](https://github.com/monk-eee/azuniverse/blob/main/docs/local-stack.md).
+- **Encrypt a blob across two services ([Azuifer](https://github.com/monk-eee/azuifer) + Azcipher).** In the [Storage client-side encryption example](examples/storage-cse/README.md), the official Blob SDK encrypts before uploading to Azuifer. Its Key Vault client can wrap the data key locally with the public key, but must call Azcipher over REST to unwrap it. Azuifer stores the encrypted blob, not the private key. The separate [server-side CMK preview](examples/azuifer-cmk/README.md) requires a CMK-capable Storage build; stock Azuifer (through v0.7.0) does not provide that feature.
+- **One-command local stack & Workbench UI:** Launch Azcipher alongside Azuifer, Azbus, Azguard, Azcrate, optionally Azforge, and the optional `azuniverse` Workbench UI (`http://127.0.0.1:10010/ui`, with masked click-to-reveal Key Vault Explorer, Fault Studio, and synchronized `TestClock`) via the [Azuniverse local stack guide](https://github.com/monk-eee/azuniverse/blob/main/docs/local-stack.md).
 
 | Product | Azure service | Default ports | Latest |
 | --- | --- | --- | --- |
-| **[Azuniverse](https://github.com/monk-eee/azuniverse)** | Optional shared host, local CA, `TestClock` fan-out & Workbench `/ui` | `10010` admin/UI, `10011` identity | `v0.4.0` |
-| **[Azuifer](https://github.com/monk-eee/azuifer)** | Azure Storage (Blob, Queue, Table, DFS, Files) | `10000`–`10004` data, `10005` admin | `v0.5.3` |
+| **[Azuniverse](https://github.com/monk-eee/azuniverse)** | Optional shared host, local CA, `TestClock` fan-out & Workbench `/ui` | `10010` admin/UI, `10011` identity | `v0.4.1` |
+| **[Azuifer](https://github.com/monk-eee/azuifer)** | Azure Storage (Blob, Queue, Table, DFS, Files) | `10000`–`10004` data, `10005` admin | `v0.7.0` |
 | **Azcipher** *(this repo)* | Azure Key Vault (Secrets, Keys, Certificates) | `10020` HTTPS, `10021` admin | `v0.3.0` |
-| **[Azbus](https://github.com/monk-eee/azbus)** | Azure Service Bus (AMQP 1.0, AtomPub, WebSockets) | `10040` AMQP, `10041` HTTP, `10042` admin | `v0.1.5` |
-| **[Azguard](https://github.com/monk-eee/azguard)** | Microsoft Entra ID (OIDC, OAuth 2.0, Managed Identity, MISE) | `10050` OIDC, `10051` admin | `v0.3.1` |
-| **[Azcrate](https://github.com/monk-eee/azcrate)** | Azure Container Registry (OCI v2 & `/acr/v1/*`) | `10060` HTTPS, `10061` admin | `v0.1.4` |
+| **[Azbus](https://github.com/monk-eee/azbus)** | Azure Service Bus (AMQP 1.0, AtomPub, WebSockets) | `10040` AMQP, `10041` HTTP, `10042` admin | `v0.3.0` |
+| **[Azguard](https://github.com/monk-eee/azguard)** | Microsoft Entra ID (OIDC, OAuth 2.0, Managed Identity, MISE) | `10050` OIDC, `10051` admin | `v0.4.0` |
+| **[Azcrate](https://github.com/monk-eee/azcrate)** | Azure Container Registry (OCI v2 & `/acr/v1/*`) | `10060` HTTPS, `10061` admin | `v0.2.0` |
+| **[Azforge](https://github.com/monk-eee/azforge)** | GitHub and Azure Repos (Git clone, fetch and push) | `10070` Git and APIs, `10071` admin | `v0.1.7` |
+| **[Azredit](https://github.com/monk-eee/azredit)** | Azure Cache for Redis (Redis 6.0.20 fork, Linux container) | `6380` TLS | `v0.1.0` |
 
 ## Use in CI (GitHub Actions & Azure DevOps)
 
 ### GitHub Actions
 
-Install the verified native binary with the bundled [`monk-eee/azcipher`](action.yml) action (Linux, macOS, and Windows), start it with a generated local CA, and point your test suite at `https://127.0.0.1:10020`:
+Install the verified native binary with the bundled [`monk-eee/azcipher`](action.yml) action (Linux, macOS, and Windows), start it with a generated local CA, and point your test suite at the named vault host `https://default.vault.azcipher.localhost:10020`:
 
 ```yaml
 jobs:
@@ -198,7 +202,7 @@ jobs:
           echo "AZCIPHER_CA_FILE=$RUNNER_TEMP/vault/azcipher-ca.pem" >> "$GITHUB_ENV"
       - name: Run integration tests
         env:
-          KEY_VAULT_URL: https://127.0.0.1:10020
+          KEY_VAULT_URL: https://default.vault.azcipher.localhost:10020
         run: dotnet test
 ```
 
@@ -228,7 +232,7 @@ steps:
   - script: dotnet test
     displayName: Run Key Vault integration tests
     env:
-      KEY_VAULT_URL: https://127.0.0.1:10020
+      KEY_VAULT_URL: https://default.vault.azcipher.localhost:10020
       AZCIPHER_CA_FILE: $(Agent.TempDirectory)/vault/azcipher-ca.pem
 
   - script: docker stop azcipher || true
@@ -245,7 +249,7 @@ The vault accepts API versions `2025-07-01`, `7.4`, `7.5`, and `7.6` ([version p
 | Secrets | Working | [12/12 operations](specs/conformance/secrets.json), including versioning, recovery and backup/restore. 44/44 exchanges replayed; [5/5 SDKs passed](tests/sdk/README.md#observed-results). |
 | Keys & Cryptography | Working | [22/24 operations](specs/conformance/keys.json), including rotation, signing, encryption and wrapping. Release Key and Get Random Bytes are intentionally unsupported. 94/94 exchanges replayed; [5/5 SDKs passed](tests/sdk/README.md#observed-results). |
 | Certificates | Partial | [19/19 implemented: 15 compatible, 4 known differences](specs/conformance/certificates.json). 61/61 exchanges replayed; [4/5 SDKs passed](tests/sdk/README.md#observed-results). The JavaScript `v0.3.0` pending-only certificate read awaits a live Azure recording. |
-| Auth, TLS & RBAC | Working | [HTTPS replay](crates/azcipher-server/tests/http_replay.rs) covers the `401` challenge and role checks. Choose `basic`, `jwks` or `off`; use `--managed-identity` with `jwks`, and `--authz roles` for RBAC. `--tls-generate` issues an RFC 5280 leaf with Subject and Authority Key Identifiers; [all five SDKs](tests/sdk/README.md#observed-results), including Python 3.13+ with strict X.509 verification, run against it. |
+| Auth, TLS & RBAC | Working | [HTTPS replay](crates/azcipher-server/tests/http_replay.rs) covers the `401` challenge and role checks. Choose `basic`, `jwks` or `off`; use `--managed-identity` with `jwks`, `--authz roles` for RBAC, and `--directory-url` for group assignments resolved by Azguard. `--tls-generate` issues an RFC 5280 leaf with Subject and Authority Key Identifiers; [all five SDKs](tests/sdk/README.md#observed-results), including Python 3.13+ with strict X.509 verification, run against it. |
 | Storage & Soft Delete | Working | [Disposable `--in-memory` or persistent SQLite WAL (`--location`)](crates/azcipher-server/tests/cli.rs), always-on soft delete, [scheduled purge on the shared clock](crates/azcipher-server/tests/cassette_replay/lifecycle.rs), and [AZCB v1 backup/restore](crates/azcipher-store/tests/backup.rs). |
 | CLI, Seeding, Faults, UI & Family Integration | Working | [CLI](crates/azcipher-server/tests/cli.rs): `serve`, `status`, `doctor`, `reset --yes`, `conformance export`, `env`; masked `/ui` browser, `azcipher.toml` seeding, `--fault-injection`, and [Storage client-side encryption with Azuifer](examples/storage-cse/README.md). |
 
