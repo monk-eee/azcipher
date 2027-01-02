@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Azcipher can then accept both an Azuniverse host's tokens and Azguard's. A token is checked
   only against its own issuer's keys, and a source that is down refuses only its own tokens
   ([ADR-0015](docs/adr.d/0015-trust-several-token-sources.md)).
+- `azcipher.exe` has Windows version details. Its product name, version, description and
+  copyright now show in Windows and in code-signing checks; see
+  [Running and releasing](docs/releases.md#release-workflow).
 
 ### Changed
 
