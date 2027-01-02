@@ -18,7 +18,10 @@ Checks, all offline and deterministic:
   operation is rated ``exact`` without live Azure evidence, and ledger counts
   agree with the manifests;
 * numeric claims in ``README.md`` and ``docs/compatibility/azure-contracts.md``
-  match the manifests, with no unnegated parity overclaims.
+  match the manifests, with no unnegated parity overclaims;
+* Azcipher versions in image tags, setup-action pins, release links and archive
+  names, and ``=X.Y.Z`` Azuniverse pins, match ``Cargo.toml`` outside the
+  changelog and ADR records.
 """
 
 from __future__ import annotations
@@ -555,6 +558,66 @@ def check_claims(root: Path, facts: Facts) -> list[str]:
     return errors
 
 
+SEMVER = r"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"
+WORKSPACE_VERSION_RE = re.compile(
+    r"^\[workspace\.package\][^\[]*?^version\s*=\s*\"([^\"]+)\"", re.M | re.S
+)
+PLATFORM_PIN_RE = re.compile(
+    r"^azuniverse-[\w-]+\s*=\s*(?:\{[^}\n]*?\bversion\s*=\s*)?\"=([^\"]+)\"", re.M
+)
+PRODUCT_VERSION_RES = (
+    re.compile(r"ghcr\.io/monk-eee/azcipher:" + SEMVER),
+    re.compile(r"monk-eee/azcipher@v" + SEMVER),
+    re.compile(r"monk-eee/azcipher/releases/tag/v" + SEMVER),
+    re.compile(r"gh release download v" + SEMVER),
+    re.compile(r"\bazcipher-" + SEMVER + r"-[a-z0-9_]"),
+    re.compile(r"^\s*version:\s*['\"]?v?" + SEMVER),
+)
+PLATFORM_PIN_DOC_RE = re.compile(r"(?<![\w.=-])=\"?" + SEMVER)
+
+
+def history_file(label: str) -> bool:
+    """Release history and decision records keep the versions they were written for."""
+    return label == "CHANGELOG.md" or bool(
+        label.startswith("docs/adr.d/") and ADR_FILE_RE.match(label.rsplit("/", 1)[-1])
+    )
+
+
+def check_release_versions(root: Path) -> list[str]:
+    """Check versions and Azuniverse pins in docs against the workspace manifest."""
+    manifest = root / "Cargo.toml"
+    if not manifest.is_file():
+        return []
+    text = read_text(manifest)
+    version_match = WORKSPACE_VERSION_RE.search(text)
+    if version_match is None:
+        return ["Cargo.toml: missing [workspace.package] version"]
+    version = version_match.group(1)
+    pins = set(PLATFORM_PIN_RE.findall(text))
+    errors: list[str] = []
+    if len(pins) > 1:
+        errors.append(f"Cargo.toml: azuniverse-* pins differ ({', '.join(sorted(pins))})")
+    pin = next(iter(pins)) if len(pins) == 1 else None
+    for source in markdown_files(root):
+        label = source.relative_to(root).as_posix()
+        if history_file(label):
+            continue
+        for number, line in enumerate(read_text(source).splitlines(), start=1):
+            for pattern in PRODUCT_VERSION_RES:
+                for found in pattern.findall(line):
+                    if found != version:
+                        errors.append(
+                            f"{label}:{number}: names Azcipher {found}; Cargo.toml is {version}"
+                        )
+            if pin is not None and "azuniverse" in line.lower():
+                for found in PLATFORM_PIN_DOC_RE.findall(line):
+                    if found != pin:
+                        errors.append(
+                            f"{label}:{number}: pins Azuniverse ={found}; Cargo.toml pins ={pin}"
+                        )
+    return errors
+
+
 def check_overclaims(root: Path) -> list[str]:
     errors: list[str] = []
     for source in markdown_files(root):
@@ -573,6 +636,7 @@ def audit(root: Path) -> tuple[Facts | None, list[str]]:
     errors += check_adr_index(root)
     errors += check_versions(root)
     errors += check_packaged_copies(root)
+    errors += check_release_versions(root)
     facts, fact_errors = load_facts(root)
     errors += fact_errors
     if facts is not None:

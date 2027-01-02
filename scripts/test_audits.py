@@ -38,6 +38,7 @@ def copy_repo_subset(dest: Path) -> None:
         "SECURITY.md",
         "CODE_OF_CONDUCT.md",
         "CHANGELOG.md",
+        "Cargo.toml",
         "LICENSE-MIT",
         "LICENSE-APACHE",
         "rust-toolchain.toml",
@@ -168,6 +169,41 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
         )
         _, errors = audit_docs.audit(self.tmp)
         self.assertTrue(any("unnegated parity overclaim" in e for e in errors))
+
+    def test_detects_release_version_and_platform_pin_drift(self) -> None:
+        manifest = (self.tmp / "Cargo.toml").read_text(encoding="utf-8")
+        version = audit_docs.WORKSPACE_VERSION_RE.search(manifest).group(1)
+        pin = audit_docs.PLATFORM_PIN_RE.search(manifest).group(1)
+        guide = self.tmp / "docs" / "releases.md"
+        guide.write_text(
+            guide.read_text(encoding="utf-8")
+            + "\n```sh\ndocker pull ghcr.io/monk-eee/azcipher:0.0.1\n```\n"
+            + "\n- uses: monk-eee/azcipher@v0.0.1\n"
+            + '\nThe store uses `azuniverse-store = "=0.0.2"`.\n',
+            encoding="utf-8",
+        )
+        changelog = self.tmp / "CHANGELOG.md"
+        changelog.write_text(
+            changelog.read_text(encoding="utf-8") + "\nOld image ghcr.io/monk-eee/azcipher:0.0.1.\n",
+            encoding="utf-8",
+        )
+        _, errors = audit_docs.audit(self.tmp)
+        drift = [e for e in errors if "Cargo.toml is" in e or "Cargo.toml pins" in e]
+        self.assertEqual(len(drift), 3, drift)
+        self.assertTrue(all(e.startswith("docs/releases.md:") for e in drift), drift)
+        self.assertTrue(any(f"names Azcipher 0.0.1; Cargo.toml is {version}" in e for e in drift))
+        self.assertTrue(any(f"pins Azuniverse =0.0.2; Cargo.toml pins ={pin}" in e for e in drift))
+
+    def test_detects_mixed_platform_pins(self) -> None:
+        manifest = self.tmp / "Cargo.toml"
+        text = manifest.read_text(encoding="utf-8")
+        pin = audit_docs.PLATFORM_PIN_RE.search(text).group(1)
+        manifest.write_text(
+            text.replace(f'azuniverse-store = "={pin}"', 'azuniverse-store = "=0.0.2"'),
+            encoding="utf-8",
+        )
+        _, errors = audit_docs.audit(self.tmp)
+        self.assertTrue(any(e.startswith("Cargo.toml: azuniverse-* pins differ") for e in errors))
 
 
 class WireDiscrepancyAuditTest(unittest.TestCase):
