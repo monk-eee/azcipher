@@ -3,7 +3,7 @@
 use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
 use crate::edge::directory::{DIRECTORY_SECRET_ENV, GraphDirectory};
 use crate::edge::host_reg::{self, HostRegistration};
-use crate::edge::identity::JwksAuth;
+use crate::edge::identity::{JwksAuth, KeySource, TokenSource};
 use crate::edge::msi::{MANAGED_IDENTITY_PATH, ManagedIdentity};
 use crate::edge::runtime::{self, RuntimeOptions, StorePool};
 use crate::edge::store::STORE_READERS;
@@ -51,15 +51,26 @@ pub struct ServeArgs {
     /// Bearer token validation.
     #[arg(long, value_enum, default_value_t = AuthArg::Basic)]
     pub auth: AuthArg,
-    /// JWKS document that signs accepted tokens (`--auth jwks`).
+    /// JWKS document that signs tokens from the `--jwks-issuer` issuers (`--auth jwks`).
     #[arg(long, value_name = "PATH", conflicts_with = "jwks_url")]
     pub jwks_file: Option<PathBuf>,
-    /// Live JWKS URL that auto-refreshes on startup and key rotation (`--auth jwks`; HTTPS or loopback HTTP).
+    /// Live JWKS URL, fetched on first use and refreshed when keys rotate, that signs tokens from
+    /// the `--jwks-issuer` issuers (`--auth jwks`; HTTPS or loopback HTTP).
     #[arg(long, value_name = "URL", conflicts_with = "jwks_file")]
     pub jwks_url: Option<String>,
-    /// Accepted token issuer (`--auth jwks`); repeatable.
+    /// Token issuer signed by `--jwks-file` or `--jwks-url` (`--auth jwks`); repeatable.
     #[arg(long = "jwks-issuer", value_name = "URL")]
     pub jwks_issuers: Vec<String>,
+    /// Another token source: a JWKS URL (HTTPS or loopback HTTP) or file and the issuers whose
+    /// tokens it signs, for example `url=https://login.example/keys,issuer=https://login.example/t/`
+    /// (`--auth jwks`). A token is checked only against the keys of its own issuer's source, and
+    /// each issuer belongs to one source. Repeatable.
+    #[arg(
+        long = "jwks-source",
+        value_name = "url=URL|file=PATH,issuer=ISSUER[,issuer=ISSUER]",
+        value_parser = TokenSource::parse
+    )]
+    pub jwks_sources: Vec<TokenSource>,
     /// Serve an App Service managed-identity endpoint on the admin listener and trust its
     /// tokens (`--auth jwks`). Callers present the `AZCIPHER_IDENTITY_HEADER` value as
     /// `X-IDENTITY-HEADER`.
@@ -160,11 +171,9 @@ struct Plan {
     admin_auth: AdminAuth,
 }
 
-/// `--auth jwks` trust: an optional JWKS file or live URL, its issuers, and the local managed identity.
+/// `--auth jwks` trust: every token source and the local managed identity.
 struct Jwks {
-    file: Option<PathBuf>,
-    url: Option<azuniverse_http::Uri>,
-    issuers: Vec<String>,
+    sources: Vec<TokenSource>,
     identity: Option<Arc<ManagedIdentity>>,
 }
 
@@ -252,27 +261,38 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
                     "--jwks-file and --jwks-url cannot be used together"
                 ));
             }
-            let url = args
-                .jwks_url
-                .as_deref()
-                .map(JwksAuth::parse_url)
-                .transpose()?;
-            if args.jwks_file.is_none() && url.is_none() && identity.is_none() {
+            let keys = match (&args.jwks_file, &args.jwks_url) {
+                (Some(file), _) => Some(KeySource::File(file.clone())),
+                (None, Some(url)) => Some(KeySource::Url(JwksAuth::parse_url(url)?)),
+                (None, None) => None,
+            };
+            let mut sources = Vec::new();
+            match keys {
+                Some(_) if args.jwks_issuers.is_empty() => {
+                    return Err(app_err!(
+                        "--jwks-file and --jwks-url require at least one --jwks-issuer"
+                    ));
+                }
+                Some(keys) => sources.push(TokenSource {
+                    keys,
+                    issuers: args.jwks_issuers.clone(),
+                }),
+                None if !args.jwks_issuers.is_empty() => {
+                    return Err(app_err!(
+                        "--jwks-issuer requires --jwks-file or --jwks-url; use --jwks-source to \
+                         pair other issuers with their keys"
+                    ));
+                }
+                None => {}
+            }
+            sources.extend(args.jwks_sources.iter().cloned());
+            if sources.is_empty() && identity.is_none() {
                 return Err(app_err!(
-                    "--auth jwks requires --jwks-file, --jwks-url, or --managed-identity"
+                    "--auth jwks requires --jwks-file, --jwks-url, --jwks-source, or \
+                     --managed-identity"
                 ));
             }
-            if (args.jwks_file.is_some() || url.is_some()) && args.jwks_issuers.is_empty() {
-                return Err(app_err!(
-                    "--jwks-file and --jwks-url require at least one --jwks-issuer"
-                ));
-            }
-            Some(Jwks {
-                file: args.jwks_file.clone(),
-                url,
-                issuers: args.jwks_issuers.clone(),
-                identity,
-            })
+            Some(Jwks { sources, identity })
         }
         _ if args.managed_identity => {
             return Err(app_err!("--managed-identity requires --auth jwks"));
@@ -288,6 +308,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
             || args.authz != AuthzArg::Roles
             || args.jwks_file.is_none()
             || args.jwks_issuers.len() != 1
+            || !args.jwks_sources.is_empty()
             || args.managed_identity
             || args.monitor
             || !args.vaults.is_empty()
@@ -584,55 +605,24 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
     fields
 }
 
-/// The `--auth jwks` validator over `--jwks-file` or `--jwks-url` and the managed identity's key.
+/// The `--auth jwks` validator over every token source and the managed identity's key.
 fn jwks_auth(
     jwks: &Jwks,
     clock: Arc<dyn Clock>,
     vault_suffix: VaultSuffix,
 ) -> Result<JwksAuth, AppError> {
-    jwks_validator(jwks, clock).map(|auth| auth.with_vault_suffix(vault_suffix))
-}
-
-fn jwks_validator(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
-    if let Some(url) = &jwks.url {
-        let local_mi = jwks.identity.as_ref().map(|identity| {
-            (
-                identity.jwks().to_string().into_bytes(),
-                vec![identity.issuer()],
-            )
-        });
-        let static_ref = local_mi
-            .as_ref()
-            .map(|(doc, iss)| (doc.as_slice(), iss.clone()));
-        return JwksAuth::with_remote(
-            url.clone(),
-            jwks.issuers.clone(),
-            static_ref,
-            clock,
-            azuniverse_identity::RemoteJwksOptions::default(),
-        );
-    }
-    let mut keys = Vec::new();
-    let mut issuers = jwks.issuers.clone();
-    if let Some(file) = &jwks.file {
-        let document: Value = serde_json::from_slice(&JwksAuth::read_file(file)?)
-            .map_err(|_| app_err!("invalid JWKS in --jwks-file"))?;
-        match document.get("keys").and_then(Value::as_array) {
-            Some(found) if !found.is_empty() => keys.extend(found.iter().cloned()),
-            _ => return Err(app_err!("invalid JWKS in --jwks-file: no keys")),
-        }
+    let mut auth = JwksAuth::default().with_vault_suffix(vault_suffix);
+    for source in &jwks.sources {
+        auth = auth.trust(source, Arc::clone(&clock))?;
     }
     if let Some(identity) = &jwks.identity {
-        if let Some(found) = identity.jwks().get("keys").and_then(Value::as_array) {
-            keys.extend(found.iter().cloned());
-        }
-        issuers.push(identity.issuer());
+        auth = auth.trust_keys(
+            identity.jwks().to_string().as_bytes(),
+            vec![identity.issuer()],
+            clock,
+        )?;
     }
-    JwksAuth::new(
-        json!({ "keys": keys }).to_string().as_bytes(),
-        issuers,
-        clock,
-    )
+    Ok(auth)
 }
 
 pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {

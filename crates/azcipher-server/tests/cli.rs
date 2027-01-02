@@ -48,6 +48,14 @@ mod unread_log;
 #[path = "cli/directory.rs"]
 mod directory;
 
+/// Several `--jwks-source` token sources (ADR-0015) through the built binary.
+#[path = "cli/jwks_sources.rs"]
+mod jwks_sources;
+
+/// `serve` configurations refused before starting.
+#[path = "cli/refusals.rs"]
+mod refusals;
+
 fn azcipher(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
 }
@@ -60,10 +68,13 @@ fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
 }
 
-/// A fresh directory under Cargo's per-target temporary directory.
+/// A fresh directory under Cargo's per-target temporary directory, unique to each call: parallel
+/// tests may pass the same name, and must not empty each other's directory.
 fn scratch(name: &str) -> PathBuf {
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("azcipher-cli-{name}-{}", std::process::id()));
+        .join(format!("azcipher-cli-{name}-{}-{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     path
@@ -186,82 +197,6 @@ fn reset_requires_confirmation_and_removes_only_the_store_files() {
     assert!(stdout(&confirmed).contains("removed 2 store file(s)"));
     assert!(!location.join("azcipher.sqlite3").exists());
     assert!(location.join("keep.txt").exists());
-}
-
-#[test]
-fn serve_refuses_unsafe_or_unsupported_configurations() {
-    for (args, message) in [
-        (&["serve", "--in-memory"][..], "choose HTTPS"),
-        (
-            &["serve", "--in-memory", "--insecure-http", "--tls-generate"],
-            "conflicts",
-        ),
-        (
-            &[
-                "serve",
-                "--in-memory",
-                "--insecure-http",
-                "--auth",
-                "off",
-                "--fault-injection",
-                "--bind",
-                "0.0.0.0",
-            ],
-            "--fault-injection requires loopback",
-        ),
-        (
-            &[
-                "serve",
-                "--in-memory",
-                "--insecure-http",
-                "--bind",
-                "0.0.0.0",
-            ],
-            "do not verify token signatures and require a loopback",
-        ),
-        (
-            &[
-                "serve",
-                "--in-memory",
-                "--insecure-http",
-                "--auth",
-                "off",
-                "--bind",
-                "0.0.0.0",
-            ],
-            "do not verify token signatures and require a loopback",
-        ),
-        (
-            &[
-                "serve",
-                "--in-memory",
-                "--insecure-http",
-                "--purge-protection",
-            ],
-            "--purge-protection is not implemented",
-        ),
-        (
-            &[
-                "serve",
-                "--in-memory",
-                "--insecure-http",
-                "--managed-identity",
-            ],
-            "--managed-identity requires --auth jwks",
-        ),
-        (
-            &["serve", "--in-memory", "--insecure-http", "--auth", "jwks"],
-            "--auth jwks requires --jwks-file",
-        ),
-    ] {
-        let output = azcipher(args);
-        assert!(!output.status.success(), "{args:?}");
-        assert!(
-            stderr(&output).contains(message),
-            "{args:?}: {}",
-            stderr(&output)
-        );
-    }
 }
 
 /// A running `azcipher serve` that stops when its standard input closes.
