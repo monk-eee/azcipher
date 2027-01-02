@@ -13,6 +13,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   system the Rust checks run on, with Azuniverse's shared `replay-docs.py` and a new
   [replay.toml](replay.toml); see
   [CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands) (Azuniverse ADR-0032).
+- `azcipher serve --auth jwks` trusts several token sources at once: each repeatable
+  `--jwks-source url=URL|file=PATH,issuer=ISSUER[,issuer=…]` pairs a key set with the issuers
+  it signs for, next to the existing `--jwks-url` or `--jwks-file` and `--jwks-issuer`. An
+  Azcipher can then accept both an Azuniverse host's tokens and Azguard's. A token is checked
+  only against its own issuer's keys, and a source that is down refuses only its own tokens
+  ([ADR-0015](docs/adr.d/0015-trust-several-token-sources.md)).
+
+### Changed
+
+- Under `--auth jwks`, the `--managed-identity` key signs only for the managed-identity
+  issuer, and the `--jwks-file` keys only for the `--jwks-issuer` issuers; before, with both
+  flags, either key could sign for any of those issuers. An issuer named for two sources is
+  refused at startup.
+- `--jwks-issuer` without `--jwks-url` or `--jwks-file` is refused instead of trusting the
+  managed-identity key for that issuer.
+- Library: `JwksAuth::with_remote` and `JwksAuth::from_file` are removed. Build a validator
+  with `JwksAuth::default()` and add sources with `trust`, `trust_keys` or `trust_url`;
+  `JwksAuth::new` is unchanged.
 
 ## [0.3.0] - 2026-12-31
 

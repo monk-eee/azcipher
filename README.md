@@ -161,6 +161,15 @@ azcipher serve --in-memory --location ./vault-data --tls-generate \
   --jwks-issuer http://127.0.0.1:10050/<tenant-id>/v2.0
 ```
 
+- **Trust several token sources:** Add a repeatable `--jwks-source url=URL|file=PATH,issuer=ISSUER[,issuer=…]` for each further key set and the issuers it signs for, for example to accept both an Azuniverse host's tokens and Azguard's. A token is checked only against its own issuer's keys, and each issuer belongs to one source ([ADR-0015](docs/adr.d/0015-trust-several-token-sources.md)):
+
+```sh
+azcipher serve --in-memory --tls-generate --auth jwks \
+  --jwks-url http://127.0.0.1:10011/jwks \
+  --jwks-issuer <azuniverse-issuer> \
+  --jwks-source url=http://127.0.0.1:10050/contoso.local/discovery/v2.0/keys,issuer=http://127.0.0.1:10050/<tenant-id>/,issuer=http://127.0.0.1:10050/<tenant-id>/v2.0
+```
+
 - **Group role assignments from Azguard's directory:** With `--authz roles`, `--directory-url <url> --directory-client-id <id>` (secret in `AZCIPHER_DIRECTORY_CLIENT_SECRET`) lets an `[[rbac]]` entry name a group; Azcipher asks the directory, normally Azguard with `--graph-shim`, for the caller's groups over Microsoft Graph. A failed lookup denies. Off by default ([ADR-0014](docs/adr.d/0014-resolve-groups-through-the-shared-directory.md)).
 - **Register with an `azuniverse` host:** When `AZUNIVERSE_ADMIN_URL` names a host, `serve` registers its vault as `https://default.vault.azcipher.localhost:<port>`. Azuniverse 0.4 requires the host's admin token, read from `AZUNIVERSE_ADMIN_TOKEN_FILE` or `AZUNIVERSE_ADMIN_TOKEN`; without it Azcipher warns and runs standalone.
 - **Test a seven-day purge in one session.** Start `azcipher serve --location ./clock-demo --tls-generate --auth off --soft-delete-days 7 --test-clock=2026-01-01T00:00:00Z` on a private loopback host. Create and soft-delete a synthetic secret; it is still recoverable. Stop the server and repeat the command against the same SQLite directory with `--test-clock=2026-01-08T00:00:00Z`. After the maintenance sweep, the deleted secret is gone and its name can be reused. Retention defaults to 90 days. There is no HTTP clock-advance endpoint; the [in-process lifecycle tests](crates/azcipher-server/tests/cassette_replay/lifecycle.rs) advance the clock directly to check purge, key expiry and rotation at their deadlines.
