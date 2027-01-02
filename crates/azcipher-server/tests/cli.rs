@@ -44,6 +44,10 @@ mod named_hosts;
 #[path = "cli/unread_log.rs"]
 mod unread_log;
 
+/// Opt-in `--directory-url` group resolution against a stub Graph directory.
+#[path = "cli/directory.rs"]
+mod directory;
+
 fn azcipher(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
 }
@@ -453,6 +457,7 @@ fn serve_over_http_answers_health_status_and_the_data_plane_then_stops_on_stdin_
     let status: Value = serde_json::from_str(&stdout(&status)).unwrap();
     assert_eq!(status["ready"], true);
     assert_eq!(status["encrypted_at_rest"], false);
+    assert_eq!(status["directory"], false);
     assert_eq!(status["vaults"], serde_json::json!(["default", "team-a"]));
     assert_eq!(status["advertise_hosts"], serde_json::json!([]));
     let foreign = vault_at(&server, "myvault.vault.azure.net", "GET", "/secrets", None);

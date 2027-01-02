@@ -27,7 +27,7 @@ AZCIPHER_IDENTITY_HEADER="$IDENTITY_HEADER" azcipher serve --in-memory --tls-gen
 ```
 
 `--tls-generate` exports the public CA as `$RUNNER_TEMP/vault/azcipher-ca.pem`.
-The `azuniverse-tls` 0.2.0 server leaf carries RFC 5280 Subject and Authority
+The `--tls-generate` server leaf (issued by `azuniverse-tls`) carries RFC 5280 Subject and Authority
 Key Identifiers, `extendedKeyUsage=serverAuth` and
 `subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1,DNS:*.vault.localhost`, so
 Python 3.13+ `ssl.create_default_context()` and urllib3 2.3+ accept it with

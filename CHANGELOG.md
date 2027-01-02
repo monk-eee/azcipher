@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- CI replays the README's `<!-- replay -->` blocks (`azcipher --version`, `azcipher --help`,
+  and an in-memory `serve` probed on `/readyz` and `/healthz`) against the build on every
+  system the Rust checks run on, with Azuniverse's shared `replay-docs.py` and a new
+  [replay.toml](replay.toml); see
+  [CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands) (Azuniverse ADR-0032).
+
+## [0.3.0] - 2026-12-31
+
+**Upgrading from 0.2.6:** this release is built on Azuniverse 0.4.0 and changes how you reach
+the admin API and the vault. Anything that calls `/status`, `/metrics` or `/ui` must now send the
+admin token; with a non-loopback `--bind`, add `--admin-bind same` to publish the admin port; and
+if you register with an Azuniverse host, start Azcipher with the host's admin token. Clients that
+use the vault URL from `azcipher env` or the host now get a `*.vault.azcipher.localhost` name, and
+a certificate passed with `--tls-cert` or `--tls-pfx` must name `*.vault.<suffix>`. New and off by default:
+an `[[rbac]]` entry can name a group that Azguard's directory resolves.
+
+### Added
+
+- `azcipher serve --directory-url URL --directory-client-id ID` lets an `[[rbac]]` entry
+  name a group. With `--authz roles`, Azcipher asks the directory, normally Azguard with
+  `--graph-shim`, for the caller's groups over Microsoft Graph. The client secret comes from
+  `AZCIPHER_DIRECTORY_CLIENT_SECRET`. A lookup that fails denies with a named
+  `DecisionReason`: `DirectoryTenantUnknown`, `DirectoryCallerUnknown` or
+  `DirectoryUnavailable`. Off by default
+  ([ADR-0014](docs/adr.d/0014-resolve-groups-through-the-shared-directory.md)).
+
 ### Changed
 
 - **Key Vault SDKs now work with their default settings.** Azcipher serves each vault at
@@ -195,13 +223,14 @@ the certificate.
 
 ### Added
 
-- **Live-refreshing external JWKS auth (#39):** Added --jwks-url auto-refresh backed by zuniverse-identity::RemoteJwksValidator so Azcipher validates Entra ID / Azguard RS256 tokens and picks up live JWKS rotations automatically without restart.
-- **Crates.io publication metadata (#35):** Shared package metadata, exact intra-workspace pins, per-crate licence copies, and byte-identical bundled specs/ JSON across all five workspace crates.
+- **Live-refreshing external JWKS auth (#39):** Added `--jwks-url` auto-refresh backed by `azuniverse-identity::RemoteJwksValidator` so Azcipher validates Entra ID / Azguard RS256 tokens and picks up live JWKS rotations automatically without restart.
+- **Crates.io publication metadata (#35):** Shared package metadata, exact intra-workspace pins, per-crate licence copies, and byte-identical bundled `specs/` JSON across all five workspace crates.
 
 ### Changed
 
-- **Azuniverse =0.3.0 & Oxidizer rty 0.8 lockstep (#40):** Upgraded all nine pinned zuniverse-* crates from =0.2.0 to =0.3.0 and migrated RuntimeBuilder to the rty 0.8 ThreadPool API (rty 0.8, rty_tokio 0.4, nyspawn 0.13, 	ick 0.11).
-- **Windows setup action zip fallback (#40, #41):** Added portable python zipfile / Windows sdtar fallback in ction.yml when Git Bash omits unzip.
+- **Azuniverse `=0.3.0` & Oxidizer `arty` 0.8 lockstep (#40):** Upgraded all nine pinned `azuniverse-*` crates from `=0.2.0` to `=0.3.0` and migrated `RuntimeBuilder` to the `arty` 0.8 `ThreadPool` API (`arty` 0.8, `arty_tokio` 0.4, `anyspawn` 0.13, `tick` 0.11).
+- **Windows setup action zip fallback (#40, #41):** Added portable Python `zipfile` / Windows `bsdtar` fallback in `action.yml` when Git Bash omits `unzip`.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

@@ -8,13 +8,13 @@
 
 Azcipher is an open-source Rust implementation of the Azure Key Vault data plane (Secrets, Keys, and Certificates) for local development, CI, integration testing, and compatibility testing.
 
-Applications keep their official Key Vault SDKs and change endpoint configuration (plus the localhost challenge-resource setting documented in Section 9). Azcipher builds on `azuniverse-*` platform crates for CLI plumbing, admin endpoints, shared test clock, fault injection, seeding, local CA/TLS, identity validation, recordings, and events; Azcipher itself contains only Key Vault semantics. Its distribution target is one Rust binary and a non-root Azure Linux OCI image, under `MIT OR Apache-2.0`.
+Applications keep their official Key Vault SDKs with default settings and change only endpoint configuration and CA trust; the named vault hosts in Section 9 pass the SDKs' challenge-resource check. Azcipher builds on `azuniverse-*` platform crates for CLI plumbing, admin endpoints, shared test clock, fault injection, seeding, local CA/TLS, identity validation, recordings, and events; Azcipher itself contains only Key Vault semantics. Its distribution target is one Rust binary and a non-root Azure Linux OCI image, under `MIT OR Apache-2.0`.
 
 ## 2. Positioning relative to existing emulators
 
 `azure-keyvault-emulator` (.NET) provides Aspire and Testcontainers integration on the .NET runtime. Lowkey Vault (Java) provides broad Key Vault API coverage including current API versions on the JVM. Mocking `SecretClient` avoids running a process but skips HTTP wire serialization, authentication challenges, and pagination.
 
-Azcipher's intended differentiation is a native Rust executable without a JVM or .NET runtime dependency, operation-level conformance backed by sanitized recordings of real Azure Key Vault, a shared test clock and local identity with [Azuifer](https://github.com/monk-eee/azuifer), and opt-in Storage + Key Vault workflows (customer-managed keys and Storage client-side encryption). The language choice alone is not a claim about performance or compatibility; startup time, memory, and throughput will be measured with benchmarks once the implementation exists.
+Azcipher's intended differentiation is a native Rust executable without a JVM or .NET runtime dependency, operation-level conformance backed by sanitized recordings of real Azure Key Vault, a shared test clock and local identity with [Azuifer](https://github.com/monk-eee/azuifer), and opt-in Storage + Key Vault workflows (customer-managed keys and Storage client-side encryption). The language choice alone is not a claim about performance or compatibility; startup time, memory, and request latency are measured with the [benchmark harness](../benchmarks.md).
 
 ## 3. Engineering goals
 
@@ -109,6 +109,7 @@ roles = ["Key Vault Secrets User"]
 | Azure Storage client-side encryption | SDK `CryptographyClient` talks to Azcipher while blobs live in Azuifer; end-to-end sample in both repositories. |
 | App Configuration Key Vault references | Future product resolves `keyVaultReference` URIs against Azcipher over REST. |
 | Events (`SecretNearExpiry`, `SecretNewVersionCreated`, …) | Published through `azuniverse-events` when `--events-endpoint` is set (`v0.4.0`). |
+| Group role assignments | With `--directory-url`, group memberships come from Azguard over Microsoft Graph `getMemberGroups`. |
 
 ## 6. System architecture
 
@@ -250,6 +251,7 @@ Names under `localhost` are meant to resolve to the loopback address. Where a re
 - `--auth jwks`: verifies locally issued tokens against signing keys. `--managed-identity` exposes an App Service-style endpoint on the admin listener and trusts its issuer. Configure the client with `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`; all five SDKs obtained and used local tokens.
 - `--auth off`: disables token validation for local debugging.
 - `--authz roles` (off by default, `v0.4.0`): enforces minimal RBAC from token `roles` claims or `[[rbac]]` seed entries and returns `403` (`Forbidden` / `ForbiddenByRbac` per recordings). Access policies are not emulated.
+- `--directory-url <url>` with `--directory-client-id <id>` (off by default, needs `--authz roles`): lets an `[[rbac]]` entry name a group. When no direct grant permits an action, Azcipher acquires an app token with client credentials in the caller's `tid` and asks the directory, normally [Azguard](https://github.com/monk-eee/azguard) with `--graph-shim`, for the caller's groups over `POST /v1.0/directoryObjects/{oid}/getMemberGroups` ([ADR-0014](../adr.d/0014-resolve-groups-through-the-shared-directory.md)). The client secret comes from `AZCIPHER_DIRECTORY_CLIENT_SECRET`. The URL must use `https://` unless it is loopback. A lookup that fails never allows: the `403` carries `DecisionReason` `DirectoryTenantUnknown`, `DirectoryCallerUnknown` or `DirectoryUnavailable`. With `--auth basic`, `tid` and `oid` aren't verified, so use `--auth jwks` when the caller's identity matters.
 
 | Role | Allowed operations |
 | --- | --- |
@@ -280,8 +282,9 @@ Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--admin-bind loopb
 | --- | --- | --- |
 | `--sku standard\|premium` | `premium` | `standard` rejects `-HSM` key types, including in restored key and certificate backups |
 | `--soft-delete-days <7-90>` | `90` | Retention period before scheduled purge |
-| `--purge-protection` | off | Purge returns `403` until retention ends |
+| `--purge-protection` | off | Purge returns `403` until retention ends (not implemented yet; `serve` refuses it at startup) |
 | `--authz off\|roles` | `off` | Optional RBAC enforcement |
+| `--directory-url <url>` | off | Resolve group `[[rbac]]` entries through a Microsoft Graph directory; needs `--authz roles`, `--directory-client-id <id>` and `AZCIPHER_DIRECTORY_CLIENT_SECRET` |
 | `--vault <name>` (repeatable) | `default` | Named vaults addressed by host |
 | `--name-suffix <name>.localhost` | `azcipher.localhost` | Domain of the named vault hosts, `<vault>.vault.<suffix>` |
 | `--advertise-host <host[:port]>` (repeatable) | off | Hosts-file mode: also answer on this DNS name. A first label naming a `--vault` addresses that vault, otherwise the default vault |

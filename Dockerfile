@@ -11,7 +11,7 @@ RUN cargo build --locked --release -p azcipher-server --bin azcipher \
 FROM scratch AS linux-binary
 COPY --from=build /build/target/release/azcipher /azcipher
 
-FROM mcr.microsoft.com/azurelinux/distroless/base:3.0@sha256:84b96d08965f8a5ecd638076e9dc2e3e11ba306b980a6ab8882dd8110b08170a AS runtime
+FROM mcr.microsoft.com/azurelinux/distroless/base:3.0@sha256:785a3d183fc52f45827cd2fcccdb629362a3df9126f45db637942e59130fef7b AS runtime
 COPY LICENSE-MIT LICENSE-APACHE /licenses/
 WORKDIR /data
 USER 65532:65532

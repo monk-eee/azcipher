@@ -26,7 +26,7 @@ Use `GET /ui` on the admin port to browse local vault metadata, or `GET /ui/data
 
 ## Workspace layout
 
-The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnable `azcipher` binary. Use a [published v0.2.6 binary or container image](docs/releases.md), follow the [native quick start](README.md#working-locally), or [build with Compose](docs/releases.md#run-locally-with-compose). To trace a request, compare [service replay](crates/azcipher-server/tests/cassette_replay.rs) with [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs): they exercise the same 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs.
+The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnable `azcipher` binary. Use a [published v0.3.0 binary or container image](docs/releases.md), follow the [native quick start](README.md#working-locally), or [build with Compose](docs/releases.md#run-locally-with-compose). To trace a request, compare [service replay](crates/azcipher-server/tests/cassette_replay.rs) with [loopback HTTPS replay](crates/azcipher-server/tests/http_replay.rs): they exercise the same 17 scrubbed cassettes containing 232 exchanges. The separate [wire tests](crates/azcipher-wire/tests/cassettes.rs) check DTOs.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -53,5 +53,5 @@ The [locked Cargo workspace](Cargo.toml) contains five libraries and the runnabl
 ## First contribution
 
 1. Run the current portable audit suite in an isolated Python 3.10+ environment (see [Contributing](CONTRIBUTING.md#validation)). No Azure account or Rust toolchain is needed for documentation and evidence checks.
-2. For library changes, run the [Rust checks](AGENTS.md#ci-and-completion). For server work, start with the [service and replay design](docs/adr.d/0009-server-routing-auth-and-replay-harness.md) and [SDK challenge settings](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md). See the [release gates](docs/releases.md#release-prerequisites) before cutting a new release.
+2. For library changes, run the [Rust checks](AGENTS.md#ci-and-completion). For server work, start with the [service and replay design](docs/adr.d/0009-server-routing-auth-and-replay-harness.md) and the [SDK challenge decision](docs/adr.d/0013-serve-vaults-at-named-local-hosts.md), which replaced the client override in [ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md). See the [release gates](docs/releases.md#release-prerequisites) before cutting a new release.
 3. Keep all fixtures, examples, and tests synthetic and offline; never commit real secrets, private keys, tokens, or subscription/vault identifiers.
