@@ -36,9 +36,17 @@ mod host_reg;
 #[path = "cli/private_files.rs"]
 mod private_files;
 
+/// Named vault hosts (ADR-0013) through the built binary.
+#[path = "cli/named_hosts.rs"]
+mod named_hosts;
+
 /// A server whose output nobody reads.
 #[path = "cli/unread_log.rs"]
 mod unread_log;
+
+/// Opt-in `--directory-url` group resolution against a stub Graph directory.
+#[path = "cli/directory.rs"]
+mod directory;
 
 fn azcipher(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
@@ -117,21 +125,24 @@ fn conformance_export_renders_json_and_markdown_and_rejects_unverified_exact() {
 }
 
 #[test]
-fn env_prints_the_vault_url_ca_trust_and_challenge_override_hints() {
+fn env_prints_the_named_vault_url_and_ca_trust_without_a_client_override() {
     let location = scratch("env");
     let bash = azcipher(&["env", "--location", location.to_str().unwrap()]);
     assert!(bash.status.success(), "{}", stderr(&bash));
     let text = stdout(&bash);
     assert!(
-        text.contains("export AZURE_KEYVAULT_URL='https://127.0.0.1:10020/'"),
+        text.contains(
+            "export AZURE_KEYVAULT_URL='https://default.vault.azcipher.localhost:10020/'"
+        ),
         "{text}"
     );
     assert!(
-        text.contains("export AZCIPHER_CONNECTION_STRING='VaultUri=https://127.0.0.1:10020/'"),
+        text.contains(
+            "export AZCIPHER_CONNECTION_STRING='VaultUri=https://default.vault.azcipher.localhost:10020/'"
+        ),
         "{text}"
     );
     assert!(text.contains("# No local CA yet"), "{text}");
-    assert!(text.contains("verify_challenge_resource=False"), "{text}");
 
     std::fs::write(location.join("azcipher-ca.pem"), "public certificate").unwrap();
     let powershell = azcipher(&[
@@ -140,21 +151,24 @@ fn env_prints_the_vault_url_ca_trust_and_challenge_override_hints() {
         "powershell",
         "--port",
         "10029",
+        "--name-suffix",
+        "dev.localhost",
         "--location",
         location.to_str().unwrap(),
     ]);
     let text = stdout(&powershell);
     assert!(
-        text.contains("$env:AZURE_KEYVAULT_URL = 'https://127.0.0.1:10029/'"),
+        text.contains("$env:AZURE_KEYVAULT_URL = 'https://default.vault.dev.localhost:10029/'"),
         "{text}"
     );
     for variable in ["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS"] {
         assert!(text.contains(&format!("$env:{variable} = '")), "{text}");
     }
-    assert!(
-        text.contains("DisableChallengeResourceVerification"),
-        "{text}"
-    );
+    for text in [stdout(&bash), text] {
+        let lowered = text.to_ascii_lowercase();
+        assert!(!lowered.contains("challengeresourceverification"), "{text}");
+        assert!(!lowered.contains("verify_challenge_resource"), "{text}");
+    }
 }
 
 #[test]
@@ -256,6 +270,9 @@ struct Server {
     stdin: Option<ChildStdin>,
     data: SocketAddr,
     admin_url: String,
+    /// Where `serve` said its admin token is, unless it came from `AZCIPHER_ADMIN_TOKEN`.
+    admin_token_file: Option<PathBuf>,
+    admin_token: String,
     stderr: std::thread::JoinHandle<String>,
     /// While this is held, nobody reads standard error.
     unread: Option<Sender<()>>,
@@ -317,15 +334,50 @@ impl Server {
         };
         let data_url = url("azcipher data plane: ");
         let admin_url = url("azcipher admin: ");
+        let token_line = lines.next().unwrap().unwrap();
+        let (admin_token_file, admin_token) =
+            if let Some(path) = token_line.strip_prefix("azcipher admin token file: ") {
+                let path = PathBuf::from(path);
+                assert!(path.is_absolute(), "{token_line}");
+                let token = std::fs::read_to_string(&path).unwrap().trim().to_owned();
+                (Some(path), token)
+            } else {
+                assert_eq!(
+                    token_line, "azcipher admin token variable: AZCIPHER_ADMIN_TOKEN",
+                    "unexpected line"
+                );
+                let token = envs
+                    .iter()
+                    .find(|(key, _)| *key == "AZCIPHER_ADMIN_TOKEN")
+                    .map(|(_, value)| value.trim().to_owned())
+                    .expect("the token variable is set");
+                (None, token)
+            };
         let data = data_url.rsplit("//").next().unwrap().parse().unwrap();
         Self {
             child,
             stdin,
             data,
             admin_url,
+            admin_token_file,
+            admin_token,
             stderr,
             unread: Some(unread),
         }
+    }
+
+    /// `--admin-url` and the token for commands such as `status` to reach this server.
+    fn admin_args(&self) -> Vec<String> {
+        let mut args = vec!["--admin-url".to_owned(), self.admin_url.clone()];
+        if let Some(path) = &self.admin_token_file {
+            args.extend(["--admin-token-file".to_owned(), path.display().to_string()]);
+        }
+        args
+    }
+
+    /// The `Authorization` header line the admin API accepts.
+    fn bearer(&self) -> String {
+        format!("authorization: Bearer {}\r\n", self.admin_token)
     }
 
     /// Closes standard input and returns the exit success and standard error.
@@ -396,20 +448,29 @@ fn serve_over_http_answers_health_status_and_the_data_plane_then_stops_on_stdin_
         "--seed",
         seed.to_str().unwrap(),
     ]);
-    let admin_url = server.admin_url.clone();
-    let admin = ["--admin-url", admin_url.as_str()];
-    let ready = azcipher(&[&["status", "--ready"][..], &admin].concat());
+    let admin_args = server.admin_args();
+    let admin_token = server.admin_token.clone();
+    let admin: Vec<&str> = admin_args.iter().map(String::as_str).collect();
+    let ready = azcipher(&[&["status", "--ready"][..], &admin[..]].concat());
     assert!(ready.status.success(), "{}", stderr(&ready));
-    let status = azcipher(&[&["status", "--json"][..], &admin].concat());
+    let status = azcipher(&[&["status", "--json"][..], &admin[..]].concat());
     let status: Value = serde_json::from_str(&stdout(&status)).unwrap();
     assert_eq!(status["ready"], true);
     assert_eq!(status["encrypted_at_rest"], false);
+    assert_eq!(status["directory"], false);
     assert_eq!(status["vaults"], serde_json::json!(["default", "team-a"]));
     assert_eq!(status["advertise_hosts"], serde_json::json!([]));
     let foreign = vault_at(&server, "myvault.vault.azure.net", "GET", "/secrets", None);
     assert!(foreign.starts_with("HTTP/1.1 400"), "{foreign}");
-    let summary = stdout(&azcipher(&[&["status"][..], &admin].concat()));
+    let summary = stdout(&azcipher(&[&["status"][..], &admin[..]].concat()));
     assert!(summary.contains(": ready, up "), "{summary}");
+    let refused = azcipher(&["status", "--admin-url", &server.admin_url]);
+    assert!(!refused.status.success());
+    assert!(
+        stderr(&refused).contains("HTTP 401"),
+        "{}",
+        stderr(&refused)
+    );
 
     let challenge = request(
         server.data,
@@ -466,11 +527,16 @@ fn serve_over_http_answers_health_status_and_the_data_plane_then_stops_on_stdin_
     assert!(success, "{log}");
     assert!(log.contains("WARN azcipher.storage.unencrypted"), "{log}");
     assert!(log.contains("seed applied created=2 unchanged=0"), "{log}");
-    for secret in ["from-the-binary", "seed-only-value", "c2ln"] {
+    for secret in [
+        "from-the-binary",
+        "seed-only-value",
+        "c2ln",
+        admin_token.as_str(),
+    ] {
         assert!(!log.contains(secret), "{log}");
     }
     assert!(
-        !azcipher(&[&["status", "--ready"][..], &admin].concat())
+        !azcipher(&[&["status", "--ready"][..], &admin[..]].concat())
             .status
             .success()
     );
@@ -599,12 +665,15 @@ fn serve_with_location_persists_vault_state_across_processes_without_reseeding()
             json_body(&response)
         })
         .collect();
+    let first_token = (first.admin_token_file.clone(), first.admin_token.clone());
     let (success, log) = first.stop();
     assert!(success, "{log}");
     assert!(log.contains("seed applied created=3 unchanged=0"), "{log}");
     assert!(location.join("azcipher.sqlite3").is_file());
+    assert_eq!(first_token.0, Some(location.join("admin-token")));
 
     let second = Server::spawn(&storage, &["--insecure-http"]);
+    assert_eq!(second.admin_token, first_token.1, "the token persists");
     let busy = azcipher(
         &[
             &[
@@ -637,6 +706,8 @@ fn serve_with_location_persists_vault_state_across_processes_without_reseeding()
         "--json",
         "--admin-url",
         &second.admin_url,
+        "--location",
+        location.to_str().unwrap(),
     ])))
     .unwrap();
     assert_eq!(status["storage"], "sqlite");
@@ -724,17 +795,34 @@ fn ui_lists_masked_vault_inventory_without_secret_values_or_private_material() {
     let bundle = bundle["value"].as_str().unwrap().to_owned();
     assert!(bundle.len() > 64, "{bundle}");
     let certificate = json_body(&vault(&server, "GET", "/certificates/ui-cert", None));
+    // Read through the named vault host, the links name that host and port.
+    let named = format!("default.vault.azcipher.localhost:{}", server.data.port());
+    let via_named = json_body(&vault_at(
+        &server,
+        &named,
+        "GET",
+        "/certificates/ui-cert",
+        None,
+    ));
+    for (field, kind) in [("kid", "keys"), ("sid", "secrets")] {
+        let link = via_named[field].as_str().unwrap();
+        assert!(
+            link.starts_with(&format!("https://{named}/{kind}/ui-cert/")),
+            "{link}"
+        );
+    }
 
     let admin: SocketAddr = server
         .admin_url
         .trim_start_matches("http://")
         .parse()
         .unwrap();
+    let bearer = server.bearer();
     let get = |path: &str| {
         request(
             admin,
             None,
-            &format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n\r\n"),
+            &format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\n{bearer}connection: close\r\n\r\n"),
         )
     };
     let page = get("/ui");
@@ -810,8 +898,9 @@ fn the_admin_listener_refuses_other_names_and_websites() {
     );
     let authority = server.admin_url.trim_start_matches("http://").to_owned();
     let admin: SocketAddr = authority.parse().unwrap();
+    let bearer = server.bearer();
     let get = |path: &str, headers: &str| {
-        let wire = format!("GET {path} HTTP/1.1\r\n{headers}connection: close\r\n\r\n");
+        let wire = format!("GET {path} HTTP/1.1\r\n{headers}{bearer}connection: close\r\n\r\n");
         request(admin, None, &wire)
     };
     let status = |path: &str, headers: &str| get(path, headers)[9..12].to_owned();
@@ -837,4 +926,71 @@ fn the_admin_listener_refuses_other_names_and_websites() {
     assert_eq!(status("/status", "host: vault:10021\r\n"), "403");
     assert_eq!(status("/readyz", "host: probe.example.test\r\n"), "200");
     assert!(server.stop().0);
+}
+
+/// The admin API answers only with the token (azuniverse ADR-0031), here from
+/// `AZCIPHER_ADMIN_TOKEN`; health probes and the managed-identity endpoint stay open.
+#[test]
+fn the_admin_api_requires_its_token_except_for_probes() {
+    const ADMIN_TOKEN: &str = "cli-admin-token-0123456789abcdef0123456789";
+    let server = Server::spawn_with_env(
+        &["--in-memory"],
+        &["--insecure-http", "--auth", "jwks", "--managed-identity"],
+        &[
+            ("AZCIPHER_ADMIN_TOKEN", ADMIN_TOKEN),
+            ("AZCIPHER_IDENTITY_HEADER", "synthetic-header"),
+        ],
+    );
+    assert_eq!(server.admin_token_file, None);
+    let admin: SocketAddr = server
+        .admin_url
+        .trim_start_matches("http://")
+        .parse()
+        .unwrap();
+    let get = |path: &str, headers: &str| {
+        let wire =
+            format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\n{headers}connection: close\r\n\r\n");
+        request(admin, None, &wire)
+    };
+    for path in ["/status", "/metrics", "/ui", "/ui/data.json", "/missing"] {
+        let anonymous = get(path, "");
+        assert!(anonymous.starts_with("HTTP/1.1 401"), "{path}: {anonymous}");
+        assert!(
+            anonymous.contains("www-authenticate: Bearer"),
+            "{path}: {anonymous}"
+        );
+        let wrong = get(
+            path,
+            "authorization: Bearer wrong-token-0123456789abcdef0123456789ab\r\n",
+        );
+        assert!(wrong.starts_with("HTTP/1.1 401"), "{path}: {wrong}");
+        assert!(wrong.contains("error=\"invalid_token\""), "{path}: {wrong}");
+    }
+    let authorized = get("/status", &server.bearer());
+    assert!(authorized.starts_with("HTTP/1.1 200"), "{authorized}");
+    for open in ["/healthz", "/readyz"] {
+        let response = get(open, "");
+        assert!(response.starts_with("HTTP/1.1 200"), "{open}: {response}");
+    }
+    let identity = get(
+        "/metadata/identity/oauth2/token?api-version=2019-08-01&resource=https://vault.azure.net",
+        "x-identity-header: synthetic-header\r\n",
+    );
+    assert!(identity.starts_with("HTTP/1.1 200"), "{identity}");
+
+    let status = Command::new(BIN)
+        .args(["status", "--json", "--admin-url", &server.admin_url])
+        .env("AZCIPHER_ADMIN_TOKEN", ADMIN_TOKEN)
+        .output()
+        .unwrap();
+    assert!(status.status.success(), "{}", stderr(&status));
+    assert_eq!(
+        serde_json::from_str::<Value>(&stdout(&status)).unwrap()["ready"],
+        true
+    );
+
+    let (success, log) = server.stop();
+    assert!(success, "{log}");
+    assert!(!log.contains(ADMIN_TOKEN), "{log}");
+    assert!(log.contains("AZCIPHER_ADMIN_TOKEN"), "{log}");
 }

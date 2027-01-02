@@ -5,6 +5,7 @@
 //! table in the specification. Access policies are not emulated.
 
 use crate::auth::KeyVaultRole;
+use crate::directory::DirectoryDenial;
 use azcipher_wire::{ErrorCode, InnerErrorCode, KeyVaultError, VaultName};
 
 /// Azure Key Vault data actions, under `Microsoft.KeyVault/vaults/`.
@@ -179,13 +180,16 @@ impl KeyVaultRole {
 }
 
 /// `403 Forbidden / ForbiddenByRbac`. The first two sentences are recorded verbatim; the
-/// diagnostic lines after `Caller:` follow Azure's layout with local values.
+/// diagnostic lines after `Caller:` follow Azure's layout with local values. A directory
+/// denial replaces the `DecisionReason`.
 pub(crate) fn forbidden(
     object_id: Option<&str>,
     action: DataAction,
     vault: &VaultName,
+    directory: Option<DirectoryDenial>,
 ) -> KeyVaultError {
     let caller = object_id.map_or_else(|| "anonymous".to_owned(), |oid| format!("oid={oid}"));
+    let reason = directory.map_or("DeniedWithNoValidRBAC", DirectoryDenial::decision_reason);
     KeyVaultError::new(
         ErrorCode::Forbidden,
         format!(
@@ -193,7 +197,7 @@ pub(crate) fn forbidden(
              assignments or role definitions were changed recently, please observe propagation \
              time.\r\nCaller: {caller};\r\nAction: 'Microsoft.KeyVault/vaults/{}'\r\nResource: \
              '/vaults/{vault}'\r\nAssignment: (not found)\r\nDecisionReason: \
-             'DeniedWithNoValidRBAC' \r\nVault: {vault};location=local\r\n",
+             '{reason}' \r\nVault: {vault};location=local\r\n",
             action.as_str()
         ),
     )
@@ -239,7 +243,7 @@ mod tests {
     #[test]
     fn denials_carry_the_recorded_prefix_and_inner_code() {
         let vault: VaultName = "default".parse().unwrap();
-        let error = forbidden(Some("oid-1"), DataAction::SecretSet, &vault);
+        let error = forbidden(Some("oid-1"), DataAction::SecretSet, &vault, None);
         assert_eq!(error.status(), 403);
         assert_eq!(error.inner(), Some(InnerErrorCode::ForbiddenByRbac));
         assert!(error.message().starts_with(
@@ -248,5 +252,18 @@ mod tests {
              time.\r\nCaller: "
         ));
         assert!(error.message().contains("secrets/setSecret/action"));
+        assert!(error.message().contains("'DeniedWithNoValidRBAC'"));
+        let unreachable = forbidden(
+            Some("oid-1"),
+            DataAction::SecretSet,
+            &vault,
+            Some(DirectoryDenial::Unavailable),
+        );
+        assert_eq!(unreachable.status(), 403);
+        assert!(
+            unreachable
+                .message()
+                .contains("DecisionReason: 'DirectoryUnavailable'")
+        );
     }
 }

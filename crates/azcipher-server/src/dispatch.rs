@@ -317,11 +317,14 @@ impl<S: VaultStore> VaultService<S> {
             request.header("authorization"),
         ) else {
             let challenge = Failure::Wire(KeyVaultError::unauthorized());
-            return Ok(
-                request::failure(&challenge).with_header("www-authenticate", BEARER_CHALLENGE)
-            );
+            let header = match self.vault_suffix.challenge_resource(&request.host) {
+                Some(resource) => auth::bearer_challenge(&resource),
+                None => BEARER_CHALLENGE.to_owned(),
+            };
+            return Ok(request::failure(&challenge).with_header("www-authenticate", header));
         };
-        let host = VaultHost::resolve(&request.host, &self.advertised)?;
+        let host =
+            VaultHost::resolve_with(&request.host, &self.advertised, Some(&self.vault_suffix))?;
         let vault = self.vault_for(&host, &request.host)?;
         let target = Target::parse(&request.path_and_query);
         let Some((domain, route)) = parse(&request.method, &target.segments) else {
@@ -334,7 +337,7 @@ impl<S: VaultStore> VaultService<S> {
         let api = self.versions.admit(domain, target.api_version.as_deref())?;
         let route = route?;
         if let Some(action) = route.action() {
-            self.authorize(&caller, action, &vault)?;
+            self.authorize(&caller, action, &vault).await?;
         }
         // After admission, before any store or crypto work: denials never consume a hit and
         // an injected response writes nothing.

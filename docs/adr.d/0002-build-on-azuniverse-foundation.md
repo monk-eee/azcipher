@@ -2,6 +2,10 @@
 
 - **Status:** Accepted
 
+> **Note (v0.3.0):** the workspace now pins nine platform crates, the eight below plus
+> `azuniverse-http`, to `=0.4.0`. The `=0.2.0` pin in the verification criteria records
+> the state when this decision was accepted.
+
 ## Context
 
 Azcipher needs CLI ergonomics, admin endpoints (`/healthz`, `/readyz`, `/status`, `/metrics`, `/ui`), a shared test clock, seeded fault injection, declarative seeding, local CA/TLS issuance, local identity validation, SQLite writer/read-pool persistence, event publishing, and sanitized recording helpers. Reimplementing this platform plumbing inside Azcipher would duplicate Azuifer and diverge on flags, ports, clock offsets, and identity behavior.

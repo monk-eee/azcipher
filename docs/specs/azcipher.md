@@ -8,13 +8,13 @@
 
 Azcipher is an open-source Rust implementation of the Azure Key Vault data plane (Secrets, Keys, and Certificates) for local development, CI, integration testing, and compatibility testing.
 
-Applications keep their official Key Vault SDKs and change endpoint configuration (plus the localhost challenge-resource setting documented in Section 9). Azcipher builds on `azuniverse-*` platform crates for CLI plumbing, admin endpoints, shared test clock, fault injection, seeding, local CA/TLS, identity validation, recordings, and events; Azcipher itself contains only Key Vault semantics. Its distribution target is one Rust binary and a non-root Azure Linux OCI image, under `MIT OR Apache-2.0`.
+Applications keep their official Key Vault SDKs with default settings and change only endpoint configuration and CA trust; the named vault hosts in Section 9 pass the SDKs' challenge-resource check. Azcipher builds on `azuniverse-*` platform crates for CLI plumbing, admin endpoints, shared test clock, fault injection, seeding, local CA/TLS, identity validation, recordings, and events; Azcipher itself contains only Key Vault semantics. Its distribution target is one Rust binary and a non-root Azure Linux OCI image, under `MIT OR Apache-2.0`.
 
 ## 2. Positioning relative to existing emulators
 
 `azure-keyvault-emulator` (.NET) provides Aspire and Testcontainers integration on the .NET runtime. Lowkey Vault (Java) provides broad Key Vault API coverage including current API versions on the JVM. Mocking `SecretClient` avoids running a process but skips HTTP wire serialization, authentication challenges, and pagination.
 
-Azcipher's intended differentiation is a native Rust executable without a JVM or .NET runtime dependency, operation-level conformance backed by sanitized recordings of real Azure Key Vault, a shared test clock and local identity with [Azuifer](https://github.com/monk-eee/azuifer), and opt-in Storage + Key Vault workflows (customer-managed keys and Storage client-side encryption). The language choice alone is not a claim about performance or compatibility; startup time, memory, and throughput will be measured with benchmarks once the implementation exists.
+Azcipher's intended differentiation is a native Rust executable without a JVM or .NET runtime dependency, operation-level conformance backed by sanitized recordings of real Azure Key Vault, a shared test clock and local identity with [Azuifer](https://github.com/monk-eee/azuifer), and opt-in Storage + Key Vault workflows (customer-managed keys and Storage client-side encryption). The language choice alone is not a claim about performance or compatibility; startup time, memory, and request latency are measured with the [benchmark harness](../benchmarks.md).
 
 ## 3. Engineering goals
 
@@ -109,6 +109,7 @@ roles = ["Key Vault Secrets User"]
 | Azure Storage client-side encryption | SDK `CryptographyClient` talks to Azcipher while blobs live in Azuifer; end-to-end sample in both repositories. |
 | App Configuration Key Vault references | Future product resolves `keyVaultReference` URIs against Azcipher over REST. |
 | Events (`SecretNearExpiry`, `SecretNewVersionCreated`, …) | Published through `azuniverse-events` when `--events-endpoint` is set (`v0.4.0`). |
+| Group role assignments | With `--directory-url`, group memberships come from Azguard over Microsoft Graph `getMemberGroups`. |
 
 ## 6. System architecture
 
@@ -223,32 +224,26 @@ RSA-PSS and ECDSA signatures vary per call. Recordings and replay tests never co
 
 | Port | Purpose |
 | --- | --- |
-| `10020` | Key Vault data plane over HTTPS (`https://127.0.0.1:10020`) |
-| `10021` | Admin listener: `/healthz`, `/readyz`, `/status`, `/metrics`, `/ui`. Refuses requests from other websites. Answers loopback names, private names when not bound to loopback, and `--allow-admin-host` names |
+| `10020` | Key Vault data plane over HTTPS (`https://default.vault.azcipher.localhost:10020`) |
+| `10021` | Admin listener: `/healthz`, `/readyz`, `/status`, `/metrics`, `/ui`, and the managed-identity endpoint. Every path except `/healthz`, `/readyz` and the managed-identity endpoint needs `Authorization: Bearer <admin token>` ([Azuniverse ADR-0031](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0031-authenticate-the-admin-api.md)). Refuses requests from other websites. Answers loopback names, private names when not bound to loopback, and `--allow-admin-host` names. With a non-loopback `--bind` it stays on `127.0.0.1` unless `--admin-bind same` ([ADR-0018](https://github.com/monk-eee/azuniverse/blob/main/docs/adr.d/0018-give-the-admin-listener-its-own-address.md)) |
 
-By default Azcipher serves a single vault at `https://127.0.0.1:10020`. Named vaults (`--vault <name>`) use host-based addressing (`https://<name>.vault.localhost:10020`), and returned `id`, `kid`, and `recoveryId` URLs echo the host the client called. All listeners bind to loopback (`127.0.0.1`) by default.
+`serve` reads the admin token from `--admin-token-file`, `AZCIPHER_ADMIN_TOKEN_FILE` or `AZCIPHER_ADMIN_TOKEN`; otherwise it generates one into `<location>/admin-token`, or into a private temporary folder with `--in-memory`. It prints where the token is, never the token, as `azcipher admin token file: <path>` or `azcipher admin token variable: AZCIPHER_ADMIN_TOKEN`. `azcipher status` finds the token the same way. When `azuniverse up` starts Azcipher, it registers with the host's token from `AZUNIVERSE_ADMIN_TOKEN_FILE` or `AZUNIVERSE_ADMIN_TOKEN` and announces its own token so the host can call this admin API.
+
+Azcipher serves each vault at a named local host, `https://<vault>.vault.<suffix>:<port>`, where the suffix is `azcipher.localhost` unless `--name-suffix <name>.localhost` changes it ([ADR-0013](../adr.d/0013-serve-vaults-at-named-local-hosts.md)). The default vault is `default`; `--vault <name>` adds more. `https://127.0.0.1:10020`, `https://localhost:10020` and `https://<vault>.vault.localhost:10020` also reach the vaults for tools that don't verify the challenge. Returned `id`, `kid`, `sid` and `recoveryId` URLs echo the host the client called, including for seeded objects. All listeners bind to loopback (`127.0.0.1`) by default.
 
 ### TLS
 
-`--tls-generate` uses the Azuniverse local CA to issue a leaf certificate with SANs `localhost`, `127.0.0.1`, `::1`, and `*.vault.localhost`. Startup prints the CA path; `azuniverse ca export` writes PEM or PFX for language and OS trust stores (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, Java `keytool`, .NET/OS store).
+`--tls-generate` uses the Azuniverse local CA to issue a leaf certificate with SANs `localhost`, `127.0.0.1`, `::1`, and `*.vault.localhost`, and a second leaf for `*.vault.<suffix>`. The server picks the leaf by the server name the client sends, so vault-host clients get the vault leaf and every other client the loopback leaf. Startup prints the CA path; `azuniverse ca export` writes PEM or PFX for language and OS trust stores (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, Java `keytool`, .NET/OS store). A supplied `--tls-cert`/`--tls-pfx` certificate must name `*.vault.<suffix>`.
 
-### Bearer challenge and localhost SDK settings
+### Bearer challenge and SDK verification
 
 1. Client sends an unauthenticated request.
-2. Azcipher responds `401` with `WWW-Authenticate: Bearer authorization="<authority>/<tenant>", resource="https://vault.azure.net"`.
+2. Azcipher responds `401` with `WWW-Authenticate: Bearer authorization="<authority>/<tenant>", resource="<resource>"`.
 3. Client acquires a token for that resource and retries.
 
-Current Key Vault SDKs check that the challenge `resource` matches the vault host domain. On `localhost` or `*.vault.localhost`, clients must disable challenge resource verification:
+Current Key Vault SDKs check that the challenge `resource` shares a domain with the vault host. For a request to `<vault>.vault.<suffix>:<port>`, the resource is `https://vault.<suffix>:<port>`, so that check passes with SDK defaults and no client setting. Tokens for that resource and for `https://vault.azure.net` are accepted. Requests to a loopback name or `*.vault.localhost` keep the recorded `resource="https://vault.azure.net"`, which an SDK with default settings rejects.
 
-| SDK | Source-verified localhost override |
-| --- | --- |
-| .NET | `DisableChallengeResourceVerification = true` on `SecretClientOptions`, `KeyClientOptions`, `CryptographyClientOptions`, or `CertificateClientOptions` |
-| Python | `verify_challenge_resource=False` as a constructor keyword for `SecretClient`, `KeyClient`, `CryptographyClient`, or `CertificateClient` |
-| JavaScript | `{ disableChallengeResourceVerification: true }` as the options argument to `new SecretClient`, `KeyClient`, `CryptographyClient` (remote), or `CertificateClient` |
-| Java | `.disableChallengeResourceVerification()` on `SecretClientBuilder`, `KeyClientBuilder`, `CryptographyClientBuilder`, or `CertificateClientBuilder` |
-| Go | `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions` (including crypto), or `azcertificates.ClientOptions` |
-
-See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for pinned sources. The [five-SDK run](../../tests/sdk/README.md#observed-results) passed all secrets gates and challenge/TLS controls against `--tls-generate`, including Python 3.13+ with strict X.509 verification. JavaScript failed the certificate gate when reading a pending-only name. As an opt-in alternative to the challenge override, hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` in the hosts file and starts Azcipher with `--advertise-host <name>.vault.azure.net[:port]`. Requests carrying that `Host` (with any port) reach the vault, returned identifiers echo it, `--tls-generate` adds it to the leaf certificate's SANs, `/status` lists it, and `azcipher doctor --advertise-host <name>` checks that it resolves to loopback. Supplied `--tls-cert`/`--tls-pfx` certificates must already name it.
+Names under `localhost` are meant to resolve to the loopback address. Where a resolver doesn't do that, map the vault host to `127.0.0.1` in the hosts file; `azcipher doctor` checks resolution. See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for the SDK check and ADR-0013 for the platforms checked. The [five-SDK run](../../tests/sdk/README.md#observed-results) passed all secrets gates and challenge/TLS controls against `--tls-generate`, including Python 3.13+ with strict X.509 verification. JavaScript failed the certificate gate when reading a pending-only name. Hosts-file mode maps `<name>.vault.azure.net` to `127.0.0.1` in the hosts file and starts Azcipher with `--advertise-host <name>.vault.azure.net[:port]`. Requests carrying that `Host` (with any port) reach the vault, returned identifiers echo it, `--tls-generate` adds it to the leaf certificate's SANs, `/status` lists it, and `azcipher doctor --advertise-host <name>` checks that it resolves to loopback. Supplied `--tls-cert`/`--tls-pfx` certificates must already name it.
 
 ### Token validation and optional RBAC
 
@@ -256,6 +251,7 @@ See [ADR-0003](../adr.d/0003-key-vault-auth-and-challenge-verification.md) for p
 - `--auth jwks`: verifies locally issued tokens against signing keys. `--managed-identity` exposes an App Service-style endpoint on the admin listener and trusts its issuer. Configure the client with `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`; all five SDKs obtained and used local tokens.
 - `--auth off`: disables token validation for local debugging.
 - `--authz roles` (off by default, `v0.4.0`): enforces minimal RBAC from token `roles` claims or `[[rbac]]` seed entries and returns `403` (`Forbidden` / `ForbiddenByRbac` per recordings). Access policies are not emulated.
+- `--directory-url <url>` with `--directory-client-id <id>` (off by default, needs `--authz roles`): lets an `[[rbac]]` entry name a group. When no direct grant permits an action, Azcipher acquires an app token with client credentials in the caller's `tid` and asks the directory, normally [Azguard](https://github.com/monk-eee/azguard) with `--graph-shim`, for the caller's groups over `POST /v1.0/directoryObjects/{oid}/getMemberGroups` ([ADR-0014](../adr.d/0014-resolve-groups-through-the-shared-directory.md)). The client secret comes from `AZCIPHER_DIRECTORY_CLIENT_SECRET`. The URL must use `https://` unless it is loopback. A lookup that fails never allows: the `403` carries `DecisionReason` `DirectoryTenantUnknown`, `DirectoryCallerUnknown` or `DirectoryUnavailable`. With `--auth basic`, `tid` and `oid` aren't verified, so use `--auth jwks` when the caller's identity matters.
 
 | Role | Allowed operations |
 | --- | --- |
@@ -280,21 +276,23 @@ azcipher conformance export --format markdown
 azcipher env --shell bash
 ```
 
-Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--in-memory`, `--location`, `--seed`, `--test-clock`, `--fault-injection`, `--fault-seed`, `--tls-*`, `--auth off|basic|jwks`) plus Azcipher flags:
+Shared Azuniverse flags (`--bind`, `--port`, `--admin-port`, `--admin-bind loopback|same`, `--admin-token-file`, `--in-memory`, `--location`, `--seed`, `--test-clock`, `--fault-injection`, `--fault-seed`, `--tls-*`, `--auth off|basic|jwks`) plus Azcipher flags:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--sku standard\|premium` | `premium` | `standard` rejects `-HSM` key types, including in restored key and certificate backups |
 | `--soft-delete-days <7-90>` | `90` | Retention period before scheduled purge |
-| `--purge-protection` | off | Purge returns `403` until retention ends |
+| `--purge-protection` | off | Purge returns `403` until retention ends (not implemented yet; `serve` refuses it at startup) |
 | `--authz off\|roles` | `off` | Optional RBAC enforcement |
+| `--directory-url <url>` | off | Resolve group `[[rbac]]` entries through a Microsoft Graph directory; needs `--authz roles`, `--directory-client-id <id>` and `AZCIPHER_DIRECTORY_CLIENT_SECRET` |
 | `--vault <name>` (repeatable) | `default` | Named vaults addressed by host |
+| `--name-suffix <name>.localhost` | `azcipher.localhost` | Domain of the named vault hosts, `<vault>.vault.<suffix>` |
 | `--advertise-host <host[:port]>` (repeatable) | off | Hosts-file mode: also answer on this DNS name. A first label naming a `--vault` addresses that vault, otherwise the default vault |
 | `--insecure-http` | off | Plain HTTP for curl/debugging (refused by most SDKs) |
 
 ## 11. Security requirements
 
-Bind loopback by default, keep unencrypted-at-rest warnings visible in [README.md](../../README.md), startup logs, and `azcipher doctor` (flagging shared or world-readable `--location` paths), and never log or persist bearer tokens, secret values, or private keys in diagnostics or cassettes. Enforce `unsafe_code = "forbid"`, deny `clippy::unwrap_used` and `clippy::expect_used` outside tests, bound request sizes and background work, and run `cargo-deny` in CI. Document private reporting in [SECURITY.md](../../SECURITY.md). Direct exposure to untrusted networks is unsupported.
+Bind loopback by default, keep unencrypted-at-rest warnings visible in [README.md](../../README.md), startup logs, and `azcipher doctor` (flagging shared or world-readable `--location` paths), and never log or persist bearer tokens, secret values, or private keys in diagnostics or cassettes. The admin token is kept only in its private token file and never logged. Enforce `unsafe_code = "forbid"`, deny `clippy::unwrap_used` and `clippy::expect_used` outside tests, bound request sizes and background work, and run `cargo-deny` in CI. Document private reporting in [SECURITY.md](../../SECURITY.md). Direct exposure to untrusted networks is unsupported.
 
 ## 12. Testing and conformance
 

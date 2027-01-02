@@ -1,15 +1,23 @@
 # Local test tool only: generated CA material and any persisted data are unencrypted.
-# The container listens on its bridge interface, so serve requires signed tokens.
+# The container listens on its bridge interface, so serve requires signed tokens, and the
+# published admin API (--admin-bind same) requires the token in AZCIPHER_ADMIN_TOKEN_FILE.
 services:
   azcipher:
     build: .
     command: ["serve", "--bind", "0.0.0.0", "--port", "10020", "--admin-port", "10021",
+              "--admin-bind", "same", "--admin-token-file", "/run/admin-token",
               "--in-memory", "--tls-generate", "--auth", "jwks", "--jwks-file", "/run/jwks.json",
               "--jwks-issuer", "${AZCIPHER_JWKS_ISSUER:?set the local test token issuer}"]
     volumes:
       - type: bind
         source: ${AZCIPHER_JWKS_FILE:?set the path to the test issuer's public JWKS}
         target: /run/jwks.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${AZCIPHER_ADMIN_TOKEN_FILE:?set the path to a file holding the admin API token}
+        target: /run/admin-token
         read_only: true
         bind:
           create_host_path: false

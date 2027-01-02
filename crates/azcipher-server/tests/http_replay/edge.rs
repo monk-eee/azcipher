@@ -45,6 +45,14 @@ fn get(address: SocketAddr, method: &str, path: &str) -> VaultResponse {
     parse_response(&exchange(address, None, wire.as_bytes()))
 }
 
+fn admin_get(address: SocketAddr, path: &str) -> VaultResponse {
+    let wire = format!(
+        "GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nauthorization: Bearer {ADMIN_TOKEN}\r\n\
+         connection: close\r\ncontent-length: 0\r\n\r\n"
+    );
+    parse_response(&exchange(address, None, wire.as_bytes()))
+}
+
 /// Holds each request for the key `slow` until `release` can be received from.
 struct SlowProbe {
     started: mpsc::Sender<()>,
@@ -182,14 +190,19 @@ fn key_generation_is_offloaded_and_the_admin_listener_reports_it() {
     let admin: SocketAddr = harness.http.as_ref().unwrap().server.admin_url["http://".len()..]
         .parse()
         .unwrap();
-    let metrics = String::from_utf8(get(admin, "GET", "/metrics").body).unwrap();
+    assert_eq!(
+        get(admin, "GET", "/metrics").status,
+        401,
+        "the admin API needs its token"
+    );
+    let metrics = String::from_utf8(admin_get(admin, "/metrics").body).unwrap();
     assert!(metrics.contains("azcipher_requests_total 2\n"), "{metrics}");
     assert!(
         metrics.contains("azcipher_offloaded_requests_total 1\n"),
         "{metrics}"
     );
     assert_eq!(get(admin, "GET", "/readyz").body, b"ready\n");
-    let status: Value = serde_json::from_slice(&get(admin, "GET", "/status").body).unwrap();
+    let status: Value = serde_json::from_slice(&admin_get(admin, "/status").body).unwrap();
     assert_eq!(status["ready"], true);
     assert!(
         status["data_url"]
@@ -197,7 +210,7 @@ fn key_generation_is_offloaded_and_the_admin_listener_reports_it() {
             .unwrap()
             .starts_with("https://127.0.0.1:")
     );
-    assert_eq!(get(admin, "GET", "/nothing").status, 404);
+    assert_eq!(admin_get(admin, "/nothing").status, 404);
 }
 
 #[test]

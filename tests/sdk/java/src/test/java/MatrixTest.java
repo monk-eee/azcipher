@@ -50,7 +50,6 @@ final class MatrixTest {
             TokenCredential credential = new ManagedIdentityCredentialBuilder().build();
             SecretClientBuilder builder = new SecretClientBuilder().vaultUrl(url).credential(credential)
                 .serviceVersion(SecretServiceVersion.V7_4).addPolicy(new FirstPageSize());
-            if (!control.equals("challenge")) builder.disableChallengeResourceVerification();
             SecretClient secrets = builder.buildClient();
             String name = "java-" + UUID.randomUUID();
             if (!control.equals("positive")) {
@@ -69,13 +68,13 @@ final class MatrixTest {
             if (!gate.equals("v0.1.0")) {
                 stage = "keys";
                 KeyClient keys = new KeyClientBuilder().vaultUrl(url).credential(credential)
-                    .serviceVersion(KeyServiceVersion.V7_4).disableChallengeResourceVerification().buildClient();
+                    .serviceVersion(KeyServiceVersion.V7_4).buildClient();
                 keys(keys, credential, name);
                 pass(stage);
                 if (gate.equals("v0.3.0")) {
                     stage = "certificates";
                     CertificateClient certs = new CertificateClientBuilder().vaultUrl(url).credential(credential)
-                        .serviceVersion(CertificateServiceVersion.V7_4).disableChallengeResourceVerification().buildClient();
+                        .serviceVersion(CertificateServiceVersion.V7_4).buildClient();
                     certificates(certs, keys, secrets, name + "-cert");
                     pass(stage);
                 }
@@ -177,8 +176,7 @@ final class MatrixTest {
         var vault = URI.create(System.getenv("AZCIPHER_URL"));
         require(vault.getScheme().equals(uri.getScheme()) && vault.getRawAuthority().equalsIgnoreCase(uri.getRawAuthority()));
         return new CryptographyClientBuilder().keyIdentifier(id).credential(credential)
-            .serviceVersion(CryptographyServiceVersion.V7_4).disableChallengeResourceVerification()
-            .disableKeyCaching().buildClient();
+            .serviceVersion(CryptographyServiceVersion.V7_4).disableKeyCaching().buildClient();
     }
 
     static void keys(KeyClient c, TokenCredential credential, String name) throws Exception {

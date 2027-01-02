@@ -1,6 +1,7 @@
 //! `azcipher serve`: one [`VaultService`] behind the `arty` data-plane and admin listeners.
 
 use super::{CA_CERTIFICATE_FILE, Cli, STORE_FILE};
+use crate::edge::directory::{DIRECTORY_SECRET_ENV, GraphDirectory};
 use crate::edge::host_reg::{self, HostRegistration};
 use crate::edge::identity::JwksAuth;
 use crate::edge::msi::{MANAGED_IDENTITY_PATH, ManagedIdentity};
@@ -13,12 +14,12 @@ use crate::{
     VaultSku,
 };
 use azcipher_store::{MemoryVaultStore, RetentionDays};
-use azcipher_wire::AdvertisedHost;
+use azcipher_wire::{AdvertisedHost, VaultSuffix};
 use azuniverse_runtime::{
-    AdminAccess, AdminAccessArgs, DroppedLines, LogSettings, LogWriter, RuntimeConfig,
-    RuntimeDefaults, prepare_data_dir, shutdown_on_signal, write_public_file,
+    AdminAccess, AdminAccessArgs, AdminAuth, AdminToken, DroppedLines, LogSettings, LogWriter,
+    RuntimeConfig, prepare_data_dir, shutdown_on_signal, write_public_file,
 };
-use azuniverse_tls::{Settings, TlsOptions};
+use azuniverse_tls::{HostCertificates, LocalCa, Settings, TlsOptions};
 use clap::{Args, ValueEnum};
 use ohno::{AppError, IntoAppError as _, app_err};
 use serde_json::{Map, Value, json};
@@ -67,6 +68,14 @@ pub struct ServeArgs {
     /// Optional Key Vault RBAC from token roles and `[[rbac]]` seed entries.
     #[arg(long, value_enum, default_value_t = AuthzArg::Off)]
     pub authz: AuthzArg,
+    /// Resolve `[[rbac]]` entries that name groups through the Microsoft Graph v1.0 directory
+    /// at this URL, for example Azguard (`--authz roles`; HTTPS or loopback HTTP). Off by default.
+    #[arg(long, value_name = "URL")]
+    pub directory_url: Option<String>,
+    /// The app this vault uses to call `--directory-url`. Its secret comes from
+    /// `AZCIPHER_DIRECTORY_CLIENT_SECRET`.
+    #[arg(long, value_name = "CLIENT_ID")]
+    pub directory_client_id: Option<String>,
     /// Additional vault addressed as `<name>.vault.localhost`; repeatable.
     #[arg(long = "vault", value_name = "NAME")]
     pub vaults: Vec<String>,
@@ -140,10 +149,15 @@ struct Plan {
     /// The SQLite store directory; `None` is `--in-memory`.
     storage: Option<PathBuf>,
     jwks: Option<Jwks>,
+    directory: Option<DirectoryPlan>,
     seed: Option<Seed>,
     /// Optional supervising `azuniverse` host admin URL (`AZUNIVERSE_ADMIN_URL`).
     host_admin_url: Option<String>,
+    /// The host's admin token for registration, or why it couldn't be read.
+    host_token: Result<Option<AdminToken>, String>,
     access: AdminAccess,
+    /// The admin API token; for `--in-memory` it also owns the temporary token folder.
+    admin_auth: AdminAuth,
 }
 
 /// `--auth jwks` trust: an optional JWKS file or live URL, its issuers, and the local managed identity.
@@ -154,16 +168,15 @@ struct Jwks {
     identity: Option<Arc<ManagedIdentity>>,
 }
 
+/// `--directory-url`: where group assignments are resolved and the app that asks.
+struct DirectoryPlan {
+    url: String,
+    client_id: String,
+    client_secret: String,
+}
+
 fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
-    let defaults = RuntimeDefaults {
-        admin_port: super::ADMIN_PORT,
-        location: cli.location(),
-    };
-    let config = cli
-        .runtime
-        .clone()
-        .resolve(&defaults)
-        .into_app_err("invalid serve flags")?;
+    let config = cli.runtime_config()?;
     // `resolve` checked the admin listener; the data plane shares the bind address.
     azuniverse_runtime::validate_bind_safety(
         &[cli.data_addr().ip(), config.admin_addr.ip()],
@@ -202,6 +215,18 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
             ));
         }
         _ => {}
+    }
+    let vault_suffix = cli.vault_suffix();
+    let domain = vault_suffix.vault_domain();
+    if let Some(host) = args
+        .advertise_hosts
+        .iter()
+        .find(|host| host.host() == domain || host.host().ends_with(&format!(".{domain}")))
+    {
+        return Err(app_err!(
+            "--advertise-host {} is under {domain}, which the named vault hosts already use",
+            host.host()
+        ));
     }
     let clock: Arc<dyn Clock> = match config.test_clock.to_clock() {
         Some(clock) => Arc::new(clock),
@@ -280,11 +305,35 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         Some(Arc::new(crate::external::Signer::load(
             path,
             &args.advertise_hosts,
+            &vault_suffix,
+            &ServiceConfig::default().default_vault,
         )?))
     } else {
         None
     };
     let seed = config.seed.as_deref().map(Seed::load).transpose()?;
+    let directory = match (&args.directory_url, &args.directory_client_id) {
+        (Some(url), Some(client_id)) => {
+            if args.authz != AuthzArg::Roles {
+                return Err(app_err!("--directory-url requires --authz roles"));
+            }
+            let url = GraphDirectory::parse_url(url)?;
+            let client_secret = std::env::var(DIRECTORY_SECRET_ENV).map_err(|_| {
+                app_err!("--directory-url requires {DIRECTORY_SECRET_ENV} in the environment")
+            })?;
+            Some(DirectoryPlan {
+                url,
+                client_id: client_id.clone(),
+                client_secret,
+            })
+        }
+        (None, None) => None,
+        _ => {
+            return Err(app_err!(
+                "--directory-url and --directory-client-id must be given together"
+            ));
+        }
+    };
     let service = ServiceConfig {
         sku: match args.sku {
             SkuArg::Standard => VaultSku::Standard,
@@ -301,6 +350,7 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         },
         vaults: args.vaults.clone(),
         advertise_hosts: args.advertise_hosts.clone(),
+        vault_suffix,
         faults: FaultConfig {
             enabled: config.fault_injection,
             seed: config.fault_seed,
@@ -316,6 +366,14 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         .ok()
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty());
+    let host_token = host_reg::host_token(
+        std::env::var(host_reg::HOST_TOKEN_ENV).ok().as_deref(),
+        std::env::var_os(host_reg::HOST_TOKEN_FILE_ENV).as_deref(),
+    );
+    // Last, so a refused start leaves no generated token behind.
+    let admin_auth = config
+        .load_admin_token()
+        .into_app_err("could not load the admin API token")?;
     Ok(Plan {
         #[cfg(target_os = "linux")]
         external,
@@ -328,9 +386,12 @@ fn plan(cli: &Cli, args: &ServeArgs) -> Result<Plan, AppError> {
         tls,
         location: cli.location(),
         jwks,
+        directory,
         seed,
         host_admin_url,
+        host_token,
         access,
+        admin_auth,
     })
 }
 
@@ -368,14 +429,32 @@ struct PreparedTls {
 }
 
 /// Loads or issues the HTTPS identity and exports the public CA certificate (file I/O and
-/// key generation: run on the blocking pool). A generated leaf also names every named vault
-/// and `--advertise-host`; supplied certificates are used as given.
+/// key generation: run on the blocking pool).
+///
+/// A generated identity selects its leaf by server name: the local CA issues one for
+/// `*.vault.<suffix>`, the hosts SDKs use, and every other client, including one that connects
+/// by IP address, gets the loopback leaf, which also names every `*.vault.localhost` vault and
+/// `--advertise-host`. A supplied certificate is used as given but must name every
+/// `<vault>.vault.<suffix>` host.
 fn prepare_tls(
     settings: &Settings,
     location: &Path,
     service: &ServiceConfig,
 ) -> Result<PreparedTls, AppError> {
     prepare_data_dir(location).into_app_err("could not create the data directory")?;
+    let suffix = &service.vault_suffix;
+    if let Settings::Pem { .. } | Settings::Pfx { .. } = settings {
+        let names = settings
+            .certificate_names()
+            .into_app_err("could not read the TLS certificate")?;
+        if let Some(host) = uncovered_vault_host(&names, suffix, service) {
+            return Err(app_err!(
+                "Azcipher serves {host}, which the TLS certificate doesn't name; \
+                 add {} to its subject alternative names",
+                suffix.wildcard()
+            ));
+        }
+    }
     let mut sans = vec!["*.vault.localhost".to_owned()];
     sans.extend(
         service
@@ -390,9 +469,12 @@ fn prepare_tls(
             .map(|host| host.host().to_owned()),
     );
     let sans: Vec<&str> = sans.iter().map(String::as_str).collect();
-    let prepared = settings
-        .build(location, &sans, SystemTime::now())
-        .into_app_err("could not prepare TLS")?;
+    let prepared = match settings {
+        Settings::Generate => named_hosts_tls(location, &sans, suffix)?,
+        _ => settings
+            .build(location, &sans, SystemTime::now())
+            .into_app_err("could not prepare TLS")?,
+    };
     let ca_file = match prepared.ca_certificate_pem {
         Some(pem) => {
             let path = location.join(CA_CERTIFICATE_FILE);
@@ -411,6 +493,50 @@ fn prepare_tls(
     })
 }
 
+/// The local CA's leaf for `*.vault.<suffix>`, chosen by server name, with the loopback leaf
+/// naming `sans` for every other client.
+fn named_hosts_tls(
+    location: &Path,
+    sans: &[&str],
+    suffix: &VaultSuffix,
+) -> Result<azuniverse_tls::PreparedTls, AppError> {
+    let now = SystemTime::now();
+    let ca = LocalCa::load_or_create(location, now).into_app_err("could not load the local CA")?;
+    let loopback = ca
+        .issue_server(sans, now)
+        .into_app_err("could not issue the loopback certificate")?;
+    let ca_certificate_pem = Some(ca.certificate_pem().to_owned());
+    // Leaves are reissued while serving, so they need the wall clock, never --test-clock.
+    let config = HostCertificates::new(ca, &[&suffix.wildcard()], Box::new(SystemTime::now))
+        .and_then(|hosts| hosts.with_fallback(&loopback))
+        .and_then(HostCertificates::server_config)
+        .into_app_err("could not prepare TLS for named vault hosts")?;
+    Ok(azuniverse_tls::PreparedTls {
+        config,
+        ca_certificate_pem,
+    })
+}
+
+/// The first vault host under `suffix` that no certificate name covers, exactly or by a
+/// one-label wildcard.
+fn uncovered_vault_host(
+    names: &[String],
+    suffix: &VaultSuffix,
+    service: &ServiceConfig,
+) -> Option<String> {
+    let covers = |name: &str, host: &str| {
+        name.eq_ignore_ascii_case(host)
+            || name.strip_prefix("*.").is_some_and(|parent| {
+                host.split_once('.')
+                    .is_some_and(|(_, rest)| rest.eq_ignore_ascii_case(parent))
+            })
+    };
+    std::iter::once(&service.default_vault)
+        .chain(&service.vaults)
+        .map(|vault| suffix.vault_host(vault))
+        .find(|host| !names.iter().any(|name| covers(name, host)))
+}
+
 fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
     let mut fields = Map::new();
     let mut vaults = vec![Value::from(plan.service.default_vault.clone())];
@@ -423,6 +549,10 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
         .map(|host| host.authority().into())
         .collect();
     fields.insert("advertise_hosts".into(), advertised.into());
+    fields.insert(
+        "addressing".into(),
+        json!({ "suffix": plan.service.vault_suffix.as_str() }),
+    );
     fields.insert(
         "sku".into(),
         format!("{:?}", plan.service.sku).to_lowercase().into(),
@@ -444,6 +574,7 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
             .into(),
     );
     fields.insert("encrypted_at_rest".into(), false.into());
+    fields.insert("directory".into(), plan.directory.is_some().into());
     fields.insert("tls".into(), plan.tls.is_some().into());
     fields.insert("fault_injection".into(), plan.config.fault_injection.into());
     fields.insert(
@@ -454,7 +585,15 @@ fn status_fields(plan: &Plan, storage: &str) -> Map<String, Value> {
 }
 
 /// The `--auth jwks` validator over `--jwks-file` or `--jwks-url` and the managed identity's key.
-fn jwks_auth(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
+fn jwks_auth(
+    jwks: &Jwks,
+    clock: Arc<dyn Clock>,
+    vault_suffix: VaultSuffix,
+) -> Result<JwksAuth, AppError> {
+    jwks_validator(jwks, clock).map(|auth| auth.with_vault_suffix(vault_suffix))
+}
+
+fn jwks_validator(jwks: &Jwks, clock: Arc<dyn Clock>) -> Result<JwksAuth, AppError> {
     if let Some(url) = &jwks.url {
         let local_mi = jwks.identity.as_ref().map(|identity| {
             (
@@ -500,7 +639,7 @@ pub fn run(cli: &Cli, args: &ServeArgs) -> Result<(), AppError> {
     let plan = plan(cli, args)?;
     let log = install_logging(&plan.config.log)?;
     let served = run_plan(cli, args, plan);
-    log.drain();
+    telemetry::drain(&log);
     served
 }
 
@@ -520,7 +659,11 @@ fn run_plan(cli: &Cli, args: &ServeArgs, plan: Plan) -> Result<(), AppError> {
     let store_pool = pool.as_ref();
     let result = runtime::block_on(options, move || async move {
         let jwks = match &plan.jwks {
-            Some(jwks) => Some(Arc::new(jwks_auth(jwks, Arc::clone(&plan.clock))?)),
+            Some(jwks) => Some(Arc::new(jwks_auth(
+                jwks,
+                Arc::clone(&plan.clock),
+                plan.service.vault_suffix.clone(),
+            )?)),
             None => None,
         };
         let store = match (&plan.storage, store_pool) {
@@ -534,6 +677,14 @@ fn run_plan(cli: &Cli, args: &ServeArgs, plan: Plan) -> Result<(), AppError> {
         });
         let service =
             VaultService::new(store, plan.service.clone())?.with_clock(Arc::clone(&plan.clock));
+        let service = match &plan.directory {
+            Some(directory) => service.with_directory(Arc::new(GraphDirectory::new(
+                &directory.url,
+                directory.client_id.clone(),
+                directory.client_secret.clone(),
+            )?)),
+            None => service,
+        };
         #[cfg(target_os = "linux")]
         let service = VaultService {
             external: plan.external.clone(),
@@ -614,6 +765,7 @@ async fn serve(
         status: status_fields(plan, platform.service().store().kind()),
         identity: identity.clone(),
         access: plan.access.clone(),
+        admin_auth: Some(plan.admin_auth.clone()),
     };
     let started = edge::start(&platform, config, &shutdown).await?;
     for (listener, url) in [("data", &started.data_url), ("admin", &started.admin_url)] {
@@ -622,14 +774,40 @@ async fn serve(
             url: url.clone(),
         });
     }
+    let token_file = plan.admin_auth.file().map(|path| {
+        std::path::absolute(path)
+            .unwrap_or_else(|_| path.to_owned())
+            .display()
+            .to_string()
+    });
+    match &token_file {
+        Some(path) => telemetry::record(telemetry::AdminTokenFile { path: path.clone() }),
+        None => telemetry::record(telemetry::AdminTokenVariable {
+            variable: "AZCIPHER_ADMIN_TOKEN".to_owned(),
+        }),
+    }
+    if plan.config.admin_moved_by_default() {
+        telemetry::record(telemetry::AdminOnLoopback {
+            admin_addr: started.admin_addr.to_string(),
+            bind: plan.config.bind.to_string(),
+        });
+    }
     platform.readiness().set_ready(true);
     let host_reg = match &plan.host_admin_url {
         Some(url) => {
+            let vault_url = super::vault_url(
+                is_tls,
+                started.data_addr,
+                &plan.service.vault_suffix,
+                &plan.service.default_vault,
+            );
             HostRegistration::register(
                 url,
+                &plan.host_token,
+                plan.admin_auth.token(),
                 started.admin_addr,
-                started.data_addr,
-                is_tls,
+                &vault_url,
+                started.data_addr.port(),
                 ca_file.as_deref(),
             )
             .await
@@ -641,6 +819,14 @@ async fn serve(
     let mut out = std::io::stdout();
     let _ = writeln!(out, "azcipher data plane: {}", started.data_url);
     let _ = writeln!(out, "azcipher admin: {}", started.admin_url);
+    match &token_file {
+        Some(path) => {
+            let _ = writeln!(out, "azcipher admin token file: {path}");
+        }
+        None => {
+            let _ = writeln!(out, "azcipher admin token variable: AZCIPHER_ADMIN_TOKEN");
+        }
+    }
     if identity.is_some() {
         let _ = writeln!(
             out,
@@ -695,5 +881,42 @@ async fn maintenance(service: Arc<EdgeService>, shutdown: Shutdown) {
             Err(error) => error.to_string(),
         };
         telemetry::record(telemetry::MaintenanceFailed { error: failure });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_supplied_certificate_must_name_every_named_vault_host() {
+        let suffix = VaultSuffix::parse("dev.localhost").unwrap();
+        let service = ServiceConfig {
+            vaults: vec!["orders".to_owned()],
+            ..ServiceConfig::default()
+        };
+        let names = |list: &[&str]| list.iter().map(|&name| name.to_owned()).collect::<Vec<_>>();
+        let uncovered = |list: &[&str]| uncovered_vault_host(&names(list), &suffix, &service);
+
+        assert_eq!(uncovered(&["*.Vault.Dev.localhost"]), None);
+        assert_eq!(
+            uncovered(&["default.vault.dev.localhost", "ORDERS.vault.dev.localhost"]),
+            None
+        );
+        assert_eq!(
+            uncovered(&["default.vault.dev.localhost"]).as_deref(),
+            Some("orders.vault.dev.localhost")
+        );
+        for list in [
+            &["localhost", "*.vault.localhost"][..],
+            &["*.dev.localhost"],
+            &["*.vault.azcipher.localhost"],
+        ] {
+            assert_eq!(
+                uncovered(list).as_deref(),
+                Some("default.vault.dev.localhost"),
+                "{list:?}"
+            );
+        }
     }
 }

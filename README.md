@@ -17,7 +17,7 @@
 
 ### Install & run standalone
 
-Choose any distribution channel (latest release: [`v0.2.6`](https://github.com/monk-eee/azcipher/releases/tag/v0.2.6)):
+Choose any distribution channel (latest release: [`v0.3.0`](https://github.com/monk-eee/azcipher/releases/tag/v0.3.0)):
 
 ```sh
 # Homebrew (macOS & Linux)
@@ -32,13 +32,55 @@ azcipher serve --in-memory --location ./vault-data --tls-generate --auth off
 curl --noproxy 127.0.0.1 --fail http://127.0.0.1:10021/readyz
 ```
 
+Check what you installed. CI runs these against the build and compares the output ([CONTRIBUTING](CONTRIBUTING.md#replaying-documented-commands)):
+
+<!-- replay -->
+```console
+$ azcipher --version
+azcipher [version]
+```
+
+<!-- replay -->
+```console
+$ azcipher --help
+A local Azure Key Vault data-plane emulator (secrets, keys, certificates)
+
+Usage: azcipher [OPTIONS] <COMMAND>
+
+Commands:
+  serve        Serve the Key Vault data plane and the admin listener
+  status       Show the status of a running instance
+  doctor       Diagnose configuration, ports, TLS material and the data directory
+  reset        Delete the vault store under the storage location
+  conformance  Operation-level conformance manifests (ADR-0005)
+  env          Print shell exports for SDKs: the named vault URL and CA trust
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+...
+```
+
+`serve` prints where it listens and where it wrote the admin token; `/readyz` and `/healthz` on the admin port need no token:
+
+<!-- replay -->
+```console
+$ azcipher serve --in-memory --tls-generate &
+azcipher data plane: https://127.0.0.1:10020
+azcipher admin: http://127.0.0.1:10021
+azcipher admin token file: [..]/admin-token
+$ curl -s http://127.0.0.1:10021/readyz
+ready
+$ curl -s http://127.0.0.1:10021/healthz
+ok
+```
+
 On Linux, you can run the multi-arch distroless container from GHCR instead. `--auth off` works only on loopback, so this uses the host's network, and `./vault-data` receives the `azcipher-ca.pem` that clients must trust. On macOS and Windows, use the native binary or [Docker Compose](docs/releases.md#run-locally-with-compose):
 
 ```sh
 mkdir -p ./vault-data
 docker run --rm --network host --user "$(id -u):$(id -g)" \
   -v "$(pwd)/vault-data:/data" \
-  ghcr.io/monk-eee/azcipher:0.2.6 \
+  ghcr.io/monk-eee/azcipher:0.3.0 \
   serve --in-memory --location /data --tls-generate --auth off
 ```
 
@@ -73,14 +115,14 @@ using var handler = new SocketsHttpHandler();
 handler.SslOptions.CertificateChainPolicy = policy;
 using var http = new HttpClient(handler);
 var options = new SecretClientOptions(SecretClientOptions.ServiceVersion.V7_4)
-    { DisableChallengeResourceVerification = true, Transport = new HttpClientTransport(http) };
-var client = new SecretClient(new Uri("https://127.0.0.1:10020"), new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned), options);
+    { Transport = new HttpClientTransport(http) };
+var client = new SecretClient(new Uri("https://default.vault.azcipher.localhost:10020"), new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned), options);
 await client.SetSecretAsync("greeting", "hello-local");
 if ((await client.GetSecretAsync("greeting")).Value.Value != "hello-local") throw new Exception("Value mismatch");
 Console.WriteLine("Round trip passed");
 ```
 
-In the same shell run `dotnet run --file "$demo/Quickstart.cs"`; expect `Round trip passed`, not the secret value. Browse masked metadata at `http://127.0.0.1:10021/ui`. When finished, bring the server to the foreground with `fg`, press Ctrl-C, then remove the temporary directory and unset `IDENTITY_HEADER`, `IDENTITY_ENDPOINT`, and `AZCIPHER_CA_FILE`.
+In the same shell run `dotnet run --file "$demo/Quickstart.cs"`; expect `Round trip passed`, not the secret value. The masked metadata at `http://127.0.0.1:10021/ui/data.json` needs the admin token from the file `serve` printed: `curl -H "Authorization: Bearer $(cat <file>)" http://127.0.0.1:10021/ui/data.json`. `azcipher status --admin-token-file <file>` summarises the server. When finished, bring the server to the foreground with `fg`, press Ctrl-C, then remove the temporary directory and unset `IDENTITY_HEADER`, `IDENTITY_ENDPOINT`, and `AZCIPHER_CA_FILE`.
 
 ### External signing (experimental, Linux)
 
@@ -92,21 +134,22 @@ key custody service.
 
 ## SDK challenge verification
 
-Current Azure Key Vault SDKs check that the `resource` in the `401 WWW-Authenticate` Bearer challenge matches the vault host domain. Because `localhost` and `*.vault.localhost` do not match `vault.azure.net`, clients connecting over loopback must disable challenge resource verification:
+Current Azure Key Vault SDKs check that the `resource` in the `401 WWW-Authenticate` Bearer challenge shares a domain with the vault host. Azcipher serves each vault at a named local host, `https://<vault>.vault.azcipher.localhost:<port>`, and its challenge names `resource="https://vault.azcipher.localhost:<port>"`, so that check passes and SDKs keep it on. No client setting is needed ([ADR-0013](docs/adr.d/0013-serve-vaults-at-named-local-hosts.md)).
 
-| SDK | Loopback client setting (verified in upstream SDK sources) |
-| --- | --- |
-| .NET | Set `DisableChallengeResourceVerification = true` on `SecretClientOptions`, `KeyClientOptions`, `CryptographyClientOptions`, or `CertificateClientOptions`. |
-| Python | Pass `verify_challenge_resource=False` to `SecretClient`, `KeyClient`, `CryptographyClient`, or `CertificateClient`. |
-| JavaScript | Pass `{ disableChallengeResourceVerification: true }` as the third constructor argument to the secret, key, remote cryptography, or certificate client. |
-| Java | Call `.disableChallengeResourceVerification()` on the secret, key, cryptography, or certificate client builder. |
-| Go | Set `DisableChallengeResourceVerification: true` in `azsecrets.ClientOptions`, `azkeys.ClientOptions`, or `azcertificates.ClientOptions`. Crypto uses `azkeys.Client`. |
+```sh
+azcipher serve --in-memory --tls-generate
+# Client: vault URL https://default.vault.azcipher.localhost:10020, SDK defaults.
+# With --managed-identity, the SDK requests tokens for https://vault.azcipher.localhost:10020.
+azcipher env   # exports the named vault URL and the CA trust
+```
 
-Use these settings only for a trusted loopback endpoint with test credentials. Leave TLS verification on. All five SDKs obtained local tokens with `--managed-identity` and completed the secrets gate under `--auth jwks` ([ADR-0003](docs/adr.d/0003-key-vault-auth-and-challenge-verification.md)).
+The generated CA issues a leaf for `*.vault.azcipher.localhost`, chosen by server name; trust the CA as for any other name. Tokens for the vault host's resource are accepted as well as tokens for `https://vault.azure.net`. `--name-suffix <name>.localhost` changes the suffix. A certificate passed with `--tls-cert` or `--tls-pfx` must name `*.vault.<suffix>`.
+
+Names under `localhost` are meant to resolve to the loopback address. Where a resolver doesn't do that, map the vault name to `127.0.0.1` in the hosts file. That is a setting, not a code change; `azcipher doctor` checks it, and ADR-0013 records which platforms were checked. `https://127.0.0.1:<port>` and `https://localhost:<port>` still serve the vault for tools such as curl, but their challenge names the public `vault.azure.net` resource, which an SDK with default settings rejects. See the [SDK matrix results](tests/sdk/README.md#observed-results) for which SDKs have run against the named host with default settings.
 
 ## Interoperability with Azuniverse
 
-Azcipher is built on the shared **[Azuniverse](https://github.com/monk-eee/azuniverse)** platform crates (`=0.3.9` — local CA, `--test-clock`, `--fault-injection`, idempotent `--seed azcipher.toml`, and SQLite WAL storage) and composes with every other `az*` emulator over real Azure wire protocols:
+Azcipher is built on the shared **[Azuniverse](https://github.com/monk-eee/azuniverse)** platform crates (`=0.4.0` — local CA, `--test-clock`, `--fault-injection`, idempotent `--seed azcipher.toml`, and SQLite WAL storage) and composes with every other `az*` emulator over real Azure wire protocols:
 
 - **Entra ID RS256 OAuth + RBAC with [Azguard](https://github.com/monk-eee/azguard):** Point Azcipher at Azguard's live JWKS URL so unmodified Key Vault SDKs using `DefaultAzureCredential` authenticate with real RS256 tokens and auto-refresh across key rotations:
 
@@ -118,24 +161,28 @@ azcipher serve --in-memory --location ./vault-data --tls-generate \
   --jwks-issuer http://127.0.0.1:10050/<tenant-id>/v2.0
 ```
 
+- **Group role assignments from Azguard's directory:** With `--authz roles`, `--directory-url <url> --directory-client-id <id>` (secret in `AZCIPHER_DIRECTORY_CLIENT_SECRET`) lets an `[[rbac]]` entry name a group; Azcipher asks the directory, normally Azguard with `--graph-shim`, for the caller's groups over Microsoft Graph. A failed lookup denies. Off by default ([ADR-0014](docs/adr.d/0014-resolve-groups-through-the-shared-directory.md)).
+- **Register with an `azuniverse` host:** When `AZUNIVERSE_ADMIN_URL` names a host, `serve` registers its vault as `https://default.vault.azcipher.localhost:<port>`. Azuniverse 0.4 requires the host's admin token, read from `AZUNIVERSE_ADMIN_TOKEN_FILE` or `AZUNIVERSE_ADMIN_TOKEN`; without it Azcipher warns and runs standalone.
 - **Test a seven-day purge in one session.** Start `azcipher serve --location ./clock-demo --tls-generate --auth off --soft-delete-days 7 --test-clock=2026-01-01T00:00:00Z` on a private loopback host. Create and soft-delete a synthetic secret; it is still recoverable. Stop the server and repeat the command against the same SQLite directory with `--test-clock=2026-01-08T00:00:00Z`. After the maintenance sweep, the deleted secret is gone and its name can be reused. Retention defaults to 90 days. There is no HTTP clock-advance endpoint; the [in-process lifecycle tests](crates/azcipher-server/tests/cassette_replay/lifecycle.rs) advance the clock directly to check purge, key expiry and rotation at their deadlines.
-- **Encrypt a blob across two services ([Azuifer](https://github.com/monk-eee/azuifer) + Azcipher).** In the [Storage client-side encryption example](examples/storage-cse/README.md), the official Blob SDK encrypts before uploading to Azuifer. Its Key Vault client can wrap the data key locally with the public key, but must call Azcipher over REST to unwrap it. Azuifer stores the encrypted blob, not the private key. The separate [server-side CMK preview](examples/azuifer-cmk/README.md) requires a CMK-capable Storage build; stock Azuifer v0.4.0 does not provide that feature.
-- **One-command local stack & Workbench UI:** Launch Azcipher alongside Azuifer, Azbus, Azguard, Azcrate, and the optional `azuniverse` Workbench UI (`http://127.0.0.1:10010/ui`, with masked click-to-reveal Key Vault Explorer, Fault Studio, and synchronized `TestClock`) via the [Azuniverse local stack guide](https://github.com/monk-eee/azuniverse/blob/main/docs/local-stack.md).
+- **Encrypt a blob across two services ([Azuifer](https://github.com/monk-eee/azuifer) + Azcipher).** In the [Storage client-side encryption example](examples/storage-cse/README.md), the official Blob SDK encrypts before uploading to Azuifer. Its Key Vault client can wrap the data key locally with the public key, but must call Azcipher over REST to unwrap it. Azuifer stores the encrypted blob, not the private key. The separate [server-side CMK preview](examples/azuifer-cmk/README.md) requires a CMK-capable Storage build; stock Azuifer (through v0.7.0) does not provide that feature.
+- **One-command local stack & Workbench UI:** Launch Azcipher alongside Azuifer, Azbus, Azguard, Azcrate, optionally Azforge, and the optional `azuniverse` Workbench UI (`http://127.0.0.1:10010/ui`, with masked click-to-reveal Key Vault Explorer, Fault Studio, and synchronized `TestClock`) via the [Azuniverse local stack guide](https://github.com/monk-eee/azuniverse/blob/main/docs/local-stack.md).
 
 | Product | Azure service | Default ports | Latest |
 | --- | --- | --- | --- |
-| **[Azuniverse](https://github.com/monk-eee/azuniverse)** | Optional shared host, local CA, `TestClock` fan-out & Workbench `/ui` | `10010` admin/UI, `10011` identity | `v0.3.9` |
-| **[Azuifer](https://github.com/monk-eee/azuifer)** | Azure Storage (Blob, Queue, Table, DFS, Files) | `10000`–`10004` data, `10005` admin | `v0.5.3` |
-| **Azcipher** *(this repo)* | Azure Key Vault (Secrets, Keys, Certificates) | `10020` HTTPS, `10021` admin | `v0.2.6` |
-| **[Azbus](https://github.com/monk-eee/azbus)** | Azure Service Bus (AMQP 1.0, AtomPub, WebSockets) | `10040` AMQP, `10041` HTTP, `10042` admin | `v0.1.5` |
-| **[Azguard](https://github.com/monk-eee/azguard)** | Microsoft Entra ID (OIDC, OAuth 2.0, Managed Identity, MISE) | `10050` OIDC, `10051` admin | `v0.3.1` |
-| **[Azcrate](https://github.com/monk-eee/azcrate)** | Azure Container Registry (OCI v2 & `/acr/v1/*`) | `10060` HTTPS, `10061` admin | `v0.1.4` |
+| **[Azuniverse](https://github.com/monk-eee/azuniverse)** | Optional shared host, local CA, `TestClock` fan-out & Workbench `/ui` | `10010` admin/UI, `10011` identity | `v0.4.1` |
+| **[Azuifer](https://github.com/monk-eee/azuifer)** | Azure Storage (Blob, Queue, Table, DFS, Files) | `10000`–`10004` data, `10005` admin | `v0.7.0` |
+| **Azcipher** *(this repo)* | Azure Key Vault (Secrets, Keys, Certificates) | `10020` HTTPS, `10021` admin | `v0.3.0` |
+| **[Azbus](https://github.com/monk-eee/azbus)** | Azure Service Bus (AMQP 1.0, AtomPub, WebSockets) | `10040` AMQP, `10041` HTTP, `10042` admin | `v0.3.0` |
+| **[Azguard](https://github.com/monk-eee/azguard)** | Microsoft Entra ID (OIDC, OAuth 2.0, Managed Identity, MISE) | `10050` OIDC, `10051` admin | `v0.4.0` |
+| **[Azcrate](https://github.com/monk-eee/azcrate)** | Azure Container Registry (OCI v2 & `/acr/v1/*`) | `10060` HTTPS, `10061` admin | `v0.2.0` |
+| **[Azforge](https://github.com/monk-eee/azforge)** | GitHub and Azure Repos (Git clone, fetch and push) | `10070` Git and APIs, `10071` admin | `v0.1.7` |
+| **[Azredit](https://github.com/monk-eee/azredit)** | Azure Cache for Redis (Redis 6.0.20 fork, Linux container) | `6380` TLS | `v0.1.0` |
 
 ## Use in CI (GitHub Actions & Azure DevOps)
 
 ### GitHub Actions
 
-Install the verified native binary with the bundled [`monk-eee/azcipher`](action.yml) action (Linux, macOS, and Windows), start it with a generated local CA, and point your test suite at `https://127.0.0.1:10020`:
+Install the verified native binary with the bundled [`monk-eee/azcipher`](action.yml) action (Linux, macOS, and Windows), start it with a generated local CA, and point your test suite at the named vault host `https://default.vault.azcipher.localhost:10020`:
 
 ```yaml
 jobs:
@@ -143,9 +190,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: monk-eee/azcipher@v0.2.6
+      - uses: monk-eee/azcipher@v0.3.0
         with:
-          version: v0.2.6
+          version: v0.3.0
       - name: Start Azcipher
         run: |
           mkdir -p "$RUNNER_TEMP/vault"
@@ -155,7 +202,7 @@ jobs:
           echo "AZCIPHER_CA_FILE=$RUNNER_TEMP/vault/azcipher-ca.pem" >> "$GITHUB_ENV"
       - name: Run integration tests
         env:
-          KEY_VAULT_URL: https://127.0.0.1:10020
+          KEY_VAULT_URL: https://default.vault.azcipher.localhost:10020
         run: dotnet test
 ```
 
@@ -177,7 +224,7 @@ steps:
       docker run -d --rm --name azcipher \
         --network host --user "$(id -u):$(id -g)" \
         -v "$(Agent.TempDirectory)/vault:/data" \
-        ghcr.io/monk-eee/azcipher:0.2.6 \
+        ghcr.io/monk-eee/azcipher:0.3.0 \
         serve --in-memory --location /data --tls-generate --auth off
       curl --noproxy 127.0.0.1 --fail --retry 15 --retry-connrefused http://127.0.0.1:10021/readyz
     displayName: Start Azcipher container
@@ -185,7 +232,7 @@ steps:
   - script: dotnet test
     displayName: Run Key Vault integration tests
     env:
-      KEY_VAULT_URL: https://127.0.0.1:10020
+      KEY_VAULT_URL: https://default.vault.azcipher.localhost:10020
       AZCIPHER_CA_FILE: $(Agent.TempDirectory)/vault/azcipher-ca.pem
 
   - script: docker stop azcipher || true
@@ -202,11 +249,11 @@ The vault accepts API versions `2025-07-01`, `7.4`, `7.5`, and `7.6` ([version p
 | Secrets | Working | [12/12 operations](specs/conformance/secrets.json), including versioning, recovery and backup/restore. 44/44 exchanges replayed; [5/5 SDKs passed](tests/sdk/README.md#observed-results). |
 | Keys & Cryptography | Working | [22/24 operations](specs/conformance/keys.json), including rotation, signing, encryption and wrapping. Release Key and Get Random Bytes are intentionally unsupported. 94/94 exchanges replayed; [5/5 SDKs passed](tests/sdk/README.md#observed-results). |
 | Certificates | Partial | [19/19 implemented: 15 compatible, 4 known differences](specs/conformance/certificates.json). 61/61 exchanges replayed; [4/5 SDKs passed](tests/sdk/README.md#observed-results). The JavaScript `v0.3.0` pending-only certificate read awaits a live Azure recording. |
-| Auth, TLS & RBAC | Working | [HTTPS replay](crates/azcipher-server/tests/http_replay.rs) covers the `401` challenge and role checks. Choose `basic`, `jwks` or `off`; use `--managed-identity` with `jwks`, and `--authz roles` for RBAC. `--tls-generate` issues an RFC 5280 leaf with Subject and Authority Key Identifiers; [all five SDKs](tests/sdk/README.md#observed-results), including Python 3.13+ with strict X.509 verification, run against it. |
+| Auth, TLS & RBAC | Working | [HTTPS replay](crates/azcipher-server/tests/http_replay.rs) covers the `401` challenge and role checks. Choose `basic`, `jwks` or `off`; use `--managed-identity` with `jwks`, `--authz roles` for RBAC, and `--directory-url` for group assignments resolved by Azguard. `--tls-generate` issues an RFC 5280 leaf with Subject and Authority Key Identifiers; [all five SDKs](tests/sdk/README.md#observed-results), including Python 3.13+ with strict X.509 verification, run against it. |
 | Storage & Soft Delete | Working | [Disposable `--in-memory` or persistent SQLite WAL (`--location`)](crates/azcipher-server/tests/cli.rs), always-on soft delete, [scheduled purge on the shared clock](crates/azcipher-server/tests/cassette_replay/lifecycle.rs), and [AZCB v1 backup/restore](crates/azcipher-store/tests/backup.rs). |
 | CLI, Seeding, Faults, UI & Family Integration | Working | [CLI](crates/azcipher-server/tests/cli.rs): `serve`, `status`, `doctor`, `reset --yes`, `conformance export`, `env`; masked `/ui` browser, `azcipher.toml` seeding, `--fault-injection`, and [Storage client-side encryption with Azuifer](examples/storage-cse/README.md). |
 
-Opt-in [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-localhost-sdk-settings) (`--advertise-host <name>.vault.azure.net`) serves a vault on a loopback-mapped Azure name. The [v0.2.6 release](https://github.com/monk-eee/azcipher/releases/tag/v0.2.6) has six native archives, crates on [crates.io](https://crates.io/crates/azcipher-server), a Homebrew formula (`monk-eee/tap/azcipher`), and `ghcr.io/monk-eee/azcipher:0.2.6` for Linux amd64 and arm64. See the [release guide](docs/releases.md) for verification, `cargo-binstall`, and the pinned GitHub setup action.
+Opt-in [hosts-file mode](docs/specs/azcipher.md#bearer-challenge-and-sdk-verification) (`--advertise-host <name>.vault.azure.net`) serves a vault on a loopback-mapped Azure name. The [v0.3.0 release](https://github.com/monk-eee/azcipher/releases/tag/v0.3.0) has six native archives, crates on [crates.io](https://crates.io/crates/azcipher-server), a Homebrew formula (`monk-eee/tap/azcipher`), and `ghcr.io/monk-eee/azcipher:0.3.0` for Linux amd64 and arm64. See the [release guide](docs/releases.md) for verification, `cargo-binstall`, and the pinned GitHub setup action.
 
 ## Compatibility evidence
 

@@ -15,6 +15,15 @@ use std::str::FromStr;
 /// `WWW-Authenticate` on every `401`, as recorded in `auth-and-versions.json`.
 pub const BEARER_CHALLENGE: &str = "Bearer authorization=\"https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000\", resource=\"https://vault.azure.net\"";
 
+/// [`BEARER_CHALLENGE`] naming another resource, for the named vault hosts ([ADR-0013]).
+///
+/// [ADR-0013]: https://github.com/monk-eee/azcipher/blob/main/docs/adr.d/0013-serve-vaults-at-named-local-hosts.md
+pub fn bearer_challenge(resource: &str) -> String {
+    format!(
+        "Bearer authorization=\"https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000\", resource=\"{resource}\""
+    )
+}
+
 /// Upper bound on a bearer token, so hostile headers are not decoded.
 const MAX_TOKEN_LEN: usize = 16 * 1024;
 
@@ -108,6 +117,8 @@ pub struct CallerIdentity {
     pub authenticated: bool,
     /// The `oid` claim (or `sub`), matched against `[[rbac]]` entries.
     pub object_id: Option<String>,
+    /// The `tid` claim, the tenant a directory resolves the caller in.
+    pub tenant_id: Option<String>,
     pub roles: BTreeSet<KeyVaultRole>,
 }
 
@@ -127,8 +138,16 @@ impl CallerIdentity {
         Self {
             authenticated: true,
             object_id: object_id.map(str::to_owned),
+            tenant_id: None,
             roles: roles.into_iter().collect(),
         }
+    }
+
+    /// The same caller, resolved in tenant `tenant_id`.
+    #[must_use]
+    pub fn in_tenant(mut self, tenant_id: Option<&str>) -> Self {
+        self.tenant_id = tenant_id.map(str::to_owned);
+        self
     }
 
     /// Reads a structurally well-formed `Authorization: Bearer <jwt>` header: three segments,
@@ -163,6 +182,7 @@ impl CallerIdentity {
         Some(Self {
             authenticated: true,
             object_id: claim("oid").or_else(|| claim("sub")).map(str::to_owned),
+            tenant_id: claim("tid").map(str::to_owned),
             roles,
         })
     }
@@ -264,6 +284,18 @@ mod tests {
         assert_eq!(
             authenticate(AuthMode::Off, Some(&verified), None),
             Some(verified)
+        );
+    }
+
+    #[test]
+    fn the_challenge_names_the_given_resource_in_the_recorded_shape() {
+        assert_eq!(
+            bearer_challenge("https://vault.azure.net"),
+            BEARER_CHALLENGE
+        );
+        assert!(
+            bearer_challenge("https://vault.azcipher.localhost:8443")
+                .ends_with(", resource=\"https://vault.azcipher.localhost:8443\"")
         );
     }
 

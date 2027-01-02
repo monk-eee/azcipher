@@ -29,6 +29,7 @@ mod auth;
 mod certificates;
 pub mod cli;
 mod crypto_ops;
+mod directory;
 mod dispatch;
 pub mod edge;
 mod error;
@@ -53,6 +54,7 @@ pub use azcipher_crypto::VaultSku;
 pub use azuniverse_clock::{Clock, SystemClock, TestClock};
 pub use azuniverse_faults::RuleSpec as FaultRule;
 pub use azuniverse_seed::{ApplyError, ApplyOutcome, ApplyReport};
+pub use directory::{Directory, DirectoryDenial, MemberGroups};
 pub use faults::{FAULT_SERVICE, FaultConfig, FaultRuleError};
 pub use maintenance::{MAX_ROTATIONS_PER_PASS, MAX_SWEEP_PURGES, RotationReport};
 pub use rbac::DataAction;
@@ -63,7 +65,9 @@ pub use seed_apply::{SeedEntryError, SeedFailure};
 use crate::error::Outcome;
 use crate::faults::FaultInjector;
 use azcipher_store::{UnixMillis, VaultStore};
-use azcipher_wire::{AdvertisedHost, ApiVersionPolicy, KeyVaultError, VaultHost, VaultName};
+use azcipher_wire::{
+    AdvertisedHost, ApiVersionPolicy, KeyVaultError, VaultHost, VaultName, VaultSuffix,
+};
 use ohno::{AppError, IntoAppError as _};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -82,6 +86,9 @@ pub struct ServiceConfig {
     /// Hosts-file mode names. One whose first label names a `--vault` addresses that vault;
     /// any other addresses the default vault.
     pub advertise_hosts: Vec<AdvertisedHost>,
+    /// `--name-suffix`: every vault also answers at `<name>.vault.<suffix>`, the host SDKs
+    /// use, and the challenge there names `https://vault.<suffix>` (ADR-0013).
+    pub vault_suffix: VaultSuffix,
     /// Off unless `--fault-injection` is given.
     pub faults: FaultConfig,
 }
@@ -95,6 +102,7 @@ impl Default for ServiceConfig {
             default_vault: "default".to_owned(),
             vaults: Vec::new(),
             advertise_hosts: Vec::new(),
+            vault_suffix: VaultSuffix::default(),
             faults: FaultConfig::default(),
         }
     }
@@ -110,12 +118,15 @@ pub struct VaultService<S> {
     vaults: BTreeSet<VaultName>,
     /// `--advertise-host` names, each routed to a configured vault.
     advertised: Vec<AdvertisedHost>,
+    vault_suffix: VaultSuffix,
     versions: ApiVersionPolicy,
     /// `[[rbac]]` role assignments by object id.
     assignments: RwLock<BTreeMap<String, BTreeSet<KeyVaultRole>>>,
     /// The shared platform clock requests and maintenance passes sample.
     clock: Arc<dyn Clock>,
     faults: FaultInjector,
+    /// Resolves group assignments when `--directory-url` is set.
+    directory: Option<Arc<dyn Directory>>,
     #[cfg(target_os = "linux")]
     external: Option<Arc<external::Signer>>,
 }
@@ -130,7 +141,9 @@ impl<S> std::fmt::Debug for VaultService<S> {
             .field("default_vault", &self.default_vault)
             .field("vaults", &self.vaults)
             .field("advertised", &self.advertised)
+            .field("vault_suffix", &self.vault_suffix)
             .field("fault_injection", &self.faults.is_enabled())
+            .field("directory", &self.directory.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -168,13 +181,23 @@ impl<S: VaultStore> VaultService<S> {
             default_vault,
             vaults,
             advertised,
+            vault_suffix: config.vault_suffix,
             versions: ApiVersionPolicy::bundled()?,
             assignments: RwLock::new(BTreeMap::new()),
             clock: Arc::new(SystemClock),
             faults: FaultInjector::new(config.faults),
+            directory: None,
             #[cfg(target_os = "linux")]
             external: None,
         })
+    }
+
+    /// Resolves `[[rbac]]` assignments that name groups through `directory`. Without it, an
+    /// assignment matches only the caller's own object id.
+    #[must_use]
+    pub fn with_directory(mut self, directory: Arc<dyn Directory>) -> Self {
+        self.directory = Some(directory);
+        self
     }
 
     /// Replaces the default [`SystemClock`], for example with a shared [`TestClock`] that
@@ -280,7 +303,7 @@ impl<S: VaultStore> VaultService<S> {
         }
     }
 
-    fn authorize(
+    async fn authorize(
         &self,
         caller: &CallerIdentity,
         action: DataAction,
@@ -289,25 +312,59 @@ impl<S: VaultStore> VaultService<S> {
         if self.authz == AuthzMode::Off {
             return Ok(());
         }
-        let assignments = self
-            .assignments
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        let assigned = caller
-            .object_id
-            .as_ref()
-            .and_then(|oid| assignments.get(&oid.to_ascii_lowercase()))
-            .into_iter()
-            .flatten();
-        if caller
-            .roles
-            .iter()
-            .chain(assigned)
-            .any(|role| role.permits(action))
-        {
-            Ok(())
-        } else {
-            Err(rbac::forbidden(caller.object_id.as_deref(), action, vault).into())
+        let own_id = caller.object_id.as_deref().map(str::to_ascii_lowercase);
+        // Object ids, other than the caller's own, whose assignment permits the action. The
+        // guard is dropped before the directory is asked.
+        let candidates: BTreeSet<String> = {
+            let assignments = self
+                .assignments
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let assigned = own_id
+                .as_ref()
+                .and_then(|oid| assignments.get(oid))
+                .into_iter()
+                .flatten();
+            if caller
+                .roles
+                .iter()
+                .chain(assigned)
+                .any(|role| role.permits(action))
+            {
+                return Ok(());
+            }
+            if self.directory.is_none() {
+                BTreeSet::new()
+            } else {
+                assignments
+                    .iter()
+                    .filter(|(id, roles)| {
+                        Some(*id) != own_id.as_ref()
+                            && roles.iter().any(|role| role.permits(action))
+                    })
+                    .map(|(id, _)| id.clone())
+                    .collect()
+            }
+        };
+        let denial = match &self.directory {
+            Some(directory) if !candidates.is_empty() => {
+                match (caller.tenant_id.as_deref(), caller.object_id.as_deref()) {
+                    (None, _) => Some(DirectoryDenial::TenantUnknown),
+                    (_, None) => Some(DirectoryDenial::CallerUnknown),
+                    (Some(tenant), Some(oid)) => match directory.member_groups(tenant, oid).await {
+                        Ok(groups) if !groups.is_disjoint(&candidates) => return Ok(()),
+                        Ok(_) => None,
+                        Err(denial) => Some(denial),
+                    },
+                }
+            }
+            _ => None,
+        };
+        if let Some(denial) = denial {
+            telemetry::record(telemetry::DirectoryDenied {
+                reason: denial.decision_reason(),
+            });
         }
+        Err(rbac::forbidden(caller.object_id.as_deref(), action, vault, denial).into())
     }
 }
