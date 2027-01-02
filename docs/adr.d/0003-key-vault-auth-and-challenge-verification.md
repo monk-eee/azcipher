@@ -7,6 +7,18 @@
 > `<vault>.vault.<suffix>`, whose challenge passes the SDKs' unmodified check, and
 > `azcipher env` prints no override. Decision items 1 and 2 below now apply only to
 > the loopback origin. The SDK option table records upstream source, not current guidance.
+>
+> **Current guidance (checked against v0.3.0):** do not set
+> `DisableChallengeResourceVerification` or its equivalent. Call
+> `https://<vault>.vault.azcipher.localhost:<port>` (or the `--name-suffix` you chose);
+> the challenge names `https://vault.azcipher.localhost:<port>` and the SDK default check
+> passes. This is also the vault URL `azcipher env` prints and an `azuniverse` host
+> registers. Only `127.0.0.1`, `localhost` and `<vault>.vault.localhost` keep the
+> recorded `vault.azure.net` challenge, which a default SDK rejects; switch those clients
+> to the named host rather than turning the check off. Item 4's named vaults are now
+> `<vault>.vault.<suffix>`; `<vault>.vault.localhost` still reaches them. The hosted
+> [SDK matrix](../../tests/sdk/README.md#run-the-matrix) runs all five SDKs with
+> default settings.
 
 ## Context
 

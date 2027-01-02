@@ -19,10 +19,10 @@
 - [ ] `python scripts/audit-wire-discrepancies.py`
 - [ ] `python scripts/audit-file-size.py` (with `--base origin/main` when available)
 - [ ] `python -m unittest discover -s scripts -p "test_*.py"`
-- [ ] `cargo fmt --all -- --check` (once the Cargo workspace exists)
-- [ ] `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` (once the Cargo workspace exists)
-- [ ] `cargo test --locked --workspace --all-features` (once the Cargo workspace exists)
-- [ ] `cargo deny --all-features --locked check` (once the Cargo workspace exists)
+- [ ] `cargo fmt --all -- --check`
+- [ ] `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`
+- [ ] `cargo test --locked --workspace --all-features`
+- [ ] `cargo deny --all-features --locked check`
 
 ## Conformance, secrets, and docs
 
