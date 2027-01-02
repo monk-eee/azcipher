@@ -14,6 +14,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 use tokio_rustls::rustls;
@@ -60,10 +61,14 @@ fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
 }
 
-/// A fresh directory under Cargo's per-target temporary directory.
+/// A fresh directory under Cargo's per-target temporary directory, unique to this call. Tests run
+/// in parallel and some share a helper that names its directory, so the name alone would let one
+/// test empty another's directory while it is in use.
 fn scratch(name: &str) -> PathBuf {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, Ordering::Relaxed);
     let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("azcipher-cli-{name}-{}", std::process::id()));
+        .join(format!("azcipher-cli-{name}-{}-{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     path
