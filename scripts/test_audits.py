@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -27,6 +28,7 @@ def load_module(filename: str, module_name: str):
 audit_docs = load_module("audit-docs.py", "audit_docs")
 audit_ledger = load_module("audit-wire-discrepancies.py", "audit_wire_discrepancies")
 audit_size = load_module("audit-file-size.py", "audit_file_size")
+RELEASED = audit_docs.latest_release(ROOT)
 
 
 def copy_repo_subset(dest: Path) -> None:
@@ -89,6 +91,10 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="azcipher-docs-test-"))
         copy_repo_subset(self.tmp)
+        # The copy has no Git history, so it is checked against the checkout's latest release.
+        released = mock.patch.object(audit_docs, "latest_release", return_value=RELEASED)
+        released.start()
+        self.addCleanup(released.stop)
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -170,29 +176,54 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
         _, errors = audit_docs.audit(self.tmp)
         self.assertTrue(any("unnegated parity overclaim" in e for e in errors))
 
-    def test_detects_release_version_and_platform_pin_drift(self) -> None:
-        manifest = (self.tmp / "Cargo.toml").read_text(encoding="utf-8")
-        version = audit_docs.WORKSPACE_VERSION_RE.search(manifest).group(1)
-        pin = audit_docs.PLATFORM_PIN_RE.search(manifest).group(1)
+    def release_errors(self) -> list[str]:
+        return [e for e in audit_docs.audit(self.tmp)[1] if " names " in e or "keep-version" in e]
+
+    def append_doc(self, text: str) -> None:
         guide = self.tmp / "docs" / "releases.md"
-        guide.write_text(
-            guide.read_text(encoding="utf-8")
-            + "\n```sh\ndocker pull ghcr.io/monk-eee/azcipher:0.0.1\n```\n"
-            + "\n- uses: monk-eee/azcipher@v0.0.1\n"
-            + '\nThe store uses `azuniverse-store = "=0.0.2"`.\n',
-            encoding="utf-8",
+        guide.write_text(guide.read_text(encoding="utf-8") + text, encoding="utf-8")
+        self.guide_lines = len(guide.read_text(encoding="utf-8").splitlines())
+
+    def test_release_versions_follow_the_latest_tag_not_the_manifest(self) -> None:
+        manifest = (self.tmp / "Cargo.toml").read_text(encoding="utf-8")
+        pin = audit_docs.PLATFORM_PIN_RE.search(manifest).group(1)
+        self.append_doc(
+            "\n```sh\ndocker pull ghcr.io/monk-eee/azcipher:0.0.1\n```\n"
+            + '\nThe store uses `azuniverse-store = "=0.0.2"`.\n'
         )
         changelog = self.tmp / "CHANGELOG.md"
         changelog.write_text(
             changelog.read_text(encoding="utf-8") + "\nOld image ghcr.io/monk-eee/azcipher:0.0.1.\n",
             encoding="utf-8",
         )
-        _, errors = audit_docs.audit(self.tmp)
-        drift = [e for e in errors if "Cargo.toml is" in e or "Cargo.toml pins" in e]
-        self.assertEqual(len(drift), 3, drift)
-        self.assertTrue(all(e.startswith("docs/releases.md:") for e in drift), drift)
-        self.assertTrue(any(f"names Azcipher 0.0.1; Cargo.toml is {version}" in e for e in drift))
-        self.assertTrue(any(f"pins Azuniverse =0.0.2; Cargo.toml pins ={pin}" in e for e in drift))
+        released = RELEASED
+        self.assertEqual(
+            self.release_errors(),
+            [
+                f"docs/releases.md:{self.guide_lines - 3}: names Azcipher 0.0.1; the latest release is v{released}",
+                f"docs/releases.md:{self.guide_lines}: names Azuniverse 0.0.2; Cargo.toml pins ={pin}",
+            ],
+        )
+        with mock.patch.object(audit_docs, "latest_release", return_value="0.0.1"):
+            self.assertTrue(all("0.0.1;" not in e for e in self.release_errors()))
+        with mock.patch.object(audit_docs, "latest_release", return_value=None):
+            self.assertIn(audit_docs.NO_RELEASE_TAG, audit_docs.audit(self.tmp)[1])
+
+    def test_a_kept_version_needs_a_reason_and_must_still_be_named(self) -> None:
+        old = "ghcr.io/monk-eee/azcipher:0.0.1"
+        self.append_doc(f"\nRan {old}. <!-- keep-version 0.0.1: a dated run -->\n")
+        self.assertEqual(self.release_errors(), [])
+        self.append_doc(f"Ran {old}. <!-- keep-version 0.0.1: -->\n")
+        self.assertEqual(
+            self.release_errors(),
+            [f"docs/releases.md:{self.guide_lines}: keep-version 0.0.1 needs a reason after the colon"],
+        )
+        self.append_doc("Ran it. <!-- keep-version 0.0.1: a dated run -->\n")
+        self.assertIn(
+            f"docs/releases.md:{self.guide_lines}: keep-version 0.0.1, but the line no longer names it; "
+            "remove the marker",
+            self.release_errors(),
+        )
 
     def test_detects_mixed_platform_pins(self) -> None:
         manifest = self.tmp / "Cargo.toml"
@@ -204,6 +235,46 @@ class DocsAuditFailureCasesTest(unittest.TestCase):
         )
         _, errors = audit_docs.audit(self.tmp)
         self.assertTrue(any(e.startswith("Cargo.toml: azuniverse-* pins differ") for e in errors))
+
+
+class LatestReleaseTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(self.root), "-c", "user.name=Test", "-c", "user.email=test@example.com",
+             "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+            check=True,
+            capture_output=True,
+        )
+
+    def commit(self, tag: str | None = None) -> None:
+        self.git("commit", "-q", "--allow-empty", "-m", "change")
+        if tag:
+            self.git("tag", tag)
+
+    def test_the_newest_tag_before_head_is_the_latest_release(self) -> None:
+        self.commit("v0.9.0")
+        self.commit("v0.10.0")
+        self.commit("v0.10.1-rc.1")
+        self.git("checkout", "-q", "-b", "side")
+        self.commit("v9.9.9")
+        self.git("checkout", "-q", "main")
+        self.commit()
+        self.assertEqual(audit_docs.latest_release(self.root), "0.10.0")
+
+    def test_a_tagged_build_is_checked_against_the_release_before_it(self) -> None:
+        self.commit("v0.1.0")
+        self.commit("v0.2.0")
+        self.assertEqual(audit_docs.latest_release(self.root), "0.1.0")
+
+    def test_no_release_tags(self) -> None:
+        self.commit()
+        self.assertIsNone(audit_docs.latest_release(self.root))
 
 
 class WireDiscrepancyAuditTest(unittest.TestCase):
